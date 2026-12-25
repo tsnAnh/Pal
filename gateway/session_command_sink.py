@@ -21,6 +21,7 @@ class CommandSink:
     notices: list[str] = field(default_factory=list)
     prompt: str | None = None
     display: str | None = None
+    machine: bool = False
 
 
 def active_sink() -> CommandSink | None:

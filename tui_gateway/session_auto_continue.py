@@ -7,6 +7,8 @@ from __future__ import annotations
 import contextlib
 import os
 
+from session_rules.turns import MACHINE_TURN
+
 from .method_ctx import bind_module
 
 # A concluded turn (success, handled error, interrupt) clears its durable marker (turn_marker.py) in _run_prompt_submit's
@@ -293,6 +295,11 @@ def _session_compression_in_flight(session: dict) -> bool:
     return isinstance(holder, str) and bool(holder)
 
 
+def _machine_row_metadata(envelope: dict, display_kind: str | None) -> dict:
+    """A queued turn Hermes wrote (no display kind of its own) is saved as a machine turn at accept time."""
+    return {MACHINE_TURN: True} if envelope.get("synthetic_turn") and not display_kind else {}
+
+
 def _persist_queued_user_row(session: dict, envelope: dict, display_kind: str | None) -> None:
     """Make a queued prompt durable the moment it is accepted. Writes the user row through the same
     #111868 machinery as an idle submit (so a cold ``session.resume`` sees it and a restart cannot lose
@@ -344,7 +351,7 @@ def _persist_queued_user_row(session: dict, envelope: dict, display_kind: str | 
     from persistence.conversation.messages import QUEUED_PROMPT_METADATA_KEY
     staged = _write_submit_user_row(
         session, envelope.get("text"), display_kind,
-        accept_metadata={QUEUED_PROMPT_METADATA_KEY: True})
+        accept_metadata={QUEUED_PROMPT_METADATA_KEY: True, **_machine_row_metadata(envelope, display_kind)})
     if staged is not None:
         envelope["_submit_user_row"] = staged
         if display_kind:
@@ -370,12 +377,13 @@ def _replace_queued_user_row_for_turn(session: dict, queued: dict, is_dispatchin
     # The DISPATCHING envelope's replacement carries no marker (its turn adopts the row immediately);
     # still-queued envelopes keep the never-drained marker (#125577) so a restart between drains
     # retires the row rather than gluing the never-run prompt into the previous turn.
+    machine = _machine_row_metadata(queued, queued.get("_queued_display_kind"))
     if is_dispatching:
-        _persist_submit_user_row(session, queued.get("text"), queued.get("_queued_display_kind"))
+        _persist_submit_user_row(session, queued.get("text"), queued.get("_queued_display_kind"), machine or None)
     else:
         from persistence.conversation.messages import QUEUED_PROMPT_METADATA_KEY
         _persist_submit_user_row(session, queued.get("text"), queued.get("_queued_display_kind"),
-                                 accept_metadata={QUEUED_PROMPT_METADATA_KEY: True})
+                                 accept_metadata={QUEUED_PROMPT_METADATA_KEY: True, **machine})
     fresh = session.get("_submit_user_row")
     if not (isinstance(fresh, dict) and isinstance(fresh.get("_row_id"), int)):
         return None  # re-append wrote nothing: keep the accept-time row active
@@ -403,7 +411,7 @@ def _replace_queued_user_row_for_turn(session: dict, queued: dict, is_dispatchin
 
 def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any, queued: bool = False,
                         turn_author: dict | None = None, display_kind: str | None = None,
-                        turn_context: str = "") -> dict | None:
+                        turn_context: str = "", machine_send: bool = False) -> dict | None:
     """Apply ``display.busy_input_mode`` to a mid-turn prompt instead of rejecting it (rejection made clients busy-retry
     and drop sends): ``interrupt`` (default) → redirect, falling back to hard interrupt + queue; ``queue`` → queue only;
     ``steer`` → inject after the current atomic action. ``queued=True`` (client queue drain) forces queue mode: a "run
@@ -434,7 +442,7 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
             session["attached_images"] = []
         if claimed_media:
             session["attached_media"] = []
-    owner_typed = not turn_author and not display_kind
+    owner_typed = not turn_author and not display_kind and not machine_send
     plain_text = (
         _coerce_message_text(text).strip()
         if owner_typed and not image_paths and not turn_context and _is_text_only_busy_payload(text) else "")
@@ -458,7 +466,7 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
                 session["attached_media"] = claimed_media + list(session.get("attached_media") or [])
             return None
         envelope = _enqueue_prompt(session, text, transport, image_paths=image_paths, turn_author=turn_author,
-                                   synthetic_turn=bool(display_kind), turn_context=turn_context)
+                                   synthetic_turn=bool(display_kind) or machine_send, turn_context=turn_context)
         # Durable AT ACCEPT (not when the turn runs): a cold resume sees the queued message and a
         # backend restart cannot lose it. Lives on the envelope, never the shared session slot.
         if envelope is not None:

@@ -7,6 +7,7 @@ method_ctx.bind_module), so they reference server.py globals bare.
 from typing import Any
 import contextlib
 
+from session_rules.turns import MACHINE_TURN
 from tui_gateway import user_device_sidecar
 
 from .method_ctx import HandlerRegistry, bind_module
@@ -609,7 +610,7 @@ def _reopen_if_finalized(db, session_id: str) -> None:
             persistence.sessions.reopen(session_id)
 
 
-def _persist_session_row_for_submit(rid, session, text=None, display_kind=None):
+def _persist_session_row_for_submit(rid, session, text=None, display_kind=None, machine_send=False):
     """Lazily persist the DB row now that the user sent a message (a branch becomes real
     here), then the message itself (#111868: a freeze during the first build must leave a
     resumable transcript); the error reply is the only user-visible signal (desktop maps it to a toast)."""
@@ -629,7 +630,8 @@ def _persist_session_row_for_submit(rid, session, text=None, display_kind=None):
             with _session_db(session) as db:
                 if db is not None:
                     _reopen_if_finalized(db, str(session.get("session_key") or ""))
-            _persist_submit_user_row(session, text, display_kind)
+            _persist_submit_user_row(
+                session, text, display_kind, {MACHINE_TURN: True} if machine_send and not display_kind else None)
             return None
     except Exception as exc:
         failure = describe_storage_failure(exc)
@@ -659,7 +661,7 @@ def _persist_session_row_for_submit(rid, session, text=None, display_kind=None):
 
 def _run_after_agent_ready(
     rid, sid, session, text, display_kind, display_metadata, hosted_terminal_callback, turn_author=None,
-    hosted_images=None, turn_context="",
+    hosted_images=None, turn_context="", machine_send=False,
 ):
     """Turn thread body: patient wait for a deferred build (a slow build must not eat the
     accepted in-flight message), then run."""
@@ -691,7 +693,7 @@ def _run_after_agent_ready(
     _run_prompt_submit(
         rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
         image_paths=hosted_images, terminal_callback=hosted_terminal_callback, turn_author=turn_author,
-        turn_context=turn_context)
+        turn_context=turn_context, synthetic_turn=machine_send)
 
 
 _TRUNCATION_PARAMS = (
@@ -851,7 +853,7 @@ def _submitted_turn_context(params: dict) -> str:
 
 
 def _isolated_submit_response(rid, sid, session, text, display_kind, display_metadata, turn_author,
-                              turn_context, survivor_fields):
+                              turn_context, survivor_fields, machine_send=False):
     # The isolated dispatch returns BELOW before the inline persist, so the reopen
     # cannot live only in _persist_session_row_for_submit: the turn is already
     # admitted here (running, in flight, active-slot lease claimed, truncation
@@ -867,7 +869,8 @@ def _isolated_submit_response(rid, sid, session, text, display_kind, display_met
                      sid, exc_info=True)
     isolated_response = _submit_prompt_to_compute_host(
         rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
-        turn_author=turn_author, synthetic_turn=bool(display_kind), turn_context=turn_context)
+        turn_author=turn_author, synthetic_turn=bool(display_kind) or machine_send,
+        turn_context=turn_context)
     if not isolated_response.get("error"):
         # The truncation already happened inline above (memory + DB).
         isolated_response["result"].update(survivor_fields)
@@ -954,6 +957,7 @@ def _(rid, params: dict) -> dict:
     session["voice_aside"] = voice_aside_mode(params.get("voice_aside"))
     has_truncation = any(params.get(k) is not None for k in _TRUNCATION_PARAMS)
     text = _replayed_text(session, text, has_truncation)
+    machine_send = _claim_machine_send(session, text)
     turn_isolation = _session_uses_compute_host(session, _load_dashboard_process_isolation_config())
     if internal_hosted_submit and turn_isolation:
         return _err(rid, 4121, "hosted room turns do not support isolated compute workers yet")
@@ -988,7 +992,7 @@ def _(rid, params: dict) -> dict:
             return _err(rid, 4009, "session busy")
         busy_response = _handle_busy_submit(
             rid, sid, session, text, busy_transport, queued=bool(params.get("queued")), turn_author=turn_author,
-            display_kind=display_kind, turn_context=turn_context)
+            display_kind=display_kind, turn_context=turn_context, machine_send=machine_send)
         if busy_response is not None:
             return busy_response
     err, survivor_fields = _claim_submit_turn(
@@ -998,9 +1002,10 @@ def _(rid, params: dict) -> dict:
         return err
     if turn_isolation and (isolated := _isolated_submit_response(
             rid, sid, session, text, display_kind, display_metadata, turn_author, turn_context,
-            survivor_fields)) is not None:
+            survivor_fields, machine_send)) is not None:
         return isolated
-    if (err := _persist_session_row_for_submit(rid, session, text, display_kind)) is not None:
+    if (err := _persist_session_row_for_submit(
+            rid, session, text, display_kind, machine_send)) is not None:
         return err
     # Capture before starting the worker: it consumes the staging dict and may finish before the RPC returns.
     staged_user = session.get("_submit_user_row") or {}
@@ -1012,7 +1017,7 @@ def _(rid, params: dict) -> dict:
     run_thread = threading.Thread(
         target=lambda: _run_after_agent_ready(
             rid, sid, session, text, display_kind, display_metadata, hosted_terminal_callback, turn_author,
-            hosted_images, turn_context),
+            hosted_images, turn_context, machine_send),
         daemon=True, name=f"prompt-submit-{sid}")
     # Handle lets session.interrupt tell a live turn from a stuck `running` flag.
     session["_run_thread"] = run_thread

@@ -559,6 +559,9 @@ async def execute_command(connection, ref, params, *, dispatch=False):
         publish(authority, ref.session_id)
     prompt = prompt if prompt is not None else sink.prompt
     if prompt:
+        if sink.machine:
+            from gateway.session_display import note_machine_send
+            note_machine_send(authority, ref.session_id, prompt)
         # The client submits the turn with its own durable input id; the gateway never does.
         notice = '\n'.join(filter(None, [*sink.notices, str(output or '')]))
         return {'type': 'send', 'message': prompt, 'display': sink.display or typed,

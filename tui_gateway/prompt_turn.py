@@ -797,6 +797,26 @@ def _claim_expanded_send(session: dict, text: str) -> bool:
     return True
 
 
+MACHINE_SENDS_KEY = "_machine_sends"
+
+
+def _note_machine_send(session: dict | None, text: Any) -> None:
+    """A slash command returned Hermes-written text for the client to submit: that submit is a machine turn."""
+    if session is None or not isinstance(text, str) or not text.strip():
+        return
+    sends = session.setdefault(MACHINE_SENDS_KEY, [])
+    sends.append(text.strip())
+    del sends[:-EXPANDED_SENDS_KEPT]
+
+
+def _claim_machine_send(session: dict, text: Any) -> bool:
+    sends = session.get(MACHINE_SENDS_KEY) or []
+    if not isinstance(text, str) or text.strip() not in sends:
+        return False
+    sends.remove(text.strip())
+    return True
+
+
 def _carries_voice_transcript(session: dict) -> bool:
     return session.get("client_surface") == "voice-live" and bool(session.get("voice_live_context"))
 

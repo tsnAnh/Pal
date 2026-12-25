@@ -717,7 +717,7 @@ class CLILoopsMixin:
                 decision = mgr.start_blocker_verify()
                 _print_decision_message(decision)
                 if (pending := getattr(self, "_pending_input", None)) is not None and decision.get("continuation_prompt"):
-                    pending.put(decision["continuation_prompt"])
+                    pending.put(MachineInput(decision["continuation_prompt"]))
                 return
             if state is None or state.status != "active":
                 return

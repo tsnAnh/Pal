@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent.completion_notices.rendering import MachineInput
 from hermes_cli.cli_chat_turn_mixin import CLIChatTurnMixin
 from hermes_cli.cli_process_notifications import CLIProcessNotificationsMixin
 from persistence_assembly import open_persistence, profile_scope
@@ -175,3 +176,113 @@ def test_cli_interrupt_requeue_keeps_a_queued_notice_out_of_typed_text(monkeypat
     cli._chat_render_turn(turn, None, None)
     queued = [cli._pending_input.get_nowait() for _ in range(cli._pending_input.qsize())]
     assert [(type(item), item) for item in queued] == [(MachineInput, NOTICE), (str, TYPED)]
+
+
+RESUME = SimpleNamespace(output='Goal resumed.', prompt=NOTICE, kickoff=False, error=False)
+
+
+def _goal(monkeypatch, result):
+    monkeypatch.setattr('hermes_cli.goal_command.dispatch_goal_command', lambda *args, **kwargs: result)
+
+
+class _CommandsCli(_Cli):
+    def __init__(self):
+        super().__init__()
+        self._session_manager = lambda *_args: object()
+        self._get_goal_manager = object
+
+
+@pytest.mark.parametrize('handler', ['_handle_goal_command', '_handle_learn_command', '_handle_plan_command'])
+def test_cli_prompt_it_wrote_itself_is_a_machine_turn(db, monkeypatch, handler):
+    from hermes_cli.cli_commands_mixin import CLICommandsMixin
+    monkeypatch.setattr('cli._cli_visible_print', lambda *args, **kwargs: None)
+    monkeypatch.setattr('hermes_cli.gateway_automation.dispatch_goal_command', lambda *args, **kwargs: RESUME)
+    cli = type('Cli', (CLICommandsMixin, _CommandsCli), {})()
+    getattr(cli, handler)('/goal resume' if handler == '_handle_goal_command' else '/learn')
+    message = cli._pending_input.get_nowait()
+    assert isinstance(message, MachineInput)
+    row = _run_cli_turn(db, cli, message)
+    assert row['content'] == str(message)
+    _assert_unanswered_row_stays_apart(db, row, content=str(message).strip())
+
+
+def test_cli_goal_kickoff_is_what_the_person_typed(monkeypatch):
+    from hermes_cli.cli_commands_mixin import CLICommandsMixin
+    monkeypatch.setattr('hermes_cli.gateway_automation.dispatch_goal_command',
+                        lambda *args, **kwargs: SimpleNamespace(output='Goal set.', prompt='ship the beta', kickoff=True))
+    cli = type('Cli', (CLICommandsMixin, _CommandsCli), {})()
+    cli._handle_goal_command('/goal ship the beta')
+    message = cli._pending_input.get_nowait()
+    assert message == 'ship the beta' and not isinstance(message, MachineInput)
+
+
+def _dispatch_goal_resume(monkeypatch, session, arg='resume'):
+    _goal(monkeypatch, RESUME)
+    server._sessions['ui'] = session
+    reply = server.handle_request({'id': '1', 'method': 'command.dispatch',
+                                   'params': {'session_id': 'ui', 'name': 'goal', 'arg': arg}})
+    assert reply['result']['type'] == 'send'
+    return reply['result']['message']
+
+
+def test_tui_goal_resume_submitted_by_the_client_is_a_machine_turn(db, monkeypatch):
+    agent, session = _tui(db, monkeypatch, [])
+    saved = _capture_saved_at_call(agent, db, 'tui-session')
+    message = _dispatch_goal_resume(monkeypatch, session)
+    reply = server.handle_request({'id': '2', 'method': 'prompt.submit',
+                                   'params': {'session_id': 'ui', 'text': message}})
+    assert reply['result']['status'] == 'streaming'
+    _wait(lambda: saved and not session['running'])
+    [row] = [m for m in saved if m['role'] == 'user']
+    _assert_unanswered_row_stays_apart(db, row)
+
+
+def test_tui_goal_resume_queued_behind_a_running_turn_stays_a_machine_turn(db, monkeypatch):
+    _agent_unused, session = _tui(db, monkeypatch, [])
+    monkeypatch.setattr(server, '_load_busy_input_mode', lambda: 'interrupt')
+    monkeypatch.setattr(server, '_interrupt_busy_session', lambda *a, **k: None)
+    session['running'] = True
+    message = _dispatch_goal_resume(monkeypatch, session)
+    reply = server.handle_request({'id': '2', 'method': 'prompt.submit',
+                                   'params': {'session_id': 'ui', 'text': message}})
+    assert reply['result']['status'] == 'queued'
+    assert session['queued_prompt']['synthetic_turn'] is True
+    row = session['queued_prompt']['_submit_user_row']
+    assert (row.get('display_metadata') or {}).get('machine_turn') or row.get('display_kind')
+
+
+def test_tui_typed_text_after_a_goal_resume_is_still_a_typed_turn(db, monkeypatch):
+    agent, session = _tui(db, monkeypatch, [])
+    saved = _capture_saved_at_call(agent, db, 'tui-session')
+    _dispatch_goal_resume(monkeypatch, session)
+    server.handle_request({'id': '2', 'method': 'prompt.submit', 'params': {'session_id': 'ui', 'text': TYPED}})
+    _wait(lambda: saved and not session['running'])
+    [row] = [m for m in saved if m['role'] == 'user']
+    assert row['content'] == TYPED
+    assert not (row.get('display_metadata') or {}).get('machine_turn')
+
+
+@pytest.mark.parametrize('name', ['plan', 'learn'])
+def test_tui_plan_and_learn_prompts_submitted_by_the_client_are_machine_turns(db, monkeypatch, name):
+    agent, session = _tui(db, monkeypatch, [])
+    saved = _capture_saved_at_call(agent, db, 'tui-session')
+    server._sessions['ui'] = session
+    reply = server.handle_request({'id': '1', 'method': 'command.dispatch',
+                                   'params': {'session_id': 'ui', 'name': name, 'arg': 'the beta'}})
+    message = reply['result']['message']
+    server.handle_request({'id': '2', 'method': 'prompt.submit', 'params': {'session_id': 'ui', 'text': message}})
+    _wait(lambda: saved and not session['running'])
+    [row] = [m for m in saved if m['role'] == 'user']
+    _assert_unanswered_row_stays_apart(db, row, content=message.strip())
+
+
+def test_cli_blocker_recheck_turn_is_a_machine_turn(db, monkeypatch):
+    from hermes_cli.cli_loops_mixin import CLILoopsMixin
+    monkeypatch.setattr('hermes_cli.cli_loops_mixin._print_decision_message', lambda decision: None)
+    manager = SimpleNamespace(state=SimpleNamespace(status='active'), blocker_check_due=lambda: True,
+                              start_blocker_verify=lambda: {'should_continue': True, 'continuation_prompt': NOTICE})
+    cli = type('Cli', (CLILoopsMixin, _Cli), {'_get_goal_manager': lambda self: manager})()
+    cli._maybe_resume_parked_goal()
+    message = cli._pending_input.get_nowait()
+    assert isinstance(message, MachineInput)
+    _assert_unanswered_row_stays_apart(db, _run_cli_turn(db, cli, message))
