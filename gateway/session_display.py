@@ -97,6 +97,19 @@ def admission_display(event):
     return bound[1]
 
 
+def note_machine_send(authority, session_id, text):
+    """A slash command handed Hermes-written text to the client to submit: the submit that carries exactly
+    that text is a machine turn, whichever client sends it."""
+    sends = authority.__dict__.setdefault('_machine_sends', {}).setdefault(session_id, [])
+    sends.append(text.strip())
+    del sends[:-8]
+
+
+def is_machine_send(authority, session_id, text):
+    """Not consumed: a retried submit of the same input id must rebuild the same admission payload."""
+    return isinstance(text, str) and text.strip() in authority.__dict__.get('_machine_sends', {}).get(session_id, ())
+
+
 def worker_display_kwargs():
     """``run_conversation`` persistence kwargs of the managed child's single admitted turn."""
     bound = _display_turn.get()

@@ -668,7 +668,9 @@ def _prompt_builtin(module: str, fn: str, kw: str = ""):
 
     def cmd(rid, params, session, name, arg):
         build = getattr(_tools_mod(module), fn)
-        return _ok(rid, {"type": "send", "message": build(**{kw: arg}) if kw else build(arg)})
+        message = build(**{kw: arg}) if kw else build(arg)
+        _note_machine_send(session, message)
+        return _ok(rid, {"type": "send", "message": message})
     return cmd
 
 
@@ -690,8 +692,9 @@ def _cmd_init(rid, params, session, name, arg):
         cwd = get_session_cwd(skey) if skey else None
     if not (cwd and os.path.isdir(cwd)):  # a deleted project/removed worktree must not win
         cwd = _session_cwd(session) if session else None
-    return _ok(rid, {"type": "send", "message": build_init_prompt_for_cwd(
-        extra=arg, cwd=cwd, session_key=skey)})
+    message = build_init_prompt_for_cwd(extra=arg, cwd=cwd, session_key=skey)
+    _note_machine_send(session, message)
+    return _ok(rid, {"type": "send", "message": message})
 
 
 def _cmd_moa(rid, params, session, name, arg):
@@ -818,6 +821,7 @@ def _cmd_goal(rid, params, session, name, arg):
         if not result.kickoff:
             payload["notice"] += "\nContinuing now — taking the next step."
             payload["display"] = f"/goal {arg.strip() or 'resume'}"
+            _note_machine_send(session, result.prompt)
         return _ok(rid, payload)
 
 

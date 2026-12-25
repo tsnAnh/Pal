@@ -93,6 +93,7 @@ class GatewayGoalCommandsMixin:
             sink.prompt = text
             if not kickoff:  # the resume as the user typed it (``/goal continue 30``)
                 sink.display = f"/goal {(event.get_command_args() or '').strip() or 'resume'}"
+                sink.machine = True
             return
         try:
             adapter, quick_key = self._adapter_and_key_for(event)
@@ -107,7 +108,7 @@ class GatewayGoalCommandsMixin:
                     edit_revision=event.edit_revision if kickoff else None,  # an edited /goal: own admission id
                     channel_prompt=event.channel_prompt if kickoff else None,
                     auto_skill=event.auto_skill if kickoff else None,
-                    inherit_channel_pin=not kickoff, machine_turn=True,
+                    inherit_channel_pin=not kickoff, machine_turn=not kickoff,
                     media_urls=list(event.media_urls) if media else [],
                     media_types=list(event.media_types) if media else [],
                     media_text_inlined=list(event.media_text_inlined) if media else [],

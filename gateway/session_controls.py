@@ -1066,11 +1066,13 @@ class AuthorityConnection:
         if not isinstance(request_id, str) or not request_id:
             raise AuthorityRefusal('invalid_params')
         from gateway.session_finite import admit_finite
-        from gateway.session_display import submit_display_fields
+        from gateway.session_display import is_machine_send, submit_display_fields
         from gateway.session_surface import submit_surface_fields
         from gateway.session_cli_turn import submit_cli_turn_fields
         payload = {'text': params.get('text'), **admit_finite(params, submitter=(self, ref)), **submit_surface_fields(params),
                    **submit_display_fields(params), **submit_cli_turn_fields(params)}
+        if is_machine_send(self.authority, ref.session_id, params.get('text')):
+            payload['machine_turn'] = True
         if 'attachments' in params:
             payload['attachments'] = params['attachments']
         elif use_staged_images and not self.explicit_attachments_client():

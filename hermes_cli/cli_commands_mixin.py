@@ -1054,7 +1054,8 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         if ack:
             __import__("cli")._cli_visible_print("\n" + ack)
         if hasattr(self, "_pending_input"):
-            self._pending_input.put(msg)
+            from agent.completion_notices.rendering import MachineInput
+            self._pending_input.put(MachineInput(msg))
         else:  # pragma: no cover - defensive (no live input loop)
             print(f"  {_t('shared.needs_active_session', command=command)}")
 
@@ -1411,14 +1412,15 @@ class CLICommandsMixin(CLICommandsSessionToolsMixin, CLIHandoffMixin):
         for line in result.output.splitlines():
             _cp(f"  {line}")
         if result.prompt:
-            queued = self._kick_goal(result.prompt)
+            queued = self._kick_goal(result.prompt, machine=not result.kickoff)
             if not result.kickoff:
                 _cp(_dim_line(_t("goal.continuing") if queued else _t("goal.send_to_kick")))
 
-    def _kick_goal(self, prompt: str) -> bool:
+    def _kick_goal(self, prompt: str, machine: bool = False) -> bool:
         """Queue the next turn without mutating cached conversation history."""
+        from agent.completion_notices.rendering import MachineInput
         try:
-            self._pending_input.put(prompt)
+            self._pending_input.put(MachineInput(prompt) if machine else prompt)
             return True
         except Exception:
             return False
