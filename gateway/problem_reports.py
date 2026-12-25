@@ -104,6 +104,19 @@ class Status:
     received_at: float
 
 
+@dataclass(frozen=True, slots=True)
+class Detail:
+    report: int
+    state: State
+    workaround: str | None
+    joined: int
+    device: str
+    app_version: str
+    problem: Problem | None
+    sentence: str
+    chat: str | None
+
+
 def _open(root: Path | None) -> AbstractContextManager[sqlite3.Connection]:
     from hermes_cli.sqlite_util import open_db, transaction
     from hermes_constants import ensure_private_store, get_default_hermes_root
@@ -153,10 +166,21 @@ def submit(report: Report, *, root: Path | None = None) -> int:
         group = conn.execute("SELECT id, total FROM groups WHERE problem = ?", (problem,)).fetchone()
         group_id, joined = (group["id"], group["total"]) if group else (
             conn.execute("INSERT INTO groups (problem) VALUES (?)", (problem,)).lastrowid, 0)
+        previous = conn.execute("SELECT state, workaround FROM reports WHERE group_id = ? ORDER BY number DESC LIMIT 1",
+                                (group_id,)).fetchone()
+        same_build = conn.execute("SELECT state FROM reports WHERE group_id = ? AND app_version = ? "
+                                  "ORDER BY number DESC LIMIT 1", (group_id, app_version)).fetchone()
+        state, workaround = (previous["state"], previous["workaround"]) if previous else (State.RECEIVED, None)
+        # "new build" is the fix only for a build already reported broken; an unseen one may be the fixed build.
+        if same_build:
+            state = same_build["state"]
+        elif state == State.NEW_BUILD:
+            state = State.RECEIVED
         number = conn.execute(
-            "INSERT INTO reports (key, received_at, group_id, joined, state, bytes, sentence, device, app_version, "
-            "black_box_version, black_box, chat, screenshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (report.key, time.time(), group_id, joined, State.RECEIVED, size, sentence, device, app_version,
+            "INSERT INTO reports (key, received_at, group_id, joined, state, workaround, bytes, sentence, device, "
+            "app_version, black_box_version, black_box, chat, screenshot) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (report.key, time.time(), group_id, joined, state, workaround, size, sentence, device, app_version,
              report.black_box_version, black_box, chat, report.screenshot)).lastrowid
         conn.execute("UPDATE groups SET total = total + 1 WHERE id = ?", (group_id,))
         _prune(conn, number)
@@ -183,11 +207,27 @@ def fetch(number: int, *, root: Path | None = None) -> Stored | None:
     return Stored(number, row["black_box_version"], row["black_box"], problem)
 
 
-def set_status(number: int, state: State, workaround: str | None = None, *, root: Path | None = None) -> bool:
+def detail(number: int, *, root: Path | None = None) -> Detail | None:
+    with _open(root) as conn:
+        _prune(conn, 0)
+        row = conn.execute("SELECT r.state, r.workaround, r.device, r.app_version, r.sentence, r.chat, g.problem, "
+                           "g.total FROM reports r JOIN groups g ON g.id = r.group_id WHERE r.number = ?",
+                           (number,)).fetchone()
+    if row is None:
+        return None
+    problem = None if row["problem"] is None else Problem(*json.loads(row["problem"]))
+    return Detail(number, State(row["state"]), row["workaround"], row["total"] - 1, row["device"],
+                  row["app_version"], problem, row["sentence"], row["chat"])
+
+
+def set_status(number: int, state: State | None = None, workaround: str | None = None, *,
+               root: Path | None = None) -> bool:
+    """Set the step and workaround on every report of *number*'s problem; ``None`` keeps what is there."""
     masked = None if workaround is None else _mask(workaround)[:MAX_WORKAROUND_CHARS]
     with _open(root) as conn:
-        return conn.execute("UPDATE reports SET state = ?, workaround = COALESCE(?, workaround) WHERE number = ?",
-                            (State(state), masked, number)).rowcount == 1
+        return conn.execute("UPDATE reports SET state = COALESCE(?, state), workaround = COALESCE(?, workaround) "
+                            "WHERE group_id = (SELECT group_id FROM reports WHERE number = ?)",
+                            (None if state is None else State(state), masked, number)).rowcount > 0
 
 
 def _claim_next(after: int, root: Path | None) -> tuple[int, int] | None:

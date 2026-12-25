@@ -1,0 +1,9 @@
+name: problem-wake
+version: 1.0.0
+description: >
+  Wakes a bot when a new problem report arrives, through the webhook route named problem-report.
+  The request carries only the report number. Create the route once with
+  hermes webhook subscribe problem-report --route-profile <bot> --cron-job <job>
+  --prompt "Problem report {report}. Run: hermes diag problem show {report}"
+provides_hooks:
+  - on_problem_report
