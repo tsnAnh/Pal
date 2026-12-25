@@ -22,7 +22,7 @@ Preconditions:
 - **Unknown command.** Run `hv tmux $R send "/nosuchcmd"` and `hv tmux $R wait 'Unknown command /nosuchcmd'`. The pane shows `Unknown command /nosuchcmd — nothing was sent.` and `Type /help for the full list.`, and the `❯ ` prompt is still there.
 - **Capture and leave.** Run `hv tmux $R capture slash`, then `hv tmux $R send "/quit"`.
 - **Catalog.** Run `hv rpc $R commands.catalog '{}'`. `pairs` contains `/new`, `/help` and `/version` with descriptions, and `categories` names include `Session` and `Info`.
-- **Exec.** Create a session with `hv rpc $R session.create '{"cols":120,"source":"hv"}'`, then run `hv rpc $R slash.exec '{"session_id":"<session_id>","command":"/version"}'`. The `output` starts with `Hermes Agent v` and ends with an update line such as `Up to date`.
+- **Exec.** Create a session with `hv rpc $R session.create '{"cols":120,"source":"cli"}'`, then run `hv rpc $R slash.exec '{"session_id":"<session_id>","command":"/version"}'`. The `output` starts with `Hermes Agent v` and ends with an update line such as `Up to date`.
 
 ## Gotchas
 

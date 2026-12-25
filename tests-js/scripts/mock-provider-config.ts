@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import yaml from 'js-yaml'
+import { dump, load } from 'js-yaml'
 import { z } from 'zod'
 
 const section = z.object({}).passthrough()
@@ -47,9 +47,9 @@ export function writeMockProviderConfig(
   const url = validateMockUrl(mockUrl)
   fs.mkdirSync(hermesHome, { recursive: true })
   const configPath = path.join(hermesHome, 'config.yaml')
-  const config = configSchema.parse(fs.existsSync(configPath) ? yaml.load(fs.readFileSync(configPath, 'utf8')) ?? {} : {})
-  const extra = configSchema.parse(extraConfig ? yaml.load(extraConfig) ?? {} : {})
-  const display = section.parse(extraDisplayConfig ? yaml.load(extraDisplayConfig) ?? {} : {})
+  const config = configSchema.parse(fs.existsSync(configPath) ? load(fs.readFileSync(configPath, 'utf8')) ?? {} : {})
+  const extra = configSchema.parse(extraConfig ? load(extraConfig) ?? {} : {})
+  const display = section.parse(extraDisplayConfig ? load(extraDisplayConfig) ?? {} : {})
 
   const merged = {
     ...config,
@@ -86,7 +86,7 @@ export function writeMockProviderConfig(
     merged.display = { ...config.display, ...extra.display, ...display }
   }
 
-  fs.writeFileSync(configPath, yaml.dump(merged), 'utf8')
+  fs.writeFileSync(configPath, dump(merged), 'utf8')
 }
 
 /** Keep journey-owned entries, replacing only the inert test keys. */
