@@ -11,7 +11,7 @@ from pathlib import Path
 
 from gateway import reach_log, reach_routes
 from gateway.reach_policy import (
-    AppSocket, Consent, LogView, Messaging, OfferKind, Policy, Route, Verdict, judge, load_policy,
+    AppSocket, Consent, LogView, OfferKind, Policy, Route, Verdict, judge, load_policy,
 )
 from gateway.reach_presence import Device
 
@@ -21,6 +21,7 @@ ACK_TIMEOUT_SECONDS = 15.0
 OFFER_WAIT_TIMEOUT_SECONDS = 180.0
 MESSAGING_TEXT_LIMIT = 3500
 REMEMBERED_OFFERS = 256
+_RETIRED_DOMAIN = "commitments"
 
 __all__ = [
     "ACK_TIMEOUT_SECONDS", "Consent", "Delivery", "Disposition", "DurableLane", "Offer", "OfferKind",
@@ -57,7 +58,6 @@ class Offer:
     title: str
     body: str
     lane: DurableLane | None = None
-    chat: Messaging | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,9 +143,13 @@ def _claim(authority, home: Path, item: Offer):
 def _reclaim(authority, home: Path, row: dict):
     policy, now_local = _load_policy_and_clock(authority, home)
     stand_in = _judged_offer(row)
-    claim = reach_log.claim_deferred(
-        home, row["offer_id"], judge=lambda view: judge(stand_in, policy, view, now_local),
-        now=now_local.timestamp())
+
+    def decide(view: LogView) -> Verdict:
+        if stand_in.domain == _RETIRED_DOMAIN:
+            return Verdict(False, False, None, "retired")
+        return judge(stand_in, policy, view, now_local)
+
+    claim = reach_log.claim_deferred(home, row["offer_id"], judge=decide, now=now_local.timestamp())
     return claim, policy
 
 
@@ -161,10 +165,6 @@ def _land(authority, home: Path, item: Offer) -> str | None:
             from gateway.session_cron import deliver_to_local_chat
             return deliver_to_local_chat(home, lane.session_id, item.body)
     return None
-
-
-def _ranked_routes(authority, home: Path, policy: Policy, chat: Messaging | None = None):
-    return reach_routes.routes(authority, home, policy, prefer=chat)
 
 
 def _messaging_text(item: Offer) -> str:
@@ -217,7 +217,7 @@ async def _try_route(authority, home: Path, route: Route, offer_id: str, item: O
 
 
 async def _walk_routes(authority, home: Path, policy: Policy, offer_id: str, item: Offer, ack_timeout: float):
-    candidates = await asyncio.to_thread(_ranked_routes, authority, home, policy, item.chat)
+    candidates = await asyncio.to_thread(reach_routes.routes, authority, home, policy)
     tried = []
     for route in candidates:
         result = await _try_route(authority, home, route, offer_id, item, ack_timeout)
