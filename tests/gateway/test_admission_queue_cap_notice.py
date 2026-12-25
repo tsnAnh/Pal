@@ -7,7 +7,8 @@ import pytest
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.api_server import APIServerAdapter
 from gateway.platforms.event import MessageEvent, MessageType
-from gateway.platforms.msgraph_webhook import MSGraphWebhookAdapter
+from gateway.platforms.webhook import WebhookAdapter
+from gateway.platforms.webhook_ingress import admit_producer
 from gateway.run import GatewayRunner
 from gateway.session_api import bind_api_session
 from gateway.session_api_turn import admit_api_turn_async
@@ -131,11 +132,10 @@ async def test_sibling_admission_paths_wake_idle_full_fifo_on_queue_full(tmp_pat
     api = APIServerAdapter(PlatformConfig(enabled=True, extra={'host': '127.0.0.1', 'port': 0}))
     api.gateway_runner = runner
     runner.adapters[Platform.API_SERVER] = api
-    msgraph = MSGraphWebhookAdapter(PlatformConfig(enabled=True, extra={
-        'host': '127.0.0.1', 'port': 0, 'client_state': 'owned-state',
-        'accepted_resources': ['users/owned/messages'], 'prompt': 'hi'}))
-    runner.adapters[Platform.MSGRAPH_WEBHOOK] = msgraph
-    runner._wire_adapter_handlers(msgraph)
+    webhook = WebhookAdapter(PlatformConfig(enabled=True, extra={'host': '127.0.0.1', 'routes': {'owned': {'secret': 'owned'}}}))
+    webhook.gateway_runner = runner
+    runner.adapters[Platform.WEBHOOK] = webhook
+    runner._wire_adapter_handlers(webhook)
     woken = []
     monkeypatch.setattr(authority, '_schedule', lambda ref: woken.append(ref.session_id))
 
@@ -170,12 +170,13 @@ async def test_sibling_admission_paths_wake_idle_full_fifo_on_queue_full(tmp_pat
         await refused_and_woken(api_ref.session_id, admit_api_turn_async(
             api, session_id=api_ref.session_id, user_message='overflow', conversation_history=[]))
 
-        # Microsoft Graph webhook notifications.
-        graph_source = msgraph.build_source(chat_id='users/owned/messages', chat_type='dm', user_id='graph')
-        graph_ref = authority.register(graph_source)
-        fill(graph_ref.session_id, 'msgraph:' + authority.sessions[graph_ref.session_id].route, 'graph')
-        await refused_and_woken(graph_ref.session_id, msgraph._admit_notification(MessageEvent(
-            text='overflow', message_type=MessageType.TEXT, source=graph_source, internal=True,
-            message_id='graph-overflow')))
+        # Webhook deliveries.
+        hook_source = webhook._admission_source('owned', None, 'hook-overflow')
+        hook_ref = authority.register(hook_source)
+        webhook._delivery_info[hook_source.chat_id] = {'deliver': 'log', 'deliver_extra': {}}
+        fill(hook_ref.session_id, 'webhook:' + authority.sessions[hook_ref.session_id].route, 'hook')
+        await refused_and_woken(hook_ref.session_id, admit_producer(webhook, MessageEvent(
+            text='overflow', message_type=MessageType.TEXT, source=hook_source, raw_message={},
+            message_id='hook-overflow', allow_gateway_control=False)))
     finally:
         authority.persistence.close()

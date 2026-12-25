@@ -15,6 +15,13 @@ from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.helpers import MessageDeduplicator
 from gateway.run import GatewayRunner
 from gateway.status import flush_runtime_status, read_runtime_status
+from tests.gateway import port_binder_plugin
+
+
+@pytest.fixture
+def port_binder():
+    with port_binder_plugin.registered():
+        yield
 
 
 class _FakeAdapter:
@@ -849,6 +856,7 @@ class TestSecondaryProfileConfigHandling:
     """Secondary config errors degrade only when the profile is safe to skip."""
 
 
+    @pytest.mark.usefixtures("port_binder")
     @pytest.mark.asyncio
     async def test_secondary_port_binders_run_in_shared_listener_mode(self, monkeypatch):
         """A secondary's inbound-port platforms are NOT refused: they are built without a port and
@@ -865,7 +873,7 @@ class TestSecondaryProfileConfigHandling:
 
         reviewer_cfg = GatewayConfig(multiplex_profiles=True)
         reviewer_cfg.platforms = {
-            Platform.MSGRAPH_WEBHOOK: PlatformConfig(enabled=True, extra={"port": 8080}),
+            Platform(port_binder_plugin.NAME): PlatformConfig(enabled=True, extra={"port": 8080}),
             Platform.WEBHOOK: PlatformConfig(enabled=True, extra={"port": 8644}),
             Platform.TELEGRAM: PlatformConfig(enabled=True, token="t"),
         }
@@ -886,8 +894,8 @@ class TestSecondaryProfileConfigHandling:
         connected = await runner._start_one_profile_adapters("reviewer", "/tmp/x", {})
 
         assert connected == 2
-        assert set(created) == {Platform.MSGRAPH_WEBHOOK, Platform.TELEGRAM}  # webhook is a default-listener mirror
-        assert created[Platform.MSGRAPH_WEBHOOK]._shared_listener_profile == "reviewer"
+        assert set(created) == {Platform(port_binder_plugin.NAME), Platform.TELEGRAM}  # webhook is a default-listener mirror
+        assert created[Platform(port_binder_plugin.NAME)]._shared_listener_profile == "reviewer"
         assert getattr(created[Platform.TELEGRAM], "_shared_listener_profile", None) is None
 
     def test_configured_secondary_adapter_namespaces_runtime_status(self):
@@ -1187,7 +1195,7 @@ class TestPluginPortBindingConditional:
             assert platform_binds_port("modebinder", {"connection_mode": "websocket"}) is False
             assert platform_binds_port("modebinder", None) is False
             assert platform_binds_port("unregistered-platform", {"connection_mode": "webhook"}) is False
-            assert platform_binds_port("msgraph_webhook", None) is True  # core's own port-binders need no entry
+            assert platform_binds_port("webhook", None) is True  # core's own port-binders need no entry
         finally:
             platform_registry.unregister("modebinder")
 

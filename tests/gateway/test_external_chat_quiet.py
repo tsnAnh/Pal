@@ -24,7 +24,7 @@ from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter, _run_
 from tests.waiting import async_wait_until
 
 EXTERNAL = [Platform.SLACK, Platform.DISCORD, Platform.TELEGRAM]
-PROGRAMMATIC = [Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK]
+PROGRAMMATIC = [Platform.API_SERVER, Platform.WEBHOOK]
 
 
 @pytest.fixture(autouse=True)

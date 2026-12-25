@@ -87,7 +87,7 @@ def _probe_gateway_health() -> tuple[bool, dict | None]:
 # DEFAULT_WEBHOOK_PORT; a plugin platform's bound port is read from the ``listener_base`` its
 # gateway published (``shared_ingress.bind_listener``). Display-only, not a bind source.
 _PORT_BINDING_PLATFORM_PORTS: dict[str, tuple[str, int]] = {
-    "webhook": ("port", 8644), "api_server": ("port", 8642), "msgraph_webhook": ("port", 8646),
+    "webhook": ("port", 8644), "api_server": ("port", 8642),
 }
 
 # Platform states that mean the adapter is NOT serving its port right now.

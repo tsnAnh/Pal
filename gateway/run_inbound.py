@@ -1160,7 +1160,7 @@ class GatewayInboundMixin(
             return None
         from agent.skill_commands import refused_chat_skill
         _plat = source.platform.value if source.platform else None
-        if source.platform not in (Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK):
+        if source.platform not in (Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK):
             if refused := refused_chat_skill(command, event.get_command_args().strip(), _plat):
                 return t("gateway.skills.command_denied", name=refused)
         if self._hm_bundle_slash_rewrite(event, source, _quick_key, command):

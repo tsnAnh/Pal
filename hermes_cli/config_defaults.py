@@ -1511,7 +1511,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
 
     # Commands run without a prompt. cron_mode / single_query_mode / unattended_mode: deny | approve —
-    #   what a cron job, a -q session, or an unattended platform (webhook, msgraph_webhook, api_server)
+    #   what a cron job, a -q session, or an unattended platform (webhook, api_server)
     #   does when it hits a dangerous-command pattern. deny blocks instantly; cron runs what an interactive turn runs.
     # deny: operator rules that block matching commands.
     # timeout: seconds before an unanswered owner consent (outbound send, payment, spend limit) fails closed.

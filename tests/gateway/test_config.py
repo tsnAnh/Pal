@@ -1218,41 +1218,6 @@ class TestWebhookPortBridging:
         wh = load_gateway_config().platforms[Platform.WEBHOOK]
         assert (wh.extra.get("port"), wh.extra.get("host"), wh.extra.get("secret")) == (9999, "127.0.0.2", "fixture")
 
-    def test_msgraph_webhook_port_host_secret_bridged_from_toplevel(self, tmp_path, monkeypatch):
-        """msgraph_webhook top-level port/host/secret must be bridged into extra,
-        with an explicit extra: value still winning over the top-level one."""
-        hermes_home = tmp_path / ".hermes"
-        hermes_home.mkdir()
-        config_path = hermes_home / "config.yaml"
-        config_path.write_text(
-            "platforms:\n"
-            "  msgraph_webhook:\n"
-            "    enabled: true\n"
-            "    host: 0.0.0.0\n"
-            "    port: 8651\n"
-            "    secret: toplevel-secret\n"
-            "    extra:\n"
-            "      client_state: my-client-state\n"
-            "      secret: extra-secret\n",
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("HERMES_HOME", str(hermes_home))
-        monkeypatch.delenv("MSGRAPH_WEBHOOK_ENABLED", raising=False)
-        monkeypatch.delenv("MSGRAPH_WEBHOOK_PORT", raising=False)
-        monkeypatch.delenv("MSGRAPH_WEBHOOK_CLIENT_STATE", raising=False)
-
-        config = load_gateway_config()
-
-        assert Platform.MSGRAPH_WEBHOOK in config.platforms
-        ms = config.platforms[Platform.MSGRAPH_WEBHOOK]
-        assert ms.enabled is True
-        assert ms.extra.get("port") == 8651
-        assert ms.extra.get("host") == "0.0.0.0"
-        # explicit extra: wins over top-level
-        assert ms.extra.get("secret") == "extra-secret"
-        assert ms.extra.get("client_state") == "my-client-state"
-
-
 class TestHomeChannelEnvOverrides:
     """Home channel env vars should apply even when the platform was already
     configured via config.yaml (not just when credential env vars create it)."""
@@ -1485,15 +1450,10 @@ class TestWebhookEnvOverride:
 
         The fix honors the explicit disable, flagged by ``_enabled_explicit``
         in the platform's extra (set when the config.yaml pins enabled).
-        The MSGRAPH_WEBHOOK branch shares the shape and the fix.
         """
         config = GatewayConfig(
             platforms={
                 Platform.WEBHOOK: PlatformConfig(
-                    enabled=False,
-                    extra={"_enabled_explicit": True},
-                ),
-                Platform.MSGRAPH_WEBHOOK: PlatformConfig(
                     enabled=False,
                     extra={"_enabled_explicit": True},
                 ),
@@ -1507,8 +1467,6 @@ class TestWebhookEnvOverride:
                 "WEBHOOK_ENABLED": "true",
                 "WEBHOOK_PORT": "9999",
                 "WEBHOOK_SECRET": "shared-secret",
-                "MSGRAPH_WEBHOOK_ENABLED": "true",
-                "MSGRAPH_WEBHOOK_PORT": "9998",
             },
             clear=True,
         ):
@@ -1516,8 +1474,6 @@ class TestWebhookEnvOverride:
 
         # Explicit disable wins over the env-var presence.
         assert config.platforms[Platform.WEBHOOK].enabled is False
-        assert config.platforms[Platform.MSGRAPH_WEBHOOK].enabled is False
-        assert config.platforms[Platform.MSGRAPH_WEBHOOK].extra.get("port") == 9998
         # Port/secret are still wired through for the shared listener.
         assert config.platforms[Platform.WEBHOOK].extra.get("port") == 9999
         assert (

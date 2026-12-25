@@ -195,6 +195,8 @@ RETIRED_TOOLSET_NAMES = frozenset({"feishu_doc", "feishu_drive", "hermes-bluebub
                                    "hermes-sms", "hermes-wecom", "hermes-wecom-callback", "hermes-weixin", "hermes-whatsapp",
                                    "hermes-yuanbao", "setup", "spotify", "start_chat", "yuanbao",
                                    "catalog", "desktop_ui", "onboarding", "project"})
+RETIRED_SKILL_NAMES = frozenset({"teams-meeting-pipeline"})
+RETIRED_ADAPTER_PLATFORM_NAMES = frozenset({"msgraph_webhook"})
 _LIVE_TOOL_NAMES = BUILTIN_TOOL_NAMES | BRIDGE_TOOL_NAMES | {"connector", "mcp", "plugin", "unknown"}
 TOOL_NAMES = _LIVE_TOOL_NAMES | RETIRED_TOOL_NAMES
 TOOL_ERROR_CLASSES = frozenset({
@@ -280,9 +282,9 @@ TERMINAL_BACKENDS = frozenset({
 })
 AUX_TASKS = _CatalogValues("aux_task_names", extra=frozenset({"none", "other"}))
 SLASH_COMMANDS = _CatalogValues("slash_command_names", extra=frozenset({"plugin", "skill", "unknown"}))
-SKILL_NAMES = _CatalogValues("bundled_skill_names", extra=frozenset({"custom"}))
+SKILL_NAMES = _CatalogValues("bundled_skill_names", extra=RETIRED_SKILL_NAMES | {"custom"})
 EXTENSION_NAMES = _CatalogValues(
-    "bundled_skill_names", "plugin_catalog_names", extra=frozenset({"custom"})
+    "bundled_skill_names", "plugin_catalog_names", extra=RETIRED_SKILL_NAMES | {"custom"}
 )
 DISPLAY_LANGUAGES = _CatalogValues("display_languages", extra=frozenset({"other"}))
 # ---- v4 model ----
@@ -340,7 +342,7 @@ GATEWAY_PLATFORMS = _CatalogValues(*_PLATFORM_CATALOGS, extra=_CORE_GATEWAY_PLAT
 
 
 def _gateway_adapter_platforms() -> frozenset[str]:
-    """The gateway's own adapter vocabulary: ``Platform``'s declared members (relay, msgraph_webhook
+    """The gateway's own adapter vocabulary: ``Platform``'s declared members (relay
     and api_server are adapters but not setup-wizard platforms; plugin pseudo-members are not
     declared). Loaded on first use: gateway.config is too heavy for this module's import."""
     from gateway.config import Platform
@@ -353,7 +355,8 @@ class _AdapterPlatforms(_CatalogValues):
         return super().values() | _gateway_adapter_platforms()
 
 
-ADAPTER_PLATFORMS = _AdapterPlatforms(*_PLATFORM_CATALOGS, extra=_CORE_GATEWAY_PLATFORMS | {"api_server"})
+ADAPTER_PLATFORMS = _AdapterPlatforms(
+    *_PLATFORM_CATALOGS, extra=_CORE_GATEWAY_PLATFORMS | RETIRED_ADAPTER_PLATFORM_NAMES | {"api_server"})
 PLATFORM_HEALTH_EVENTS = frozenset({"connect_ok", "connect_failed", "reconnect", "disconnect"})
 PLATFORM_ERROR_CLASSES = frozenset({"none", "auth", "network", "rate_limited", "config", "other"})
 DELIVERY_OUTCOMES = frozenset({"sent", "failed"})

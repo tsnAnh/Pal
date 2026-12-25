@@ -38,12 +38,12 @@ class TestProfilePlatformPorts:
     def test_dead_platform_states_excluded(self, tmp_path):
         runtime = {
             "platforms": {
-                "webhook": {"state": "fatal"},
+                "telegram": {"state": "fatal"},
                 "api_server": {"state": "disconnected"},
-                "msgraph_webhook": {"state": "connected"},
+                "webhook": {"state": "connected"},
             }
         }
-        assert _profile_platform_ports(tmp_path, runtime) == {"msgraph_webhook": 8646}
+        assert _profile_platform_ports(tmp_path, runtime) == {"webhook": 8644}
 
     def test_a_plugin_platforms_published_bound_port_is_read_without_loading_plugins(self, tmp_path, monkeypatch):
         # A parked or cold profile's plugin platform (WeCom callback): the gateway stamped the port it

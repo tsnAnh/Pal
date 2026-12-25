@@ -10,25 +10,25 @@ import pytest
 from persistence_assembly import close_stores_under, store_location
 
 
-async def _msgraph(tmp_path):
+async def _webhook(tmp_path):
     from gateway.config import Platform, PlatformConfig
-    from gateway.platforms.msgraph_webhook import MSGraphWebhookAdapter
+    from gateway.platforms.webhook import WebhookAdapter
     from gateway.run import GatewayRunner
     from gateway.session_authority import SessionAuthority, initialize_session_authority
     runner = GatewayRunner()
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='off-loop')
     authority._schedule = lambda ref: None  # the admission write is the subject, not the turn
-    adapter = MSGraphWebhookAdapter(PlatformConfig(enabled=True, extra={
-        'host': '127.0.0.1', 'client_state': 'owned', 'accepted_resources': ['users/owned']}))
-    runner.adapters[Platform.MSGRAPH_WEBHOOK] = adapter
+    adapter = WebhookAdapter(PlatformConfig(enabled=True, extra={'host': '127.0.0.1', 'routes': {'off-loop': {'secret': 'owned'}}}))
+    adapter.gateway_runner = runner
+    runner.adapters[Platform.WEBHOOK] = adapter
     runner._wire_adapter_handlers(adapter)
-    event = adapter._build_message_event({'id': 'n1', 'subscriptionId': 's', 'resource': 'users/owned/x'}, 'id:n1')
     assert isinstance(authority, SessionAuthority)
-    return authority, lambda: adapter._admit_notification(event)
+    return authority, lambda: adapter._admit_agent_run(
+        {}, 'hi', 'n1', time.time(), route_config={}, route_name='off-loop', profile=None, event_type='probe')
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('site', [_msgraph], ids=['msgraph_webhook._admit_notification'])
+@pytest.mark.parametrize('site', [_webhook], ids=['webhook._admit_agent_run'])
 async def test_ingress_admission_never_blocks_the_owner_loop_on_a_held_writer(tmp_path, monkeypatch, site):
     monkeypatch.setenv('HERMES_HOME', str(tmp_path))
     authority, admit = await site(tmp_path)
@@ -57,7 +57,8 @@ async def test_ingress_admission_never_blocks_the_owner_loop_on_a_held_writer(tm
         assert not task.done(), 'the admission must wait for the writer, not skip the commit'
     finally:
         release.set()
-    receipt = await asyncio.wait_for(task, 30)
-    assert receipt.status == 'queued'  # committed before the ACK, as before
+    assert await asyncio.wait_for(task, 30) == 'accepted'
+    rows = [row for sid in authority.sessions for row in authority.persistence.admissions.list(session_id=sid)]
+    assert [row.status for row in rows] == ['queued']  # committed before the ACK, as before
     await asyncio.to_thread(holder.join, 10)
     await asyncio.to_thread(close_stores_under, authority.persistence.scope.profile_dir)

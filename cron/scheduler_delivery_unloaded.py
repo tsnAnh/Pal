@@ -16,7 +16,7 @@ logger = logging.getLogger("cron.scheduler")
 
 # Core-owned platforms a saved home channel may name without any plugin registering them (beside the
 # delivery module's known and non-push origin platforms).
-_CORE_HOME_PLATFORMS = frozenset({"local", "relay", "msgraph_webhook"})
+_CORE_HOME_PLATFORMS = frozenset({"local", "relay"})
 
 
 def _saved_home_channel(platform_name: str) -> dict:

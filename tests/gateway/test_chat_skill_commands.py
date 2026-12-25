@@ -356,7 +356,7 @@ async def test_unreadable_bundle_file_neither_breaks_nor_bypasses_skill_commands
         assert (admitted, answer, _loaded(agent_text)) == (True, reply, loaded)
 
 
-@pytest.mark.parametrize("platform", [Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK, Platform.MSGRAPH_WEBHOOK])
+@pytest.mark.parametrize("platform", [Platform.LOCAL, Platform.API_SERVER, Platform.WEBHOOK])
 def test_non_chat_surfaces_still_load_any_skill(platform):
     from gateway.platforms.event import MessageEvent
     from gateway.session import SessionSource

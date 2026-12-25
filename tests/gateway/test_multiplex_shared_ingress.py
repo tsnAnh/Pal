@@ -22,10 +22,17 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from gateway.config import GatewayConfig, Platform, PlatformConfig
 from gateway.platforms.base import BasePlatformAdapter, SendResult
+from tests.gateway import port_binder_plugin
 
 
 def _sig(body: bytes, secret: str) -> str:
     return base64.b64encode(hmac.new(secret.encode(), body, hashlib.sha256).digest()).decode()
+
+
+@pytest.fixture(autouse=True)
+def _port_binder():
+    with port_binder_plugin.registered():
+        yield
 
 
 class _Runner:
@@ -43,7 +50,7 @@ class _SignedAdapter(BasePlatformAdapter):
     webhook_path = "/signed/webhook"
 
     def __init__(self, secret: str, profile: str):
-        super().__init__(PlatformConfig(enabled=True), Platform.MSGRAPH_WEBHOOK)
+        super().__init__(PlatformConfig(enabled=True), Platform(port_binder_plugin.NAME))
         self._secret = secret
         self._shared_listener_profile = profile
         self.set_owner_profile(profile)
@@ -113,7 +120,7 @@ async def _shared_listener(runner) -> TestClient:
 @pytest.mark.asyncio
 async def test_prefixed_webhook_is_verified_by_the_named_profiles_secret_under_its_scope(mux_home):
     coder, ops = _SignedAdapter("secret-coder", "coder"), _SignedAdapter("secret-ops", "ops")
-    platform = Platform.MSGRAPH_WEBHOOK
+    platform = Platform(port_binder_plugin.NAME)
     runner = _Runner({"coder": {platform: coder}, "ops": {platform: ops}})
     await _publish(coder, runner)
     await _publish(ops, runner)
@@ -143,10 +150,10 @@ async def test_shared_listener_adapter_records_its_public_ingress_url(mux_home, 
     writes: list[dict] = []
     monkeypatch.setattr("gateway.status.publish_runtime_status", lambda **kw: writes.append(kw))
     coder = _SignedAdapter("secret-coder", "coder")
-    coder._runtime_status_platform_key = "coder:msgraph_webhook"
-    runner = _Runner({"coder": {Platform.MSGRAPH_WEBHOOK: coder}})
+    coder._runtime_status_platform_key = "coder:porthook"
+    runner = _Runner({"coder": {Platform(port_binder_plugin.NAME): coder}})
     runner.adapters = {Platform.API_SERVER: type("L", (), {"_host": "0.0.0.0", "_port": 8642})()}
     await _publish(coder, runner)
     assert coder._shared_ingress_url == "http://127.0.0.1:8642/p/coder/signed/webhook"
-    assert {"platform": "coder:msgraph_webhook", "ingress_url": coder._shared_ingress_url} == {
+    assert {"platform": "coder:porthook", "ingress_url": coder._shared_ingress_url} == {
         k: v for k, v in writes[-1].items() if k in ("platform", "ingress_url")}

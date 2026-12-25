@@ -40,7 +40,7 @@ def test_direct_z_launch_marker_keeps_5m(init_cache, monkeypatch):
     assert init_cache(platform="cli")._cache_ttl == "5m"
 
 
-@pytest.mark.parametrize("platform", ["a2a", "msgraph_webhook"])
+@pytest.mark.parametrize("platform", ["a2a", "webhook"])
 def test_automation_sources_keep_5m(init_cache, platform):
     assert init_cache(platform=platform)._cache_ttl == "5m"
 
