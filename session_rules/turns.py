@@ -450,6 +450,13 @@ TYPED_ASK = "typed_ask"
 # two into one row). ``content`` keeps both for the model; every transcript view, edit and owner-words read
 # takes this instead, so the note is never shown or counted as theirs.
 PERSON_WORDS = "person_words"
+# Hermes wrote this user row itself. Unlike ``display_kind`` no client paints it differently.
+MACHINE_TURN = "machine_turn"
+
+
+def is_machine_turn(message: Any) -> bool:
+    metadata = message.get("display_metadata") if isinstance(message, Mapping) else None
+    return isinstance(metadata, Mapping) and bool(metadata.get(MACHINE_TURN))
 
 
 def _display_metadata_str(message: Any, key: str) -> Optional[str]:
@@ -1766,7 +1773,7 @@ SILENT_REPLY_ROW = "[SILENT]"
 
 def _user_row_author(message: Mapping[str, Any]) -> Optional[str]:
     kind = message.get("display_kind")
-    if not kind or kind in (STEER_DISPLAY_KIND, CONTENT_REFUSED_DISPLAY_KIND):
+    if not is_machine_turn(message) and (not kind or kind in (STEER_DISPLAY_KIND, CONTENT_REFUSED_DISPLAY_KIND)):
         return "person"
     content = message.get("content")
     if (_is_context_summary_message(message) or restates_inflight_request(message)

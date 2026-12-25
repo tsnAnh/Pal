@@ -307,7 +307,8 @@ def _browser_connect(cli, cdp_url: str) -> None:
     _say_block(_t("browser.connected"), f"   {_t('browser.endpoint', url=found)}")
     # Tell the model the CDP browser was made available on purpose.
     if hasattr(cli, '_pending_input'):
-        cli._pending_input.put(
+        from agent.completion_notices.rendering import MachineInput
+        cli._pending_input.put(MachineInput(
             "[System note: The user invoked /browser connect and connected your browser tools to "
             "a Chromium-family dev/debug browser via Chrome DevTools Protocol. "
             "Your browser tools (browser_exec, browser_cdp) now "
@@ -316,7 +317,7 @@ def _browser_connect(cli, cdp_url: str) -> None:
             "just because CDP is connected. This is typically a Hermes-managed isolated debug "
             "profile, not the user's main everyday browser. It is still user-visible and may contain "
             "pages, logged-in sessions, or cookies in that debug profile, so avoid destructive actions, "
-            "closing tabs, or navigating away unless the user's task calls for it.]")
+            "closing tabs, or navigating away unless the user's task calls for it.]"))
 
 
 def _browser_disconnect(cli) -> None:
@@ -330,9 +331,10 @@ def _browser_disconnect(cli) -> None:
         cleanup_all_browsers()
     _say_block(_t("browser.disconnected"), f"   {_t('browser.reverted')}")
     if hasattr(cli, '_pending_input'):
-        cli._pending_input.put(
+        from agent.completion_notices.rendering import MachineInput
+        cli._pending_input.put(MachineInput(
             "[System note: The user has disconnected the browser tools from their live Chromium-family browser. "
-            "Browser tools are back to default mode (headless local browser or cloud provider).]")
+            "Browser tools are back to default mode (headless local browser or cloud provider).]"))
 
 
 # /browser status headline per local browser.engine value: (headline key, *detail keys) under

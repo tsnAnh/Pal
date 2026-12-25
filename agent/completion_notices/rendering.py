@@ -495,6 +495,10 @@ def heartbeat_display_text(evt: dict) -> str:
     return f"Background Process Output after {age}: {cmd}" if cmd else f"Background Process Output after {age}"
 
 
+class MachineInput(str):
+    """Queued classic-CLI text Hermes wrote itself: painted as typed text is, recorded as not typed."""
+
+
 class TimelineNotification(str):
     """Queued model text that stays string-compatible, plus the display kind and compact human
     title the surface paints instead of the raw notification wall."""

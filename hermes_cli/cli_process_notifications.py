@@ -44,8 +44,8 @@ class CLIProcessNotificationsMixin:
         from terminal_backends.process_registry import process_registry
         from agent.subagents.background import claim_event_delivery, complete_event_delivery
         from agent.completion_notices.rendering import (
-            HEARTBEAT_DISPLAY_KIND, ProcessNotificationBatch, TimelineNotification, group_process_notifications,
-            heartbeat_display_text)
+            HEARTBEAT_DISPLAY_KIND, MachineInput, ProcessNotificationBatch, TimelineNotification,
+            group_process_notifications, heartbeat_display_text)
 
         claimed = []
         for event, text in process_registry.drain_notifications(
@@ -67,7 +67,7 @@ class CLIProcessNotificationsMixin:
             elif evt_type == "heartbeat":
                 pending = TimelineNotification(text, heartbeat_display_text(event), HEARTBEAT_DISPLAY_KIND)
             else:
-                pending = TimelineNotification.for_delegation(text, event) if evt_type == "async_delegation" else text
+                pending = TimelineNotification.for_delegation(text, event) if evt_type == "async_delegation" else MachineInput(text)
                 from agent.notification_presentation import diagnostic_process_event
                 if diagnostic_process_event(event) and not isinstance(pending, TimelineNotification):
                     pending = TimelineNotification(text, text, "internal_notification", "diagnostic")

@@ -634,8 +634,13 @@ class GatewayInboundMixin(
         """Merge *event* into the source adapter's pending slot (no-op without an adapter)."""
         from gateway.platforms.base import merge_pending_message_event
         adapter = self._delivery_adapter_for(source)
-        if adapter:
-            merge_pending_message_event(adapter._pending_messages, _quick_key, event, merge_text=merge_text)
+        if not adapter:
+            return
+        pending = adapter._pending_messages.get(_quick_key)
+        if pending is not None and pending.internal != event.internal:  # a notice and typed words stay two turns
+            self._enqueue_fifo(_quick_key, event, adapter)
+            return
+        merge_pending_message_event(adapter._pending_messages, _quick_key, event, merge_text=merge_text)
 
     async def _hm_busy_slash_or_photo(
         self, event: MessageEvent, source: SessionSource, _quick_key: str

@@ -799,6 +799,8 @@ class GatewayAgent:
         staged = self._pending_cli_user_message
         if isinstance(staged, dict) and staged.get("display_kind"):
             params["display_kind"] = staged["display_kind"]
+        if isinstance(staged, dict) and (staged.get("display_metadata") or {}).get("machine_turn"):
+            params["machine_turn"] = True
         if getattr(self, "_finite", False):
             params["finite"] = True
             if launched_by_hermes_turn():  # a Hermes turn ran this `chat -q`: not a person's own request
