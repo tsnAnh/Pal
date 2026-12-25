@@ -5,7 +5,7 @@ import os
 import sqlite3
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import StrEnum
@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS groups (
     announced INTEGER NOT NULL DEFAULT 0,
     claimed_at REAL
 );
+CREATE TABLE IF NOT EXISTS releases (
+    group_id INTEGER NOT NULL,
+    fix TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    build TEXT NOT NULL,
+    PRIMARY KEY (group_id, fix, platform)
+);
 """
 
 
@@ -60,6 +67,11 @@ class State(StrEnum):
     REPRODUCED = "reproduced"
     FIXING = "fixing"
     NEW_BUILD = "new_build"
+
+
+class Platform(StrEnum):
+    MAC = "mac"
+    IOS = "ios"
 
 
 class RedactionUnavailable(Exception):
@@ -149,6 +161,7 @@ def _prune(conn: sqlite3.Connection, keep: int) -> None:
                  "(SELECT number, SUM(bytes) OVER (ORDER BY number DESC) AS held FROM reports) WHERE held > ?)",
                  (keep, MAX_TOTAL_BYTES))
     conn.execute("DELETE FROM groups WHERE id NOT IN (SELECT group_id FROM reports)")
+    conn.execute("DELETE FROM releases WHERE group_id NOT IN (SELECT id FROM groups)")
 
 
 def submit(report: Report, *, root: Path | None = None) -> int:
@@ -228,6 +241,46 @@ def set_status(number: int, state: State | None = None, workaround: str | None =
         return conn.execute("UPDATE reports SET state = COALESCE(?, state), workaround = COALESCE(?, workaround) "
                             "WHERE group_id = (SELECT group_id FROM reports WHERE number = ?)",
                             (None if state is None else State(state), masked, number)).rowcount > 0
+
+
+@dataclass(frozen=True, slots=True)
+class Released:
+    state: State
+    waiting: frozenset[Platform]
+
+
+def _platforms(black_box: str) -> frozenset[Platform]:
+    try:
+        named = str(json.loads(black_box)["platform"]).lower()
+    except (ValueError, KeyError, TypeError):
+        return frozenset(Platform)
+    if "mac" in named:
+        return frozenset({Platform.MAC})
+    return frozenset({Platform.IOS}) if named in {"ios", "ipados", "iphone", "ipad"} else frozenset(Platform)
+
+
+def release(number: int, fix: str, builds: Mapping[Platform, str], *, root: Path | None = None) -> Released | None:
+    """Record the builds that contain *fix*; the group becomes new build once every platform it was reported from has one.
+
+    A report whose platform cannot be read waits for both: an installable build on the wrong machine is no fix.
+    """
+    with _open(root) as conn:
+        row = conn.execute("SELECT group_id, state FROM reports WHERE number = ?", (number,)).fetchone()
+        if row is None:
+            return None
+        group = row["group_id"]
+        conn.executemany("INSERT OR REPLACE INTO releases (group_id, fix, platform, build) VALUES (?, ?, ?, ?)",
+                         [(group, fix, Platform(p), build) for p, build in builds.items()])
+        built = {Platform(r["platform"]) for r in
+                 conn.execute("SELECT platform FROM releases WHERE group_id = ? AND fix = ?", (group, fix))}
+        needed = frozenset().union(*(_platforms(r["black_box"]) for r in
+                                     conn.execute("SELECT black_box FROM reports WHERE group_id = ?", (group,))))
+        state = State(row["state"])
+        waiting = needed - built
+        if state is State.FIXING and not waiting:
+            conn.execute("UPDATE reports SET state = ? WHERE group_id = ?", (State.NEW_BUILD, group))
+            state = State.NEW_BUILD
+        return Released(state, waiting)
 
 
 def _claim_next(after: int, root: Path | None) -> tuple[int, int] | None:

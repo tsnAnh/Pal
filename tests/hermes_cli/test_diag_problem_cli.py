@@ -115,3 +115,115 @@ def test_a_replay_that_breaks_records_nothing(cli, tmp_path):
     number = file_report(black_box=replayable())
     code, out = cli('reproduce', str(number), '--tree', str(fake_tree(tmp_path, 'boom')))
     assert code == 3 and state_of(number) == 'received', out
+
+
+FIX = 'a1' * 20
+
+
+def box(platform: str) -> str:
+    return json.dumps({'version': 1, 'platform': platform, 'entries': []})
+
+
+def fixing(number: int) -> int:
+    problem_reports.set_status(number, problem_reports.State.FIXING)
+    return number
+
+
+def released(cli, tmp_path, reports, builds, failed=None, fix=FIX):
+    result = tmp_path / 'release-result.json'
+    result.write_text(json.dumps({'fix': fix, 'reports': reports, 'builds': builds, 'failed': failed}))
+    return cli('released', '--result', str(result))
+
+
+def test_a_report_from_the_mac_is_new_build_once_the_mac_build_is_out(cli, tmp_path):
+    number = fixing(file_report(1, black_box=box('macOS')))
+    code, out = released(cli, tmp_path, [number], {'mac': '261225.1200'})
+    assert code == 0 and f'report {number}: new build' in out and state_of(number) == 'new_build'
+
+
+def test_a_problem_from_the_mac_and_the_iphone_waits_for_both_builds(cli, tmp_path):
+    mac = fixing(file_report(1, black_box=box('macOS')))
+    phone = file_report(2, black_box=box('iOS'))
+    code, out = released(cli, tmp_path, [mac], {'mac': '261225.1200'})
+    assert code == 5 and 'waiting for ios' in out and state_of(mac) == state_of(phone) == 'fixing'
+    code, out = released(cli, tmp_path, [mac], {'ios': '261225.1203'})
+    assert code == 0 and state_of(mac) == state_of(phone) == 'new_build'
+
+
+def test_a_build_of_another_fix_does_not_complete_the_problem(cli, tmp_path):
+    mac = fixing(file_report(1, black_box=box('macOS')))
+    file_report(2, black_box=box('iPadOS'))
+    released(cli, tmp_path, [mac], {'mac': '261225.1200'}, fix=FIX)
+    code, _ = released(cli, tmp_path, [mac], {'ios': '261226.0900'}, fix='b2' * 20)
+    assert code == 5 and state_of(mac) == 'fixing'
+
+
+def test_a_report_with_an_unreadable_platform_waits_for_both(cli, tmp_path):
+    number = fixing(file_report(1))
+    code, out = released(cli, tmp_path, [number], {'mac': '261225.1200'})
+    assert code == 5 and 'waiting for ios' in out and state_of(number) == 'fixing'
+
+
+@pytest.mark.parametrize('step', ['build', 'upload', 'processing'])
+def test_a_failed_release_keeps_the_report_fixing_and_names_the_step_and_the_number(cli, tmp_path, step):
+    number = fixing(file_report(1, black_box=box('iOS')))
+    code, out = released(cli, tmp_path, [number], {'mac': '261225.1200'}, failed=step)
+    assert code == 4 and state_of(number) == 'fixing'
+    assert out.strip() == f'report {number}: {step} failed after one retry, still fixing'
+
+
+def test_a_report_that_is_not_fixing_is_never_marked(cli, tmp_path):
+    number = file_report(1, black_box=box('macOS'))
+    assert released(cli, tmp_path, [number], {'mac': '261225.1200'})[0] == 1
+    assert state_of(number) == 'received'
+    problem_reports.set_status(number, problem_reports.State.REPRODUCED)
+    assert released(cli, tmp_path, [number], {'mac': '261225.1200'})[0] == 1
+    assert state_of(number) == 'reproduced'
+
+
+def test_a_malformed_result_is_refused(cli, tmp_path):
+    result = tmp_path / 'release-result.json'
+    result.write_text('{"fix": 1}')
+    code, out = cli('released', '--result', str(result))
+    assert code == 3 and 'cannot read the release' in out
+
+
+def make_gh(run=None, pull=None, result=None):
+    calls = []
+
+    def gh(*args):
+        calls.append(args)
+        if args[:2] == ('api', 'repos/tsnAnh/Pal/actions/runs/9'):
+            return json.dumps({'path': '.github/workflows/release-fix.yml', 'event': 'pull_request',
+                               'status': 'completed', 'head_sha': FIX, 'pull_requests': [{'number': 5}], **(run or {})})
+        if args[:2] == ('api', 'repos/tsnAnh/Pal/pulls/5'):
+            return json.dumps({'merged': True, 'base': {'ref': 'main'}, 'merge_commit_sha': FIX, **(pull or {})})
+        if args[0] == 'run':
+            Path(args[args.index('--dir') + 1], 'release-result.json').write_text(json.dumps(
+                result or {'fix': FIX, 'reports': [1], 'builds': {'mac': '1.2'}, 'failed': None}))
+            return ''
+        raise AssertionError(args)
+
+    return gh
+
+
+def test_a_finished_run_of_a_merged_fix_is_read():
+    from gateway import problem_release
+    got = problem_release.read_run(9, make_gh())
+    assert (got.fix, got.reports, got.builds, got.failed) == (FIX, (1,), {'mac': '1.2'}, None)
+
+
+@pytest.mark.parametrize('gh', [
+    make_gh(pull={'merged': False}),
+    make_gh(pull={'base': {'ref': 'dev'}}),
+    make_gh(pull={'merge_commit_sha': 'c3' * 20}),
+    make_gh(run={'path': '.github/workflows/other.yml'}),
+    make_gh(run={'event': 'push'}),
+    make_gh(run={'status': 'in_progress'}),
+    make_gh(run={'pull_requests': []}),
+    make_gh(result={'fix': 'd4' * 20, 'reports': [1], 'builds': {}, 'failed': None}),
+], ids=['unmerged', 'other-base', 'other-merge', 'other-workflow', 'push', 'running', 'no-pull', 'foreign-fix'])
+def test_a_run_that_is_not_a_merged_fix_release_is_not_trusted(gh):
+    from gateway import problem_release
+    with pytest.raises(problem_release.ReleaseUnreadable):
+        problem_release.read_run(9, gh)
