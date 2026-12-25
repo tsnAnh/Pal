@@ -113,3 +113,19 @@ async def test_the_wake_reaches_a_listener_whose_port_is_set_only_by_webhook_por
     assert listener.woken == [PROMPT.replace('{report}', str(first))]
     await status(connection, first)
     assert len(listener.woken) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('spelling', ['top-level', 'gateway-section'])
+async def test_the_wake_reaches_a_listener_whose_port_uses_another_supported_spelling(bots, listener, port, spelling):
+    section = {
+        'top-level': f'platforms:\n  webhook:\n    enabled: true\n    host: 127.0.0.1\n    port: {port}\n',
+        'gateway-section': f'gateway:\n  platforms:\n    webhook:\n      enabled: true\n      extra: {{host: 127.0.0.1, port: {port}}}\n',
+    }[spelling]
+    write_profile_config(bots.root, 'model:\n  default: launch-model\nplugins:\n  enabled: [problem-wake]\n' + section)
+    connection = owner(bots)
+    first = await sent(connection, problem=PROBLEM)
+    subscribe(bots)
+    await listener.start()
+    await status(connection, first)
+    assert listener.woken == [PROMPT.replace('{report}', str(first))]

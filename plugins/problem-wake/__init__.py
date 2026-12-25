@@ -10,7 +10,7 @@ import logging
 import time
 import urllib.request
 
-from hermes_cli.config import cfg_get, get_env_value, load_config_readonly
+from gateway.config import Platform, load_gateway_config
 from hermes_constants import get_hermes_home
 from utils import read_json_or_empty
 
@@ -22,15 +22,15 @@ TIMEOUT_SECONDS = 10
 
 
 def _route_url(route: dict) -> str:
-    extra = cfg_get(load_config_readonly(), "platforms", "webhook", "extra", default={})
+    webhook = load_gateway_config().platforms.get(Platform.WEBHOOK)
+    extra = webhook.extra if webhook else {}
     host = extra.get("host")
     host = "localhost" if not host or host in {"0.0.0.0", "::"} else host
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     profile = route.get("profile", "default")
     prefix = "" if profile == "default" else f"/p/{profile}"
-    port = get_env_value("WEBHOOK_PORT") or extra.get("port", 8644)
-    return f"http://{host}:{port}{prefix}/webhooks/{ROUTE}"
+    return f"http://{host}:{extra.get('port', 8644)}{prefix}/webhooks/{ROUTE}"
 
 
 def _request(route: dict, report: int) -> urllib.request.Request:
