@@ -45,10 +45,8 @@ __all__ = [
     "DELEGATION_RETENTION_SECONDS",
     "DELEGATION_ROUTE_KEYS",
     "DELEGATION_TASK_KEYS",
-    "OBLIGATION_FLOOD_MARKER",
     "OBLIGATION_MAX_ATTEMPTS",
     "OBLIGATION_MAX_ROWS",
-    "OBLIGATION_RECONNECTED_MARKER",
     "OBLIGATION_RETENTION_SECONDS",
     "OBLIGATION_STALE_AFTER_SECONDS",
     "TURN_LEASE_SWEEP_GRACE_SECONDS",
@@ -124,12 +122,6 @@ OBLIGATION_STALE_AFTER_SECONDS = 24 * 60 * 60
 OBLIGATION_RETENTION_SECONDS = 7 * 24 * 60 * 60
 #: Rows the obligation prune keeps.
 OBLIGATION_MAX_ROWS = 500
-#: The marker a claimed reconnect replay carries.
-OBLIGATION_RECONNECTED_MARKER = ("♻️ Recovered reply — the messaging platform reconnected after the original "
-                                 "delivery failed, so this may be a duplicate:\n\n")
-#: The marker a claimed flood-refused row carries.
-OBLIGATION_FLOOD_MARKER = ("♻️ Recovered reply — the messaging platform's rate limit refused the original, so part of "
-                           "it may already have arrived above:\n\n")
 
 _FLOOD_ERROR_PREFIX = "flood_control:"
 _FLOOD_RETRY_DEFAULT_SECONDS = 60.0
@@ -417,7 +409,7 @@ class FinishedDelegationRow:
 
 @dataclass(frozen=True, slots=True)
 class ClaimedObligation:
-    """An obligation a sweep claimed or adopted. Fields a row leaves unset (``marker``, ``runtime_recovery``, ``last_error``, ``adopted``, ``not_before``, and ``needs_marker`` on an adopted row) are ``None``/``False``. ``attempts`` is the count after the claim (unchanged on adoption)."""
+    """An obligation a sweep claimed or adopted. Fields a row leaves unset (``last_error``, ``adopted``, ``not_before``) are ``None``/``False``. ``attempts`` is the count after the claim (unchanged on adoption)."""
 
     obligation_id: str
     session_key: str
@@ -427,9 +419,6 @@ class ClaimedObligation:
     content: str
     profile: str
     attempts: int
-    needs_marker: bool = False
-    marker: Optional[str] = None
-    runtime_recovery: bool = False
     last_error: Optional[str] = None
     adopted: bool = False
     not_before: Optional[float] = None
@@ -630,7 +619,7 @@ class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
         ...
 
     def sweep_failed_obligations_for_runtime(self, platform: str, *, now: Optional[float] = None, profile: Optional[str] = None, owner: OwnerStamp, due: Sequence[RetryDue]) -> tuple[ClaimedObligation, ...]:
-        """``owner.started_at`` None returns () without store access; one write over ``due`` in order, each row re-checked unchanged (state, platform, profile, exact owner, ``updated_at``, ``last_error``, ``attempts``), exhausted abandoned, not yet due skipped, else claimed with the reconnect (or flood) marker."""
+        """``owner.started_at`` None returns () without store access; one write over ``due`` in order, each row re-checked unchanged (state, platform, profile, exact owner, ``updated_at``, ``last_error``, ``attempts``), exhausted abandoned, not yet due skipped, else claimed."""
         ...
 
     # ── reads ──
