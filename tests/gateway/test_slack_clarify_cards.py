@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agent.i18n import SUPPORTED_LANGUAGES
 from tests.gateway.test_slack_clarify_buttons import _attach_auth_runner, _clear_clarify_state, _make_adapter
 from approval import clarify_gateway as cm
+from tests._fixtures.locale_overlay import write_overlay
 
 OWNER, MEMBER, STRANGER = "U_OWNER", "U_MEMBER", "U_STRANGER"
 OWNER_ONLY = {"requester_id": OWNER, "requester_name": "olive", "chat_type": "group", "approvers": []}
@@ -419,8 +419,10 @@ async def test_skip_on_an_ended_clarify_shows_expired():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("language", [lang for lang in SUPPORTED_LANGUAGES if lang != "en"])
-async def test_skip_button_and_outcome_are_translated(language, monkeypatch):
+async def test_skip_button_and_outcome_are_translated(monkeypatch):
+    language = "de"
+    write_overlay(language, {"platform.shared.clarify.skip": "Überspringen",
+                             "platform.shared.clarify.skipped": "{user} übersprungen"})
     shown = {}
     for lang in ("en", language):
         monkeypatch.setenv("HERMES_LANGUAGE", lang)

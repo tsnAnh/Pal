@@ -29,47 +29,6 @@ def _flatten(d, prefix="") -> dict:
     return flat
 
 
-# ---------------------------------------------------------------------------
-# Catalog completeness -- this is the key invariant test.  If someone adds a
-# new key to en.yaml they MUST add it to every other locale, else runtime
-# falls back to English for those users and defeats the feature.
-# ---------------------------------------------------------------------------
-
-
-
-@pytest.mark.parametrize("lang", [l for l in i18n.SUPPORTED_LANGUAGES if l != "en"])
-def test_catalog_keys_match_english(lang: str):
-    """Every non-English catalog must have exactly the same key set as English."""
-    en_keys = set(_flatten(_load_raw("en")).keys())
-    lang_keys = set(_flatten(_load_raw(lang)).keys())
-    missing = en_keys - lang_keys
-    extra = lang_keys - en_keys
-    assert not missing, f"{lang}.yaml missing keys: {sorted(missing)}"
-    assert not extra, f"{lang}.yaml has keys not in en.yaml: {sorted(extra)}"
-
-
-@pytest.mark.parametrize("lang", list(i18n.SUPPORTED_LANGUAGES))
-def test_catalog_placeholders_match_english(lang: str):
-    """Every translated value must use the same {placeholder} tokens as English.
-
-    A mistranslated placeholder (e.g. ``{description}`` typoed as ``{descricao}``)
-    would either raise KeyError at runtime or silently drop the interpolated
-    value.  Pin parity at the test layer.
-    """
-    import re
-    placeholder_re = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
-    en_flat = _flatten(_load_raw("en"))
-    lang_flat = _flatten(_load_raw(lang))
-    for key, en_value in en_flat.items():
-        en_placeholders = set(placeholder_re.findall(en_value))
-        lang_value = lang_flat.get(key, "")
-        lang_placeholders = set(placeholder_re.findall(lang_value))
-        assert en_placeholders == lang_placeholders, (
-            f"{lang}.yaml key={key!r}: placeholders {lang_placeholders} "
-            f"don't match English {en_placeholders}"
-        )
-
-
 @pytest.mark.parametrize("lang", list(i18n.SUPPORTED_LANGUAGES))
 def test_catalog_values_have_no_escaped_newlines(lang: str):
     """A double-escaped ``\\\\n`` in YAML loads as a visible backslash-n, so
@@ -113,6 +72,10 @@ def test_language_is_per_profile_under_multiplex(monkeypatch, tmp_path):
     prof_b = tmp_path / "b"; prof_b.mkdir()
     (default_home / "config.yaml").write_text("display:\n  language: fr\n")
     (prof_b / "config.yaml").write_text("display:\n  language: de\n")
+    for home in (default_home, prof_b):
+        (home / "locales").mkdir()
+        for lang in ("fr", "de", "zh"):
+            (home / "locales" / f"{lang}.yaml").write_text(f"foo: {lang}\n", encoding="utf-8")
     monkeypatch.setenv("HERMES_LANGUAGE", "zh")  # default profile's .env, bridged into environ
     monkeypatch.setenv("HERMES_HOME", str(default_home))
     i18n.reset_language_cache()
@@ -143,14 +106,17 @@ def test_language_is_per_profile_under_multiplex(monkeypatch, tmp_path):
 
 def test_t_missing_key_in_non_english_falls_back_to_english(tmp_path, monkeypatch):
     """If a key exists in English but not in the target locale, fall back."""
-    # Stand up a fake incomplete locale under a temp locales dir.
-    fake_locales = tmp_path / "locales"
+    # Stand up a fake incomplete overlay over a fake bundled catalog.
+    fake_locales = tmp_path / "bundled"
     fake_locales.mkdir()
     (fake_locales / "en.yaml").write_text("foo: English Foo\n", encoding="utf-8")
-    (fake_locales / "zh.yaml").write_text("# intentionally empty\n", encoding="utf-8")
+    (tmp_path / "locales").mkdir()
+    (tmp_path / "locales" / "zh.yaml").write_text("bar: Overlay Bar\n", encoding="utf-8")
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(i18n, "_locales_dir", lambda: fake_locales)
     i18n.reset_language_cache()
     try:
+        assert i18n.t("bar", lang="zh-CN") == "Overlay Bar"
         assert i18n.t("foo", lang="zh") == "English Foo"
     finally:
         # Clear the cache on teardown so subsequent tests don't see the

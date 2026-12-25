@@ -7,13 +7,12 @@ wording): a language switch after import changes what the mixin renders.
 
 from __future__ import annotations
 
-import shutil
-
 import pytest
 
 from agent import i18n
 from cli import HermesCLI
 from hermes_cli import cli_billing_mixin as bm
+from tests._fixtures.locale_overlay import write_overlay
 
 
 @pytest.fixture
@@ -24,18 +23,11 @@ def cli():
 
 
 @pytest.fixture
-def overlay_locales(tmp_path, monkeypatch):
-    """Real bundled en.yaml + a one-key ``zh`` catalog, served from a temp locales dir."""
-    fake = tmp_path / "locales"
-    fake.mkdir()
-    shutil.copy(i18n._locales_dir() / "en.yaml", fake / "en.yaml")
-    (fake / "zh.yaml").write_text(
-        "cli:\n  billing:\n    choice_add_funds: 充值\n    charge_failed_card_declined: 卡被拒绝\n",
-        encoding="utf-8")
-    monkeypatch.setattr(i18n, "_locales_dir", lambda: fake)
+def overlay_locales(monkeypatch):
+    """Real bundled en.yaml + a small ``zh`` user overlay."""
     monkeypatch.delenv("HERMES_LANGUAGE", raising=False)
-    i18n.reset_language_cache()
-    yield fake
+    write_overlay("zh", {"cli.billing.choice_add_funds": "充值", "cli.billing.charge_failed_card_declined": "卡被拒绝"})
+    yield
     i18n.reset_language_cache()
 
 
@@ -83,7 +75,7 @@ def test_logged_out_block_uses_catalog(cli, capsys):
 
 
 def test_no_locale_names_the_retired_topup_or_subscription_commands():
-    """Billing hints point at ``/billing topup`` / ``/billing upgrade`` in every language, not the old names."""
+    """Billing hints point at ``/billing topup`` / ``/billing upgrade`` in every bundled catalog, not the old names."""
     import re
 
     from agent import i18n_layers

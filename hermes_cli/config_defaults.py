@@ -871,7 +871,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "focus_saved_tool_progress": "all",
         "skin": "default",
         # UI language for static messages (approval prompts, some gateway slash replies); not agent
-        # responses/logs/tool outputs. en, zh, ja, de, es, fr, tr, uk; unknown → en.
+        # responses/logs/tool outputs. en, plus any language pack or overlay; unknown → en.
         "language": "en",
         # TUI busy indicator: kaomoji | emoji | unicode (braille) | ascii. `/statusbar indicator <style>`.
         "tui_status_indicator": "kaomoji",

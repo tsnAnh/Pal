@@ -8,6 +8,7 @@ import pytest
 from agent import i18n
 from agent.i18n import t
 from hermes_cli import tips
+from tests._fixtures.locale_overlay import write_overlay
 
 
 @pytest.fixture(autouse=True)
@@ -34,10 +35,9 @@ def test_random_tip_and_placeholder_come_from_the_catalog():
 def test_pickers_follow_active_language_with_english_fallback(tmp_path, monkeypatch):
     (tmp_path / "en.yaml").write_text(
         "tips:\n  t001: 'first'\n  t002: 'second'\n  placeholder:\n    p01: 'ask'\n", encoding="utf-8")
-    (tmp_path / "de.yaml").write_text("tips:\n  t001: 'erstens'\n", encoding="utf-8")
     monkeypatch.setattr(i18n, "_locales_dir", lambda: tmp_path)
     monkeypatch.setenv("HERMES_LANGUAGE", "de")
-    i18n.reset_language_cache()
+    write_overlay("de", {"tips.t001": "erstens"})
     tips.reset_tips_cache()
     try:
         assert tips.tip_keys() == ("tips.t001", "tips.t002")  # count comes from English

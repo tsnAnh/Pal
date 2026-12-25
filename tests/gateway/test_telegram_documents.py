@@ -29,6 +29,7 @@ from gateway.platforms.event import MessageEvent, MessageType
 # Now we can safely import
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from tests.waiting import async_wait_until
+from tests._fixtures.locale_overlay import write_overlay
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +267,7 @@ class TestDocumentDownloadBlock:
 
     @pytest.mark.asyncio
     async def test_video_note_failure_signals_agent_without_replying(self, adapter, monkeypatch):
+        write_overlay("de", {"platform.telegram.media.kind_video": "Videodatei"})
         monkeypatch.setenv("HERMES_LANGUAGE", "de")
         msg = _make_message()
         msg.video_note = _make_video()

@@ -14,6 +14,7 @@ import pytest
 from gateway.config import Platform
 from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource
+from tests._fixtures.locale_overlay import write_overlay
 
 
 def _runner():
@@ -84,6 +85,8 @@ async def test_debug_without_upload_word_shows_notice_and_uploads_nothing(platfo
 async def test_debug_consent_replies_follow_the_display_language(monkeypatch):
     """The notice-only hint and the Nous refusal are catalog strings, not hard-coded English."""
     from agent import i18n
+    write_overlay('de', {'gateway.debug.upload_hint': 'Nichts hochgeladen.',
+                         'gateway.debug.nous_refused': 'Nous abgelehnt.'})
     monkeypatch.setenv('HERMES_LANGUAGE', 'de')
     hint = await _runner()._handle_debug_command(_event(Platform.TELEGRAM, '/debug'))
     refused = await _runner()._handle_debug_command(_event(Platform.TELEGRAM, '/debug nous upload'))
