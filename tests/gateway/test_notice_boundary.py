@@ -251,3 +251,27 @@ def test_two_typed_events_in_one_burst_still_merge():
     from tests.gateway.test_queue_consumption import _StubAdapter
     source = _StubAdapter().build_source(chat_id='123', chat_type='dm', user_id='u1')
     assert MessageEvent(text='first', source=source).same_burst_sender(MessageEvent(text=TYPED, source=source))
+
+
+@pytest.mark.asyncio
+async def test_goal_continuation_keeps_its_marker_through_native_admission(tmp_path):
+    from gateway.config import GatewayConfig, Platform, PlatformConfig
+    from gateway.response_filters import persisted_user_metadata_for_event
+    from gateway.run import GatewayRunner
+    from gateway.session_authority import initialize_session_authority
+    from gateway.session_envelope import restore_native
+    from plugins.platforms.a2a.adapter import A2AAdapter
+    runner = GatewayRunner(GatewayConfig(sessions_dir=tmp_path / 'sessions'))
+    adapter = A2AAdapter(PlatformConfig(enabled=True))
+    adapter.gateway_runner, runner.adapters = runner, {Platform('a2a'): adapter}
+    authority = await initialize_session_authority(runner, profile_id='default', instance_id='notice')
+    runner._wire_adapter_handlers(adapter)
+    try:
+        source = adapter.build_source(chat_id='peer-1', user_id='peer-1', chat_type='dm')
+        receipt = await authority.admit_native(_goal_continuation(source))
+        row, = authority.persistence.admissions.list(session_id=receipt.ref.session_id, pending_only=False)
+        restored = restore_native(row.payload)
+        assert restored.machine_turn is True
+        assert persisted_user_metadata_for_event(restored)['machine_turn'] is True
+    finally:
+        close_stores_under(authority.persistence.scope.profile_dir)
