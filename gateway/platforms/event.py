@@ -165,6 +165,9 @@ class MessageEvent:
     # The voice model spoke the reply (its own summary): adapters neither read it aloud again
     # (classic auto-TTS would talk over that summary) nor post it unless mirrored.
     voice_reply_consumed: bool = False
+    # Hermes wrote this turn's text itself (goal continuation, heartbeat) yet it is not ``internal``: it
+    # still passes user authorization. Saved on the row so a notice never reads as typed words.
+    machine_turn: bool = False
 
     # Process-local admission receipt, never routing metadata or execution acknowledgement.
     _gateway_accepted: bool = field(default=False, init=False, repr=False, compare=False)
@@ -297,10 +300,14 @@ class MessageEvent:
             return (platform, "dm", str(source.chat_id))
         return None
 
+    @property
+    def machine_authored(self) -> bool:
+        return self.internal or self.machine_turn
+
     def same_burst_sender(self, other: "MessageEvent") -> bool:
         """True when both events came from one known sender, so a busy burst may join them."""
         mine = self._burst_sender()
-        return self.internal == other.internal and mine is not None and mine == other._burst_sender()
+        return self.machine_authored == other.machine_authored and mine is not None and mine == other._burst_sender()
 
     def _replies_to_message(self) -> bool:
         # The quote is what reaches the model; an id alone (a Matrix thread's falling-back

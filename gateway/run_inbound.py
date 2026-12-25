@@ -637,7 +637,7 @@ class GatewayInboundMixin(
         if not adapter:
             return
         pending = adapter._pending_messages.get(_quick_key)
-        if pending is not None and pending.internal != event.internal:  # a notice and typed words stay two turns
+        if pending is not None and pending.machine_authored != event.machine_authored:  # a notice and typed words stay two turns
             self._enqueue_fifo(_quick_key, event, adapter)
             return
         merge_pending_message_event(adapter._pending_messages, _quick_key, event, merge_text=merge_text)

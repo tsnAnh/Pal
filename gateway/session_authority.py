@@ -1038,7 +1038,7 @@ class SessionAuthority:
         self._require_admission_open(queue_only=queue_only)
         if (request.intent != 'queue' or not {'text'} <= set(request.payload) <= {
                 'text', 'attachments', 'finite', 'unattended', 'hermes_launched', 'surface', 'voice_context', 'interrupted',
-                'voice_turn', 'voice_aside', 'display_kind', 'title_preview', 'turn_author', 'api_text', 'turn_context',
+                'voice_turn', 'voice_aside', 'display_kind', 'title_preview', 'machine_turn', 'turn_author', 'api_text', 'turn_context',
                 'model_override', 'clarify_batch', 'client'}
                 or not isinstance(request.payload['text'], str)):
             raise AuthorityRefusal('invalid_params')

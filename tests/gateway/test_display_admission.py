@@ -54,6 +54,37 @@ async def test_display_fields_are_admitted_and_bound_to_their_own_turn(tmp_path,
     ]
 
 
+@pytest.mark.asyncio
+async def test_a_machine_turn_is_admitted_and_marks_its_saved_row(tmp_path, monkeypatch):
+    from gateway.response_filters import display_kind_for_event, display_metadata_for_event, persisted_user_metadata_for_event
+    from gateway.session_controls import AuthorityConnection
+
+    seen = []
+    async def answer(event):
+        seen.append((event.text, display_kind_for_event(event), display_metadata_for_event(event),
+                     persisted_user_metadata_for_event(event).get('machine_turn')))
+        return 'ok'
+    authority = await _authority(tmp_path, monkeypatch, answer)
+    connection = AuthorityConnection(authority, object(), {'user_id': 'owner'})
+    try:
+        await connection.dispatch({'id': 1, 'method': 'session.resume', 'params': {'session_id': 's'}})
+        for rid, extra in (('notice', {'machine_turn': True}), ('typed', {})):
+            reply = await connection.dispatch({'id': 2, 'method': 'prompt.submit', 'params': {
+                'session_id': 's', 'submission_id': rid, 'text': rid, **extra}})
+            assert reply.get('result', {}).get('status') == 'queued', reply
+            await authority.sessions['s'].task
+        refused = await connection.dispatch({'id': 3, 'method': 'prompt.submit', 'params': {
+            'session_id': 's', 'submission_id': 'odd', 'text': 'x', 'machine_turn': 'yes'}})
+        assert refused['error']['message'] == 'invalid_params', refused
+    finally:
+        await connection.close()
+
+    rows = {row.request_id: row for row in authority.persistence.admissions.list(session_id='s', pending_only=False)}
+    assert rows['notice'].payload['display_v1'] == {'machine_turn': True}
+    assert 'display_v1' not in rows['typed'].payload and 'odd' not in rows
+    assert seen == [('notice', None, {'machine_turn': True}, True), ('typed', None, {}, None)]
+
+
 def test_real_daemon_persists_hidden_rows_and_the_paste_title_preview(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[2]
     home, user = tmp_path / 'state', tmp_path / 'user'

@@ -36,7 +36,7 @@ class _Burst:
 
 
 def _kind(adapter, event):
-    if event.message_type == MessageType.PHOTO and not event.internal:
+    if event.message_type == MessageType.PHOTO and not event.machine_authored:
         return 'photo'
     return 'text' if adapter._is_queue_text_debounce_candidate(event) else None
 

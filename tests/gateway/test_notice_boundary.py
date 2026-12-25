@@ -63,8 +63,9 @@ def _assert_kept_apart(persistence, target, notices):
     rows = transcript_rows(persistence, target)
     assert [(m['role'], m['content']) for m in rows if m['role'] == 'user'] == [
         *(('user', notice) for notice in notices), ('user', TYPED)]
-    assert all(m.get('display_kind') for m in rows[:len(notices)])
+    assert all(m.get('display_kind') or (m.get('display_metadata') or {}).get('machine_turn') for m in rows[:len(notices)])
     assert not rows[len(notices)].get('display_kind')
+    assert not (rows[len(notices)].get('display_metadata') or {}).get('machine_turn')
     _type(persistence, target, 'thanks', sent)
     assert sent[1][:len(sent[0])] == sent[0], 'history already sent must be sent again unchanged'
 
@@ -181,3 +182,72 @@ async def test_typed_words_arriving_behind_a_pending_notice_wait_their_own_turn(
     assert adapter.get_pending_message(key).text == 'RESULT'
     await adapter._flush_text_debounce_now(key)
     assert adapter.get_pending_message(key).text == TYPED
+
+
+def _goal_continuation(source):
+    from gateway.run_goals import GatewayGoalsMixin
+    return GatewayGoalsMixin._synthetic_prompt_event(source, '[Continuing toward your standing goal]\nGoal: ship it')
+
+
+@pytest.mark.asyncio
+async def test_goal_continuation_left_without_a_reply(tmp_path, monkeypatch):
+    from gateway.response_filters import display_kind_for_event, display_metadata_for_event
+    from gateway.run_turn_persistence import GatewayTurnPersistenceMixin
+    runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
+    try:
+        target, live = _target(runner, authority, ref), authority.sessions[ref.session_id]
+        event = _goal_continuation(live.source)
+        prepared = SimpleNamespace(persist_user_message=None, message_text=event.text, persist_user_timestamp=None,
+                                   persist_user_display_kind=display_kind_for_event(event), persistence_owner=None)
+        row = GatewayTurnPersistenceMixin._hmwa_user_transcript_entry(event, prepared, 1.0)
+        assert display_metadata_for_event(event) == {'machine_turn': True}
+        assert 'display_kind' not in row
+        seed_messages(authority.persistence, target, row)
+        await asyncio.to_thread(_assert_kept_apart, authority.persistence, target, [event.text])
+    finally:
+        close_stores_under(authority.persistence.scope.profile_dir)
+
+
+@pytest.mark.parametrize('scheduled', [False, True], ids=['goal-continuation', 'heartbeat'])
+@pytest.mark.parametrize('held', ['machine', 'typed'])
+def test_a_pending_slot_never_joins_a_goal_wake_and_typed_words(held, scheduled):
+    from gateway.platforms.event import MessageEvent
+    from gateway.run_inbound import GatewayInboundMixin
+    from tests.gateway.test_queue_consumption import _StubAdapter
+    source = _StubAdapter().build_source(chat_id='123', chat_type='dm', user_id='u1')
+    wake, typed = _goal_continuation(source), MessageEvent(text=TYPED, source=source)
+    if scheduled:
+        wake._heartbeat_session_id = 'made-up-session'
+    first, second = (wake, typed) if held == 'machine' else (typed, wake)
+    adapter, queued = SimpleNamespace(_pending_messages={'key': first}), []
+    runner = SimpleNamespace(_delivery_adapter_for=lambda _source: adapter,
+                             _enqueue_fifo=lambda _key, event, _adapter: queued.append(event))
+    GatewayInboundMixin._hm_merge_pending_for_source(runner, source, 'key', second, merge_text=True)
+    assert (adapter._pending_messages['key'].text, [event.text for event in queued]) == (first.text, [second.text])
+    assert not first.same_burst_sender(second)
+
+
+@pytest.mark.asyncio
+async def test_typed_words_arriving_behind_a_pending_goal_continuation_wait_their_own_turn():
+    from gateway.platforms.event import MessageEvent
+    from gateway.session import build_session_key
+    from tests.gateway.test_queue_consumption import _StubAdapter
+    adapter = _StubAdapter()
+    source = adapter.build_source(chat_id='123', chat_type='dm', user_id='u1')
+    wake, typed = _goal_continuation(source), MessageEvent(text=TYPED, source=source)
+    key = build_session_key(source)
+    adapter._active_sessions[key], adapter._pending_messages[key] = asyncio.Event(), wake
+    adapter._message_handler = MagicMock()
+    adapter._busy_text_mode = 'queue'
+    await adapter.handle_message(typed)
+    await adapter._flush_text_debounce_now(key)
+    assert adapter.get_pending_message(key).text == wake.text
+    await adapter._flush_text_debounce_now(key)
+    assert adapter.get_pending_message(key).text == TYPED
+
+
+def test_two_typed_events_in_one_burst_still_merge():
+    from gateway.platforms.event import MessageEvent
+    from tests.gateway.test_queue_consumption import _StubAdapter
+    source = _StubAdapter().build_source(chat_id='123', chat_type='dm', user_id='u1')
+    assert MessageEvent(text='first', source=source).same_burst_sender(MessageEvent(text=TYPED, source=source))
