@@ -46,7 +46,7 @@ jobs:
     if: needs.gate.outputs.qualified == 'true'
     runs-on: xcode-27
     environment: mac-release
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
@@ -94,7 +94,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.qualified == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 230
     permissions:
       contents: read
       actions: write

@@ -330,3 +330,63 @@ def test_a_fix_whose_replay_is_not_red_then_green_does_not_qualify(merged_repo, 
     monkeypatch.setattr(cli, "prove", lambda *a: Proof(False, "card-vanishes is green, not red, before the fix"))
     assert cli.main(["gate", "--event", str(event())]) == 0
     assert out.read_text().splitlines()[0] == "qualified=false"
+
+
+CREDENTIALS = testflight.Credentials(Path("key.p8"), "KEYID1", "issuer-1")
+
+
+def release_with(waits, uploads=None):
+    """Run testflight.release with fakes; *waits* is what each wait does (an exception is raised, None passes)."""
+    sent, checked, pauses = [], [], []
+    numbers = iter(["261225.1200", "261225.1202"])
+    waits = iter(waits)
+
+    def send(number, _):
+        sent.append(number)
+        if uploads and (failure := uploads.pop(0)):
+            raise failure
+
+    def check(_, number):
+        checked.append(number)
+        return lambda: None
+
+    def wait(_):
+        if outcome := next(waits):
+            raise outcome
+
+    build = testflight.release(CREDENTIALS, stamp=lambda: next(numbers), send=send, check=check, wait=wait,
+                               pause=pauses.append)
+    return build, sent, checked, pauses
+
+
+def test_a_build_still_processing_is_checked_again_and_never_uploaded_twice():
+    build, sent, checked, pauses = release_with([testflight.ProcessingTimeout(), None])
+    assert (build, sent, checked, pauses) == ("261225.1200", ["261225.1200"], ["261225.1200"] * 2, [])
+
+
+def test_a_build_apple_refused_is_replaced_by_a_new_upload_in_a_later_minute():
+    build, sent, _, pauses = release_with([StepFailed("processing"), None])
+    assert (build, sent, pauses) == ("261225.1202", ["261225.1200", "261225.1202"], [testflight.RENUMBER_SECONDS])
+
+
+def test_a_failed_upload_is_retried_once_with_a_new_build():
+    build, sent, _, _ = release_with([None], uploads=[StepFailed("upload")])
+    assert (build, sent) == ("261225.1202", ["261225.1200", "261225.1202"])
+
+
+def test_a_build_that_never_finishes_processing_fails_the_processing_step_after_one_recheck():
+    with pytest.raises(StepFailed) as failure:
+        release_with([testflight.ProcessingTimeout(), testflight.ProcessingTimeout()])
+    assert failure.value.step == "processing"
+
+
+def test_the_time_limits_of_both_attempts_fit_inside_their_jobs():
+    import re
+    text = (Path(__file__).resolve().parents[2] / ".github/workflows/release-fix.yml").read_text()
+    jobs = {name: {"timeout-minutes": int(minutes)} for name, minutes in
+            re.findall(r"^  (\w+):\n(?:    .*\n)*?    timeout-minutes: (\d+)", text, re.MULTILINE)}
+    setup = 15 * 60
+    one_build = testflight.UPLOAD_TIMEOUT_SECONDS + testflight.PROCESSING_TIMEOUT_SECONDS
+    assert 2 * one_build + testflight.RENUMBER_SECONDS + setup <= jobs["testflight"]["timeout-minutes"] * 60
+    waiting = mac.APPEAR_ATTEMPTS * mac.APPEAR_SECONDS + 2 * mac.WATCH_TIMEOUT_SECONDS
+    assert waiting + setup <= jobs["mac"]["timeout-minutes"] * 60

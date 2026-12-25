@@ -12,18 +12,24 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from .retry import StepFailed
+from .retry import StepFailed, twice
 
 BUNDLE_ID = "dev.tsnanh.pal"
 API = "https://api.appstoreconnect.apple.com/v1"
 SCRIPT = Path(__file__).resolve().parents[2] / "apps/apple/Scripts/testflight"
 EXIT_UPLOAD = 4
 POLL_SECONDS = 60
-UPLOAD_TIMEOUT_SECONDS = 120 * 60
-PROCESSING_TIMEOUT_SECONDS = 90 * 60
+UPLOAD_TIMEOUT_SECONDS = 35 * 60
+PROCESSING_TIMEOUT_SECONDS = 40 * 60
+RENUMBER_SECONDS = 61
 INSTALLABLE = frozenset({"READY_FOR_BETA_TESTING", "IN_BETA_TESTING"})
 BLOCKED = frozenset({"PROCESSING_EXCEPTION", "MISSING_EXPORT_COMPLIANCE", "EXPIRED"})
 FAILED_PROCESSING = frozenset({"FAILED", "INVALID"})
+
+
+class ProcessingTimeout(StepFailed):
+    def __init__(self) -> None:
+        super().__init__("processing")
 
 
 class Verdict(StrEnum):
@@ -56,10 +62,41 @@ def wait_installable(check: Callable[[], Verdict], *, sleep: Callable[[float], N
     deadline = clock() + timeout
     while (seen := check()) is Verdict.PENDING:
         if clock() >= deadline:
-            raise StepFailed("processing")
+            raise ProcessingTimeout
         sleep(POLL_SECONDS)
     if seen is Verdict.BLOCKED:
         raise StepFailed("processing")
+
+
+def release(credentials: Credentials, *, stamp: Callable[[], str],
+            send: Callable[[str, Credentials], None] | None = None,
+            check: Callable[[Credentials, str], Callable[[], Verdict]] | None = None,
+            wait: Callable[[Callable[[], Verdict]], None] | None = None,
+            pause: Callable[[float], None] = time.sleep) -> str:
+    """Upload a build and wait until it can be installed; a failed step is retried once.
+
+    A build still processing when the wait ran out is checked again, never uploaded twice. Every other failure
+    uploads a new build, numbered from the next minute so it is newer than the one that failed.
+    """
+    send = send or (lambda number, creds: upload(number, creds))
+    check = check or check_build
+    wait = wait or wait_installable
+    unfinished: list[str] = []
+
+    def attempt() -> str:
+        number = unfinished.pop() if unfinished else stamp()
+        if number not in sent:
+            send(number, credentials)
+            sent.append(number)
+        try:
+            wait(check(credentials, number))
+        except ProcessingTimeout:
+            unfinished.append(number)
+            raise
+        return number
+
+    sent: list[str] = []
+    return twice(attempt, lambda: None if unfinished else pause(RENUMBER_SECONDS))
 
 
 def _b64(raw: bytes) -> str:
