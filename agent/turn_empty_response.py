@@ -231,6 +231,12 @@ def take_housekeeping_reply_line(agent: Any) -> Optional[str]:
     return final_response
 
 
+def take_dropped_text(agent: Any) -> Optional[str]:
+    """Consume the last line dropped from beside this turn's tool calls as its reply: a turn never ends empty."""
+    text, agent._last_dropped_text = agent._last_dropped_text, None
+    return _sanitize_surrogates(text) if text else None
+
+
 def _partial_stream_reply(agent: Any) -> Optional[str]:
     """The visible text streamed before the connection died, as the turn's reply; None if none."""
     partial = getattr(agent, "_current_streamed_assistant_text", "") or ""
@@ -403,6 +409,12 @@ def recover_empty_response(
             # call so a mid-turn fallback doesn't eat the iteration budget (#77305).
             api_call_count = _refund_api_call(agent, api_call_count)
             return _verdict("continue")
+
+    if final_response_from_dropped := take_dropped_text(agent):
+        _turn_exit_reason = "fallback_prior_turn_content"
+        final_response = final_response_from_dropped
+        agent._empty_content_retries = 0
+        return _verdict("break")
 
     _turn_exit_reason = "empty_response_exhausted"
     final_response = _terminal_empty(agent, assistant_message, finish_reason, messages)

@@ -67,11 +67,11 @@ def test_only_an_owner_question_without_a_silence_marker_escapes_a_hold(hold, to
 
 
 def test_manage_connections_context_reaches_the_person_under_interim_off():
-    from agent.interim_delivery import InterimDelivery, InterimPolicy, stage_narration
+    from agent.interim_delivery import InterimPolicy, drop_narration
     from run_agent import AIAgent
 
     agent = AIAgent.__new__(AIAgent)
-    agent.interim_delivery = InterimDelivery(InterimPolicy.NONE, False)
+    agent.interim_policy = InterimPolicy.NONE
     agent._hold_silence_reply = True
     shown = []
     agent.interim_assistant_callback = None
@@ -79,7 +79,7 @@ def test_manage_connections_context_reaches_the_person_under_interim_off():
     row = {"role": "assistant", "content": CONTEXT, "tool_calls": [
         {"id": "c1", "type": "function", "function": {"name": "manage_connections", "arguments": "{}"}}]}
 
-    stage_narration(agent, row)
+    drop_narration(agent, row, [row])
     agent._emit_interim_assistant_message(row)
 
     assert shown == [CONTEXT]

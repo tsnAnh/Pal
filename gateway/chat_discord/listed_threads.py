@@ -15,6 +15,7 @@ APPLY_LOCK = threading.Lock()
 _ABSENT = object()
 _SETTING_KEYS = frozenset({"replies", "require_mention", "audience"})
 _OUTPUT_KEYS = frozenset(item.name for item in fields(ThreadOutputs))
+_RETIRED_KEYS = frozenset({"interim"})
 Edit = Callable[[ThreadScopes], Mapping[str, ThreadScope] | None]
 
 
@@ -39,7 +40,7 @@ def with_settings(stored: ThreadScopes, wanted: tuple[ThreadScope, ...]) -> Thre
 
 
 def edited(scope: ThreadScope, changes: Mapping[str, object]) -> ThreadScope:
-    unknown = set(changes) - _SETTING_KEYS - _OUTPUT_KEYS
+    unknown = set(changes) - _SETTING_KEYS - _OUTPUT_KEYS - _RETIRED_KEYS
     if unknown:
         raise InvalidThreadScope(min(unknown))
     raw = scope.to_config()

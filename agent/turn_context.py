@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from agent.conversation_compression import recover_rotated_compression_session
+from agent.interim_delivery import narration_withheld, without_hidden_narration
 from agent.iteration_budget import IterationBudget
 from agent.memory_context import build_memory_context_block
 from agent.memory_provider import is_trivial_prompt
@@ -724,7 +725,8 @@ _PER_TURN_RESET_STATE: tuple[tuple[str, Any], ...] = (
     ("_thinking_prefill_retries", 0), ("_post_tool_empty_retried", False), ("_handoff_echo_retried", False),
     ("_empty_response_retry_hint", None),
     ("_last_content_with_tools", None), ("_last_content_tools_all_housekeeping", False),
-    ("_reused_response_text", None), ("_interim_opening_open", True),
+    ("_reused_response_text", None), ("_last_dropped_text", None),
+    ("_last_dropped_row", None), ("_dropped_beside_calls", None),
     ("_mute_post_response", False), ("_unicode_sanitization_passes", 0),
     ("_tool_guardrail_halt_decision", None),
     ("_harness_metrics_turn", None),
@@ -1631,7 +1633,8 @@ def build_api_messages(
     # rather than silently un-freezing it.
     turn_now = agent._current_turn_timestamp
     split = current_turn_user_idx if has_current else 0
-    canonical_messages = canonicalize_replay_history(messages[:split], now=turn_now) + messages[split:]
+    history = without_hidden_narration(messages[:split]) if narration_withheld(agent) else messages[:split]
+    canonical_messages = canonicalize_replay_history(history, now=turn_now) + messages[split:]
     canonical_messages = with_notice_closers(canonical_messages, _ra().AIAgent._is_thinking_only_assistant)
 
     api_messages = []

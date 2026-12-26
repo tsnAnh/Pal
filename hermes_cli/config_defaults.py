@@ -886,7 +886,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "first_lines": 2,
             "last_lines": 2,
         },
-        # Gateway: natural mid-turn assistant status messages. Desktop: keep mid-turn narration between tool calls instead of collapsing to the final message.
+        # Terminal and API server: show the text a model writes between tool calls. Elsewhere it is dropped.
         "interim_assistant_messages": True,
         "clarify_guard": True,
         # Engine warning/failure notifications stay visible unless an operator opts in.

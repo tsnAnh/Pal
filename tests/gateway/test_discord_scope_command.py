@@ -162,7 +162,7 @@ async def test_set_works_in_a_paused_thread_and_reports_the_new_settings(fenced)
     stored = threads()[str(PAUSED)]
     assert (stored["replies"], stored["require_mention"], stored["audience"]) == (True, False, "everyone")
     assert stored["outputs"]["tool_progress"] is True and stored["outputs"]["warnings"] is False
-    assert stored["outputs"]["interim"] is False
+    assert "interim" not in stored["outputs"] and "Progress messages" not in text
     assert read_revision("discord") == 1
 
 

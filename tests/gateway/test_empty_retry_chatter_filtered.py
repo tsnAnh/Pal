@@ -63,6 +63,7 @@ def test_failed_fallback_ends_on_the_plain_explanation(deterministic):
     agent._has_content_after_think_block.return_value = False
     agent._strip_think_blocks.side_effect = lambda t: t or ""
     agent._last_content_with_tools = None
+    agent._last_dropped_text = None
     agent._thinking_prefill_retries = 2
     agent._extract_reasoning.return_value = None
     agent._build_assistant_message.return_value = {"role": "assistant"}

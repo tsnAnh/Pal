@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import logging
 from typing import Any, Dict, Optional, Tuple
 
-from agent.interim_delivery import narration_withheld, stage_narration
+from agent.interim_delivery import drop_narration, narration_withheld
 from agent.message_metadata import append_message
 from agent.message_sanitization import normalize_provider_tool_call_ids
 from session_rules.turns import coalesce_tool_call_id
@@ -200,8 +200,7 @@ def run_tool_round(
         # alive, so SSE/TUI clients see the explanation. A held turn shows it as the final only.
         if final_response:
             agent._safe_print(f"\n{final_response}\n")
-            if (agent.stream_delta_callback and not getattr(agent, "_hold_stream", False)
-                    and not narration_withheld(agent)):
+            if agent.stream_delta_callback and not getattr(agent, "_hold_stream", False):
                 with suppress(Exception):
                     agent.stream_delta_callback(final_response)
                     agent.stream_delta_callback(None)
@@ -317,7 +316,7 @@ def stage_tool_call_message(
             agent._mute_post_response = True
         elif agent._should_emit_quiet_tool_messages() and not getattr(agent, "_hold_stream", False):
             clean = agent._strip_think_blocks(turn_content).strip()
-            if clean:
+            if clean and not narration_withheld(agent):
                 agent._vprint(f"  ┊ 💬 {clean}")
 
     # Pop thinking-only prefill message(s) before appending (same rationale as the
@@ -335,7 +334,7 @@ def stage_tool_call_message(
     agent._post_tool_empty_retried = False
     agent._dropped_toolcall_retries = 0
 
-    stage_narration(agent, assistant_msg)
+    drop_narration(agent, assistant_msg, messages)
     previous_msg = messages[-1] if messages else None
     current_interim_visible = agent._interim_assistant_visible_text(assistant_msg)
     duplicate_previous_interim = (

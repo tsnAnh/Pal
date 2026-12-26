@@ -18,6 +18,7 @@ from agent.error_classifier import FailoverReason
 from agent.agent_runtime_helpers_placeholders import hidden_interrupt_placeholder_row
 from agent.message_metadata import append_message
 from agent.repetition_guard import REPETITION_LOOP_INTERRUPTED, is_runaway_repetition
+from agent.stream_delivery import settle_narration_hold
 from agent.stream_diag import bind_turn_trace
 from agent.turn_failure_copy import site_copy, stamp_failure
 
@@ -195,6 +196,7 @@ def handle_api_interrupt(
     # pair after an executed tool result; strip it so the row appended below follows the tool
     # row (the finalizer then closes the tail with this exit's own reason).
     agent._drop_trailing_empty_response_scaffolding(messages)
+    settle_narration_hold(agent)
     _partial = agent._strip_think_blocks(
         getattr(agent, "_current_streamed_assistant_text", "") or ""
     ).strip()

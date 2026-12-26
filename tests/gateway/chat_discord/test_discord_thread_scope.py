@@ -34,7 +34,7 @@ def test_missing_keys_take_the_documented_defaults():
     assert scope == ThreadScope(
         thread_id=LISTED, parent_id=PARENT, guild_id=GUILD, name="", replies=True, require_mention=True,
         audience=ThreadAudience.ALLOWED,
-        outputs=ThreadOutputs(tool_progress=False, interim=False, status=False, warnings=True))
+        outputs=ThreadOutputs(tool_progress=False, status=False, warnings=True))
 
 
 def test_every_key_is_parsed_and_a_listed_thread_fences_its_parent_only():
@@ -44,7 +44,7 @@ def test_every_key_is_parsed_and_a_listed_thread_fences_its_parent_only():
     scope = scopes.thread(LISTED)
     assert (scope.name, scope.replies, scope.require_mention, scope.audience) == (
         "release-chat", False, False, ThreadAudience.EVERYONE)
-    assert scope.outputs == ThreadOutputs(tool_progress=True, interim=True, status=True, warnings=False)
+    assert scope.outputs == ThreadOutputs(tool_progress=True, status=True, warnings=False)
     assert scopes.fences(PARENT) and not scopes.fences(OTHER) and not scopes.fences(LISTED)
     assert scopes.thread(SIBLING) is None
 
@@ -85,7 +85,7 @@ def test_serializer_round_trips_through_the_parser():
     assert written == {
         "parent_id": PARENT, "guild_id": GUILD, "name": "release-chat", "parent_name": "", "replies": False,
         "require_mention": True, "audience": "owner",
-        "outputs": {"tool_progress": False, "interim": False, "status": True, "warnings": True}}
+        "outputs": {"tool_progress": False, "status": True, "warnings": True}}
     assert ThreadScopes.parse({LISTED: written}).thread(LISTED) == scope
     scopes = ThreadScopes.parse({LISTED: written, EVERYONE: entry()})
     assert ThreadScopes.parse(scopes.to_config()) == scopes

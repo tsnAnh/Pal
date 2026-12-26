@@ -30,7 +30,8 @@ async def exercise_control_boundaries(tmp_path, monkeypatch):
     snap = await authority.attach(actor, ref)
 
     ctx = SimpleNamespace(session_id='s', session_key='boundary-route',
-                          _loop_for_step=asyncio.get_running_loop(), stream_consumer_holder=[None])
+                          _loop_for_step=asyncio.get_running_loop(), stream_consumer_holder=[None],
+                          agent_holder=[None])
     turn = TurnRunner(SimpleNamespace(session_authority=authority), ctx)
 
     async def wait_prompt():

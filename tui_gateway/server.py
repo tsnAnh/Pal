@@ -37,7 +37,7 @@ from utils import is_truthy_value
 from session_rules.session_ids import new_session_id
 from terminal_backends.local import hermes_subprocess_env
 from agent.fast_mode import STATIC_TIERS
-from agent.interim_delivery import InterimDelivery, InterimPolicy, parse_interim_policy
+from agent.interim_delivery import InterimPolicy, parse_interim_policy, show_approval_context
 from agent.replay_cleanup import canonicalize_replay_history
 from agent.reasoning_effort import session_effort_wire
 from agent.voice_turn_route import session_runtime_view
@@ -257,7 +257,7 @@ def _load_busy_input_mode() -> str:
 
 def _load_interim_policy() -> InterimPolicy:
     """``display.interim_assistant_messages`` (default true; gateway parity)."""
-    return parse_interim_policy(_display_cfg().get("interim_assistant_messages", True)) or InterimPolicy.NONE
+    return parse_interim_policy(_display_cfg().get("interim_assistant_messages", True))
 
 
 def _load_interim_assistant_messages() -> bool:
@@ -705,6 +705,8 @@ def _emit_approval_request(sid: str, data: dict | None) -> None:
     interrupt) withdraws the request with ``request.cancel``."""
     from tui_gateway import server_requests
     from approval import gate as _approval
+    if (agent := (_sessions.get(sid) or {}).get("agent")) is not None:
+        show_approval_context(agent)
     payload = _approval_request_payload(data)
     request_id = str(payload.get("request_id") or "")
     session_key = str((_sessions.get(sid) or {}).get("session_key") or "")

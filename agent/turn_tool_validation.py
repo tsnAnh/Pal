@@ -14,7 +14,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from agent.interim_delivery import withhold_narration
+from agent.interim_delivery import drop_narration
 from agent.message_metadata import append_message
 from agent.message_sanitization import close_interrupted_tool_sequence, normalize_provider_tool_call_ids
 from session_rules.turns import coalesce_tool_call_id
@@ -180,7 +180,7 @@ def validate_tool_calls(
             ))
 
         rejected = agent._build_assistant_message(assistant_message, finish_reason)
-        withhold_narration(agent, rejected)
+        drop_narration(agent, rejected, messages)
         append_message(messages, rejected)
         # See _invalid_tool_name_error_content for the blank-name anti-priming rationale (#47967).
         _append_tool_error_results(
@@ -258,7 +258,7 @@ def validate_tool_calls(
         # Append the assistant message with its (broken) tool_calls, then one
         # error result per call.
         rejected = agent._build_assistant_message(assistant_message, finish_reason)
-        withhold_narration(agent, rejected)
+        drop_narration(agent, rejected, messages)
         append_message(messages, rejected)
 
         def _json_error_result(tc) -> str:
