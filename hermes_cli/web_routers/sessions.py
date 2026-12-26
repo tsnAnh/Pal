@@ -856,15 +856,27 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
     from agent.prompt_builder import STEER_DISPLAY_KIND
     from agent.turn_failure_copy import CONTENT_REFUSED_DISPLAY_KIND, untyped_failed_turn_display_kind
 
+    from agent.message_metadata import authored_user_text
+    from tui_gateway.session_history import _coerce_message_text, _user_image_display_text
+
+    def photo_text(message: dict) -> str | None:
+        if message.get("role") != "user" or withheld_prompt_text(message) is not None:
+            return None
+        shown = message.get("display_content")
+        content = shown if isinstance(shown, list) else message.get("content")
+        if isinstance(content, str):
+            return None if isinstance(shown, str) else authored_user_text(message, content)
+        return _user_image_display_text({**message, "content": content}, image_urls=inline_images)
+
     # inline_images=False (#116511): render content through the gateway's ``_coerce_message_text``
     # projection so a data-URI image part becomes ``[image]`` — the same branch session.resume's
     # ``inline_images=false`` uses, kilobytes instead of re-transmitting every stored attachment.
     coerce = None
     if not inline_images:
-        from tui_gateway.session_history import _coerce_message_text
-
         def coerce(message: dict) -> dict:
-            if message.get("content") is not None:
+            if isinstance(message.get("content"), str):
+                return message
+            if message.get("content") is not None and photo_text(message) is None:
                 return {**message, "content": _coerce_message_text(message["content"], image_urls=False)}
             return message
 
@@ -914,6 +926,10 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
             if projected.get("display_kind") != CONTENT_REFUSED_DISPLAY_KIND:
                 projected.pop("display_kind", None)
         projected_messages.append(projected)
+    for index, message in enumerate(projected_messages):
+        if (text := photo_text(message)) is not None:
+            replaced = {} if inline_images or not isinstance(message["content"], list) else {"content": text}
+            projected_messages[index] = {**message, "display_content": text, **replaced}
     return project_history_commentary(projected_messages, home=home)
 
 
