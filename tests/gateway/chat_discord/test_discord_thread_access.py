@@ -71,7 +71,7 @@ def test_set_replaces_the_list_and_keeps_stored_names_and_places(api):
     assert done["threads"] == [
         {"thread_id": ALPHA, "parent_id": PARENT, "guild_id": THREAD_GUILD, "name": "alpha", "parent_name": "releases",
          "replies": False, "require_mention": True, "audience": "owner",
-         "outputs": {"tool_progress": False, "interim": True, "status": True, "warnings": False}},
+         "outputs": {"tool_progress": False, "interim": False, "status": True, "warnings": False}},
         {"thread_id": GAMMA, "parent_id": OTHER_PARENT, "guild_id": THREAD_GUILD, "name": "gamma",
          "parent_name": "lobby", "replies": True, "require_mention": True, "audience": "allowed",
          "outputs": {"tool_progress": False, "interim": False, "status": False, "warnings": True}}]

@@ -307,7 +307,10 @@ class WorkerControls:
                 _die_with_owner()
 
     def approval(self, data):
+        from agent.interim_delivery import show_approval_context
         from approval.gate import ack_gateway_approval
+        if self.agent is not None:
+            show_approval_context(self.agent)
         fields = {'request_id', 'command', 'description', 'question', 'edit'}
         self.channel.send('approval', data={k: v for k, v in data.items() if k in fields})
         ack_gateway_approval(self.route, data['request_id'])

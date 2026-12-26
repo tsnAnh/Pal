@@ -93,9 +93,8 @@ async def test_still_working_heartbeat_follows_background_work(monkeypatch, home
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("background,expected", [(True, [RESULT]), (False, [NARRATION, RESULT])],
-                         ids=["background-live", "foreground"])
-async def test_commentary_is_dropped_only_while_background_work_runs(monkeypatch, home, background, expected):
+@pytest.mark.parametrize("background", [True, False], ids=["background-live", "foreground"])
+async def test_an_opted_in_chat_gets_only_the_result(monkeypatch, home, background):
     class Agent(_Agent):
         def run_conversation(self, message, conversation_history=None, task_id=None, **kwargs):
             if background:
@@ -114,8 +113,8 @@ async def test_commentary_is_dropped_only_while_background_work_runs(monkeypatch
     adapter.set_message_handler(turn)
     await adapter._process_message_background(_event(PLATFORM, "go"), f"agent:main:{PLATFORM.value}:dm:C100")
 
-    assert _sent(adapter) == expected
-    assert Agent.last._interim_text_was_delivered(NARRATION) is not background
+    assert _sent(adapter) == [RESULT]
+    assert not Agent.last._interim_text_was_delivered(NARRATION)
 
 
 @pytest.mark.asyncio

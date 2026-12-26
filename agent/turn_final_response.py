@@ -12,13 +12,13 @@ import logging
 from typing import Any, Callable, Dict, Literal, Optional
 
 from agent.message_metadata import append_message
-from agent.interim_delivery import withhold_narration
+from agent.interim_delivery import drop_commentary, withhold_narration
 from agent.reasoning_promotion import answer_in_reasoning_capability
 from agent.repetition_guard import STOP_PATH_MIN_CHARS, is_runaway_repetition
 from agent.stream_delivery import publish_held_final_row, settle_handoff_hold
 from agent.turn_failure_copy import stamp_failure
 from agent.turn_empty_response import (
-    housekeeping_reply_line, recover_empty_response, take_housekeeping_reply_line,
+    housekeeping_reply_line, recover_empty_response, take_dropped_text, take_housekeeping_reply_line,
 )
 from agent.turn_stop_gates import apply_stop_gates
 from agent.turn_truncation import partial_result, repetition_copy
@@ -74,7 +74,7 @@ def _bare_marker_after_reply(agent: Any, final_response: Any, *, truncated_parts
     if (getattr(agent, "_silence_marker_needs_reply", False) is not True or truncated_parts or promoted
             or getattr(agent, "_interrupt_requested", False)):
         return False
-    reply = housekeeping_reply_line(agent)
+    reply = housekeeping_reply_line(agent) or getattr(agent, "_last_dropped_text", None)
     return (bool(reply) and not is_intentional_silence_response(reply)
             and is_intentional_silence_response(agent._strip_think_blocks(final_response or "").strip()))
 
@@ -91,7 +91,7 @@ def _recover_marker_reply(
     if not _bare_marker_after_reply(agent, final_response, truncated_parts=truncated_parts, promoted=promoted):
         return None
     result = verdict("break")
-    result.final_response = take_housekeeping_reply_line(agent)
+    result.final_response = take_housekeeping_reply_line(agent) or take_dropped_text(agent)
     result._turn_exit_reason = "fallback_prior_turn_content"
     logger.info("Silence marker after a written reply: using that reply as the final response")
     return result
@@ -365,6 +365,7 @@ def finish_text_response(
         ))
 
     final_msg = agent._build_assistant_message(assistant_message, finish_reason)
+    drop_commentary(agent, final_msg)
     if _promoted:
         # Replay sidecar only: ``content`` stays empty so the row is never mistaken for a
         # real reply; ``build_api_messages`` substitutes ``api_content`` on the wire.

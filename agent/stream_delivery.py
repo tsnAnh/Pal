@@ -13,9 +13,7 @@ from session_rules.turns import (
     _HANDOFF_MARKER_PREFIX, _MERGED_PRIOR_CONTEXT_HEADER, flatten_message_text, sanitize_context,
 )
 from agent.history_commentary import COMMENTARY_WITHHELD, commentary_items, visible_commentary
-from agent.interim_delivery import (
-    InterimDelivery, is_owner_question, narration_withheld,
-)
+from agent.interim_delivery import InterimPolicy, is_owner_question, narration_withheld
 from agent.stream_diag import note_first_output
 from agent.subagents.registry import session_has_background_work
 
@@ -55,10 +53,9 @@ def withhold_held_row(agent: Any, assistant_msg: dict[str, Any]) -> dict[str, An
 def publish_held_final_row(agent: Any, final_msg: dict[str, Any], final_response: Any, joined: bool) -> None:
     """The held turn's final row shows what the user got: visible again, without the Codex
     commentary the transform never saw, and carrying the whole stitched reply when
-    length-continuation fragments (hidden above) were joined into it. A final whose commentary
-    the interim policy withheld keeps it out of history the same way."""
+    length-continuation fragments (hidden above) were joined into it."""
     held = getattr(agent, "_hold_stream", False) is True
-    if (held or narration_withheld(agent)) and commentary_items(final_msg):  # items stay, for replay only
+    if held and commentary_items(final_msg):  # items stay, for replay only
         final_msg["display_metadata"] = {**(final_msg.get("display_metadata") or {}), COMMENTARY_WITHHELD: True}
     if not held:
         return
@@ -149,7 +146,7 @@ def _codex_commentary_texts(agent, assistant_msg: dict[str, Any]) -> list[str]:
 class StreamDeliveryMixin:
     """Stream ownership, delta/reasoning hook fan-out and interim-text dedup (see module docstring)."""
 
-    interim_delivery = InterimDelivery()
+    interim_policy = InterimPolicy.ALL
 
     @staticmethod
     def _call_quietly(cb, *args) -> bool:
@@ -354,8 +351,8 @@ class StreamDeliveryMixin:
         different final summary."""
         if not isinstance(assistant_msg, dict):
             return
-        if (narration_withheld(self)
-                and assistant_msg.get("display_kind") == "hidden" and not is_owner_question(assistant_msg)):
+        if narration_withheld(self) and not is_owner_question(assistant_msg) and (
+                assistant_msg.get("display_kind") == "hidden" or assistant_msg.get("finish_reason") != "incomplete"):
             return
         commentary_parts = self._extract_codex_interim_visible_parts(assistant_msg)
         # Dedup within this message and against earlier deliveries, first occurrence wins.

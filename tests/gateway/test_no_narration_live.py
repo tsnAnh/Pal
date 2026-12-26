@@ -1,5 +1,5 @@
-"""``display.interim_assistant_messages: first``: an owner's turn reaches the viewer as one opening
-message and the whole final reply, while the model-facing transcript stays what ``true`` sends.
+"""An app's turn reaches the viewer as its final reply only: text a model writes beside its tool calls is
+not shown, not in history and not in the next request, whatever ``display.interim_assistant_messages`` says.
 
 Real ``GatewayRunner._run_agent`` on a ``LOCAL`` source, a recording session authority (the viewers'
 event stream), a real ``AIAgent`` and a loopback model.
@@ -40,9 +40,14 @@ def _narrated_turn():
             ToolCall("todo_list", {}, text=THIRD), Text(FINAL)]
 
 
-async def _local_turn(monkeypatch, script, *, policy="first", **turn_kwargs):
+async def _local_turn(monkeypatch, script, *, policy="true", surface="desktop", **turn_kwargs):
     import gateway.run as gateway_run
 
+    from tools import toolsets
+
+    tools_for = toolsets._get_platform_tools
+    monkeypatch.setattr(toolsets, "_get_platform_tools", lambda config, _, *args, **kw: tools_for(config, "cli", *args, **kw))
+    monkeypatch.setattr(gateway_run, "_platform_config_key", lambda platform: surface)
     home = Path(os.environ["HERMES_HOME"])
     authority = MagicMock()
     authority.sessions = {"sid": MagicMock()}
@@ -91,45 +96,44 @@ def _timeline_replies(result):
     return [entry["text"].strip() for entry in entries if entry["role"] == "assistant" and entry["text"].strip()]
 
 
-@pytest.mark.asyncio
-async def test_an_owner_turn_reaches_the_viewer_as_the_opening_and_the_whole_final(monkeypatch):
-    frames, complete, _, _ = await _local_turn(monkeypatch, _narrated_turn())
+def _holds(rows, *lines):
+    return [line for line in lines if line in str(rows)]
 
-    assert _texts(frames, "message.interim") == [OPENING]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", ["desktop", "ios"])
+@pytest.mark.parametrize("policy", ["first", "true", "false"])
+async def test_an_owner_turn_is_one_message_live_and_after_reload(monkeypatch, policy, surface):
+    frames, complete, result, requests = await _local_turn(monkeypatch, _narrated_turn(), policy=policy, surface=surface)
+
+    assert _texts(frames, "message.interim") == []
     assert _texts(frames, "message.delta") == []
     assert complete["text"] == FINAL
+    assert _history_replies(result) == [FINAL]
+    assert _timeline_replies(result) == [FINAL]
+    assert _holds(requests, OPENING, SECOND, THIRD) == []
+    assert _holds(result["messages"], OPENING, SECOND, THIRD) == []
 
 
 @pytest.mark.asyncio
-async def test_history_shows_what_the_viewer_saw_and_the_model_reads_what_it_always_did(monkeypatch):
-    _, _, result, requests = await _local_turn(monkeypatch, _narrated_turn())
-    _, _, _, every_interim = await _local_turn(monkeypatch, _narrated_turn(), policy="true")
-
-    assert _history_replies(result) == [OPENING, FINAL]
-    assert _timeline_replies(result) == [OPENING, FINAL]
-    assert requests == every_interim
-
-
-@pytest.mark.asyncio
-async def test_a_process_completion_turn_reaches_the_viewer_as_the_final_only(monkeypatch):
-    frames, complete, result, _ = await _local_turn(
+async def test_a_wake_turn_is_its_final_only(monkeypatch):
+    frames, complete, result, requests = await _local_turn(
         monkeypatch, [ToolCall("todo_list", {}, text=OPENING), Text(FINAL)],
         persist_user_display_kind="process_complete")
 
     assert _texts(frames, "message.interim") == []
-    assert _texts(frames, "message.delta") == []
     assert complete["text"] == FINAL
     assert _history_replies(result) == [FINAL]
+    assert _holds(requests, OPENING) == []
 
 
 @pytest.mark.asyncio
-async def test_interim_off_streams_no_tool_round_text(monkeypatch):
-    frames, complete, result, _ = await _local_turn(monkeypatch, _narrated_turn(), policy="false")
+async def test_the_terminal_still_shows_the_lines_between_tools(monkeypatch):
+    frames, complete, _, requests = await _local_turn(monkeypatch, _narrated_turn(), surface="cli")
 
-    assert _texts(frames, "message.interim") == []
-    assert _texts(frames, "message.delta") == []
+    assert _texts(frames, "message.delta") or _texts(frames, "message.interim")
     assert complete["text"] == FINAL
-    assert _history_replies(result) == [FINAL]
+    assert _holds(requests, OPENING, SECOND, THIRD) == [OPENING, SECOND, THIRD]
 
 
 @pytest.mark.asyncio
@@ -144,10 +148,11 @@ async def test_a_reply_cut_off_mid_stream_arrives_once_and_whole_with_no_partial
 
 
 @pytest.mark.asyncio
-async def test_a_held_back_line_still_answers_when_the_follow_up_is_empty(monkeypatch):
-    script = [ToolCall("todo_list", {}, text=OPENING), ToolCall("todo_list", {}, text=SECOND), Text("")]
+@pytest.mark.parametrize("last", ["", "[SILENT]"])
+async def test_a_turn_with_no_final_reply_ends_with_the_last_line_written(monkeypatch, last):
+    script = [ToolCall("todo_list", {}, text=OPENING), ToolCall("todo_list", {}, text=SECOND), Text(last)]
     frames, complete, result, _ = await _local_turn(monkeypatch, script)
 
-    assert _texts(frames, "message.interim") == [OPENING]
+    assert _texts(frames, "message.interim") == []
     assert complete["text"] == SECOND
-    assert _history_replies(result) == [OPENING, SECOND]
+    assert _history_replies(result) == [SECOND]

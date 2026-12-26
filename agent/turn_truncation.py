@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent.error_classifier import FailoverReason
+from agent.interim_delivery import drop_commentary
 from agent.message_metadata import append_message
 from agent.message_sanitization import close_interrupted_tool_sequence
 from agent.repetition_guard import is_repetition_dominated
@@ -623,6 +624,8 @@ def continue_codex_incomplete(
     n = agent._codex_incomplete_retries
 
     interim_msg = agent._build_assistant_message(assistant_message, finish_reason)
+    if drop_commentary(agent, interim_msg):
+        agent._empty_response_retry_hint = _CODEX_INCOMPLETE_NUDGE
     interim_has_content = bool((interim_msg.get("content") or "").strip())
     _reasoning = interim_msg.get("reasoning")
     interim_has_reasoning = isinstance(_reasoning, str) and bool(_reasoning.strip())

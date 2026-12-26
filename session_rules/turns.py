@@ -508,6 +508,8 @@ def typed_prompt_content(content: Any, message: Any) -> Any:
 
 
 _DB_PERSISTED_MARKER = "_db_persisted"
+# ``display_metadata`` flag: the row's text is what the owner is asked to decide on, so no hold hides it.
+ASKS_OWNER = "asks_owner"
 
 
 COMPRESSION_CONTINUATION_USER_CONTENT = (

@@ -20,10 +20,9 @@ NOT_SAVED = "I couldn't save that. Try again in a moment."
 NOT_LISTED = "This thread isn't listed. Add it first with /pal-scope add."
 WHO_CHOICES = (("only me", "owner"), ("people I allowed", "allowed"), ("everyone", "everyone"))
 WHO_SHOWN = {"owner": "only you", "allowed": "people you allowed", "everyone": "everyone"}
-OUTPUT_LABELS = (("tool_progress", "Tool progress"), ("interim", "Progress messages"), ("status", "Status updates"),
-                 ("warnings", "Warnings"))
+OUTPUT_LABELS = (("tool_progress", "Tool progress"), ("status", "Status updates"), ("warnings", "Warnings"))
 OPTION_KEYS = {"replies": "replies", "mention": "require_mention", "who": "audience", "tool_progress": "tool_progress",
-               "interim": "interim", "status": "status", "warnings": "warnings"}
+               "status": "status", "warnings": "warnings"}
 
 
 @dataclass(frozen=True)
@@ -80,14 +79,14 @@ class PalScopeCommand:
 
         @commands.describe(
             replies="Pal answers in this thread", mention="People must mention Pal to get an answer",
-            who="Who Pal answers here", tool_progress="Show tool progress", interim="Show progress messages",
+            who="Who Pal answers here", tool_progress="Show tool progress",
             status="Show status updates", warnings="Show warnings")
         @commands.choices(who=[commands.Choice(name=name, value=value) for name, value in WHO_CHOICES])
         async def _set(interaction: discord.Interaction, replies: bool | None = None, mention: bool | None = None,
-                       who: str | None = None, tool_progress: bool | None = None, interim: bool | None = None,
-                       status: bool | None = None, warnings: bool | None = None):
+                       who: str | None = None, tool_progress: bool | None = None, status: bool | None = None,
+                       warnings: bool | None = None):
             await self.update(interaction, replies=replies, mention=mention, who=who, tool_progress=tool_progress,
-                              interim=interim, status=status, warnings=warnings)
+                              status=status, warnings=warnings)
 
         for name, description, callback in (
             ("add", "Make Pal talk only in this thread inside its channel", _add),

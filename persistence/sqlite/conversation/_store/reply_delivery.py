@@ -1,6 +1,7 @@
 """Presentation settlement fenced by session and silence-hold ownership."""
 from persistence.sqlite._holder import StoreHolder
 from persistence.sqlite.conversation._store.messages import _decode_display_metadata, _encode_display_metadata
+from session_rules.turns import ASKS_OWNER
 
 
 def settle_reply_visibility(holder: StoreHolder, session_id: str, message_id: int | None, *, turn_id: str, hidden: bool) -> bool:
@@ -54,7 +55,13 @@ def repair_reply_hold(conn, session_id, target_row, serialized):
     row = conn.execute('SELECT display_kind, display_metadata FROM messages WHERE id=? AND session_id=?',
                        (message_id, session_id)).fetchone()
     metadata = _decode_display_metadata(row[1]) or {}
-    if incoming.get('pending_silence_turn') and row[0] is None:
+    kind = 'hidden'
+    if incoming.get(ASKS_OWNER) and metadata.get('pending_silence_turn'):
+        kind = None
+        metadata[ASKS_OWNER] = True
+        metadata.pop('pending_silence_turn')
+        metadata.pop('silence_admission_id', None)
+    elif incoming.get('pending_silence_turn') and row[0] is None:
         metadata.update({key: incoming[key] for key in ('pending_silence_turn', 'silence_admission_id') if key in incoming})
     elif (metadata.get('pending_silence_turn') and serialized['display_kind'] == 'hidden'
           and not incoming.get('pending_silence_turn')):
@@ -63,4 +70,4 @@ def repair_reply_hold(conn, session_id, target_row, serialized):
     else:
         return
     conn.execute('UPDATE messages SET display_kind=?, display_metadata=? WHERE id=? AND session_id=?',
-                 ('hidden', _encode_display_metadata(metadata), message_id, session_id))
+                 (kind, _encode_display_metadata(metadata), message_id, session_id))

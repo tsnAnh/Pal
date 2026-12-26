@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List
 
 from agent.display import redact_tool_args_for_display
 from agent.reasoning_summaries import redact_reasoning_fields
-from agent.interim_delivery import narration_withheld, take_opening, withhold_codex_narration
+from agent.interim_delivery import drop_codex_narration, hold_codex_narration, narration_withheld
 from agent.redact import redact_sensitive_text
 from agent.redact_phone_policy import redact_assistant_reply
 from agent.stream_single_writer import claim_stream_writer, stream_writer_is_current
@@ -458,9 +458,10 @@ def make_codex_app_server_event_bridge(agent) -> Callable[[dict], None]:
     def _fire_agent_message_completed(item: dict) -> None:
         text = item.get("text") or ""
         # display.show_commentary=false keeps mid-turn narration off the interim path too (codex_responses contract).
-        # Nothing says yet whether tools follow, so only the turn's first one can be the opening.
-        if (isinstance(text, str) and text.strip() and getattr(agent, "show_commentary", True)
-                and (not narration_withheld(agent) or take_opening(agent))):
+        if narration_withheld(agent):
+            if isinstance(text, str) and text.strip():
+                hold_codex_narration(agent, text)
+        elif isinstance(text, str) and text.strip() and getattr(agent, "show_commentary", True):
             agent_cb("_emit_interim_assistant_message", "_emit_interim_assistant_message raised",
                      args=({"role": "assistant", "content": text},))
         # Each agentMessage item is its own delivered message: the completed item was just compared
@@ -773,6 +774,7 @@ def _transform_codex_reply(agent, turn, turn_id: Any) -> dict[str, Any]:
     too; a held turn rewrites even an interrupted one, and its earlier agentMessages (commentary the
     user never saw) are typed hidden for every history load."""
     held = getattr(agent, "_hold_stream", False)
+    drop_codex_narration(agent, turn)
     if not turn.final_text or (turn.interrupted and not held):
         return {"final_response": turn.final_text}
     from agent.turn_finalizer import apply_llm_output_transform, public_pre_transform
@@ -781,7 +783,6 @@ def _transform_codex_reply(agent, turn, turn_id: Any) -> dict[str, Any]:
     final_row = next((m for m in reversed(rows) if m.get("content") == turn.final_text), None)
     if transformed and final_row is not None:
         final_row["content"] = final
-    withhold_codex_narration(agent, rows, final_row)
     for message in rows if held else ():
         if message is not final_row and not message.get("display_kind"):
             message["display_kind"] = "hidden"
@@ -1447,7 +1448,8 @@ def run_codex_stream(agent, api_kwargs: dict, client: Any = None, on_first_delta
             if client is not None:
                 agent._abort_request_openai_client(active_client, reason="codex_stream_close_failed")
     show_commentary = getattr(agent, "show_commentary", True)
-    wants_commentary = getattr(agent, "interim_assistant_callback", None) is not None and show_commentary
+    wants_commentary = narration_withheld(agent) or (
+        getattr(agent, "interim_assistant_callback", None) is not None and show_commentary)
     on_commentary_message = _live(agent._fire_streamed_codex_commentary) if wants_commentary else None
     call_role = relay_llm.model_call_role(agent)
     for attempt in range(max_stream_retries + 1):

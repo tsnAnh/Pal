@@ -86,7 +86,7 @@ def _final_items(message: dict) -> list[str]:
     return _phase_message_items(message, frozenset({"final", "final_answer", None}))
 
 
-def _without_flattened_commentary(reasoning: str, commentary: list[str]) -> str:
+def without_flattened_commentary(reasoning: str, commentary: list[str]) -> str:
     """Omit exact whole-line public segments from a display copy, not source data.
 
     Current normalization separates parts with two newlines; older rows may
@@ -136,7 +136,7 @@ def _project_one(message: dict, *, enabled: bool) -> dict:
         or ""
     )
     if isinstance(reasoning, str):
-        projected["display_reasoning"] = _without_flattened_commentary(reasoning, raw)
+        projected["display_reasoning"] = without_flattened_commentary(reasoning, raw)
 
     # A nonempty canonical answer can also be filled by stream recovery after
     # the provider sidecar was captured. Without a matching final item there
@@ -172,9 +172,9 @@ def project_history_commentary(messages: list[dict], *, home: Any = None) -> lis
 
             enabled = is_truthy_value(
                 display.get("show_commentary"), default=True
-            ) and (parse_interim_policy(
+            ) and parse_interim_policy(
                 display.get("interim_assistant_messages", True)
-            ) or InterimPolicy.NONE) is not InterimPolicy.NONE
+            ) is not InterimPolicy.NONE
         except Exception:
             enabled = False  # unreadable policy must not publish raw provider items
         return [

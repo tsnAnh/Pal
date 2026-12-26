@@ -150,11 +150,3 @@ async def test_a_held_reply_reaches_the_chat_only_as_the_rewrite(shape, monkeypa
     assert " ".join(text for _, text in frames).count("[REDACTED]") == 2
     # The typing indicator is what the user sees while the reply is held.
     assert getattr(chat, "typing", 0) or ("typing", "") in frames
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("shape", ["edits_in_place", "relay_stream_is_the_message"])
-async def test_a_transform_that_did_not_ask_keeps_streaming(shape, monkeypatch):
-    frames = await _deliver(CHATS[shape](), hold=False, monkeypatch=monkeypatch)
-
-    assert raw_leaks(text for _, text in frames), frames  # the raw reply streamed, as before
