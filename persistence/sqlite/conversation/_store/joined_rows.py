@@ -1,6 +1,6 @@
 """One-time repair of user rows an earlier build joined a machine message into.
 
-That join was stored as one row: a bot's message, a notice or a cron marker lost its own row, and the reply to it read as written to the owner. The originals are still in the store. Each becomes compacted history again (shown, never re-sent) and the joined row becomes ``model_only`` (sent, never shown), so the model reads the same bytes as before and nothing is deleted. History orders a message by its first shown row, so every earlier row a compaction superseded with an identical copy is shown again too; otherwise the restored rows would sort above the turns copied after them. A join whose originals do not add up to it is left as stored.
+That join was stored as one row: a bot's message, a notice or a cron marker lost its own row, and the reply to it read as written to the owner. The originals are still in the store. Each becomes compacted history again (shown, never re-sent) and the joined row becomes ``model_only`` (sent, never shown), so the model reads the same bytes as before and nothing is deleted. History orders a message by its first shown row, so every earlier row a compaction superseded with an identical copy is shown again too, except older copies of a joined row, which stay hidden; otherwise the restored rows would sort above the turns copied after them. A join whose originals do not add up to it is left as stored.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from session_rules.turns import MODEL_ONLY_DISPLAY_METADATA_KEY, STEER_DISPLAY_K
 
 logger = logging.getLogger("hermes_state")
 
-JOINED_ROWS_REPAIR_DONE = "joined_user_rows_repair_2"
+JOINED_ROWS_REPAIR_DONE = "joined_user_rows_repair_3"
 
 _JOINED_SQL = (
     "SELECT id, session_id, content, message_uid, absorbed_message_uids FROM messages WHERE role = 'user'"
@@ -24,6 +24,7 @@ _COPIES_SQL = (
     " WHERE session_id = ? AND message_uid = ? AND role = 'user' AND id <> ? ORDER BY id DESC")
 _UNDO_SUPERSEDING_SQL = (
     "UPDATE messages SET compacted = 1 WHERE session_id = :session AND id < :joined AND active = 0 AND compacted = 0"
+    " AND absorbed_message_uids IS NULL"
     " AND (message_uid, role, COALESCE(content, '')) IN (SELECT message_uid, role, COALESCE(content, '') FROM messages"
     " WHERE session_id = :session AND (active = 1 OR compacted = 1))")
 

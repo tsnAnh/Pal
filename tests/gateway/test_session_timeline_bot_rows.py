@@ -143,7 +143,13 @@ def test_a_row_already_joined_in_the_store_is_split_again_on_the_next_open(db, h
         reopened.close()
 
 
-def test_a_join_carried_behind_answered_turns_is_split_in_place(db, home):
+def _compact_again(db, round_):
+    carried = _replay(db)[-8:]
+    _compact(db, [{'role': 'user', 'content': 'summary', 'display_kind': 'hidden', 'message_uid': f'uid-summary-{round_}'},
+                  *carried], carried_tail_count=len(carried))
+
+
+def _build_a_join_behind_answered_turns(db, home, compactions):
     bot = _bot('beta', FIRST, 'ping')
     turns = [row for n in range(1, 11)
              for row in ({'role': 'user', 'content': f'ask {n}'}, {'role': 'assistant', 'content': f'answer {n}'})]
@@ -161,20 +167,52 @@ def test_a_join_carried_behind_answered_turns_is_split_in_place(db, home):
     _compact(db, [{'role': 'user', 'content': 'summary', 'display_kind': 'hidden', 'message_uid': 'uid-summary'},
                   *tail], carried_tail_count=len(tail))
     seed_messages(db, 's1', reply)
+    for round_ in range(1, compactions):
+        _compact_again(db, round_)
+    return [row['content'] for row in [*stored, reply]], bot_row['message_uid'], reply['message_uid']
+
+
+def _assert_split_in_place(store, home, wanted, bot_uid, reply_uid, model):
+    assert [entry['text'] for entry in load_timeline('owned', store.messages, 's1', None).entries
+            if entry['text'] != 'summary'] == wanted
+    history = store.messages.read_resume_conversations('s1').display
+    assert [m.as_openai_message()['content'] for m in history
+            if m.as_openai_message()['content'] != 'summary'] == wanted
+    [link] = project_links(authority_session_db(SimpleNamespace(persistence=store)), home, ['s1'])
+    assert (link.anchor_uid, reply_uid in [row.uid for row in link.covered]) == (bot_uid, True)
+    assert [row['content'] for row in _replay(store)] == model
+
+
+@pytest.mark.parametrize('compactions', [1, 2, 3])
+def test_a_join_carried_behind_answered_turns_is_split_in_place(db, home, compactions):
+    wanted, bot_uid, reply_uid = _build_a_join_behind_answered_turns(db, home, compactions)
     model = [row['content'] for row in _replay(db)]
     db.close()
     _as_stored_by_an_earlier_build(home)
     reopened = open_persistence(profile_scope(home=home))
     try:
-        wanted = [row['content'] for row in [*stored, reply]]
-        assert [entry['text'] for entry in load_timeline('owned', reopened.messages, 's1', None).entries
-                if entry['text'] != 'summary'] == wanted
-        history = reopened.messages.read_resume_conversations('s1').display
-        assert [m.as_openai_message()['content'] for m in history
-                if m.as_openai_message()['content'] != 'summary'] == wanted
-        [link] = project_links(authority_session_db(SimpleNamespace(persistence=reopened)), home, ['s1'])
-        assert (link.anchor_uid, reply['message_uid'] in [row.uid for row in link.covered]) == (
-            bot_row['message_uid'], True)
-        assert [row['content'] for row in _replay(reopened)] == model
+        _assert_split_in_place(reopened, home, wanted, bot_uid, reply_uid, model)
+        for round_ in range(10, 13):
+            _compact_again(reopened, round_)
+            _assert_split_in_place(reopened, home, wanted, bot_uid, reply_uid, model)
+    finally:
+        reopened.close()
+
+
+def test_a_store_the_earlier_repair_already_ran_on_is_repaired_again(db, home):
+    wanted, bot_uid, reply_uid = _build_a_join_behind_answered_turns(db, home, 3)
+    model = [row['content'] for row in _replay(db)]
+    db.close()
+    _as_stored_by_an_earlier_build(home)
+    open_persistence(profile_scope(home=home)).close()
+    [path] = home.rglob('state.db')
+    with closing(sqlite3.connect(path)) as raw:
+        raw.execute('UPDATE messages SET compacted = 1 WHERE absorbed_message_uids IS NOT NULL AND active = 0')
+        raw.execute("DELETE FROM state_meta WHERE key = 'joined_user_rows_repair_3'")
+        raw.execute("INSERT OR IGNORE INTO state_meta (key, value) VALUES ('joined_user_rows_repair_2', '1')")
+        raw.commit()
+    reopened = open_persistence(profile_scope(home=home))
+    try:
+        _assert_split_in_place(reopened, home, wanted, bot_uid, reply_uid, model)
     finally:
         reopened.close()
