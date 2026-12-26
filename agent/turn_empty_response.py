@@ -233,8 +233,8 @@ def take_housekeeping_reply_line(agent: Any) -> Optional[str]:
 
 def take_dropped_text(agent: Any) -> Optional[str]:
     """Consume the last line dropped from beside this turn's tool calls as its reply: a turn never ends empty."""
-    text, agent._last_dropped_text = getattr(agent, "_last_dropped_text", None), None
-    return _sanitize_surrogates(text) if isinstance(text, str) else None
+    text, agent._last_dropped_text = agent._last_dropped_text, None
+    return _sanitize_surrogates(text) if text else None
 
 
 def _partial_stream_reply(agent: Any) -> Optional[str]:

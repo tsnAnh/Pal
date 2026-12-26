@@ -153,7 +153,7 @@ def drop_narration(agent: Any, assistant_msg: dict[str, Any], messages: list[dic
 def show_approval_context(agent: Any) -> None:
     """An approval is about to be asked: the text beside its call is what the owner decides on, so it goes
     back on its row (not yet sent to the model) and out ahead of the card."""
-    held, agent._dropped_beside_calls = getattr(agent, "_dropped_beside_calls", None), None
+    held, agent._dropped_beside_calls = agent._dropped_beside_calls, None
     if held is None or getattr(agent, "_mute_notification_reply", False) or getattr(agent, "_hold_stream", False):
         return
     row, text, messages = held

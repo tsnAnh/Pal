@@ -147,6 +147,8 @@ class StreamDeliveryMixin:
     """Stream ownership, delta/reasoning hook fan-out and interim-text dedup (see module docstring)."""
 
     interim_policy = InterimPolicy.ALL
+    _last_dropped_text: str | None = None
+    _dropped_beside_calls: tuple[dict[str, Any], str, list[dict[str, Any]]] | None = None
 
     @staticmethod
     def _call_quietly(cb, *args) -> bool:

@@ -74,7 +74,7 @@ def _bare_marker_after_reply(agent: Any, final_response: Any, *, truncated_parts
     if (getattr(agent, "_silence_marker_needs_reply", False) is not True or truncated_parts or promoted
             or getattr(agent, "_interrupt_requested", False)):
         return False
-    reply = housekeeping_reply_line(agent) or getattr(agent, "_last_dropped_text", None)
+    reply = housekeeping_reply_line(agent) or agent._last_dropped_text
     return (bool(reply) and not is_intentional_silence_response(reply)
             and is_intentional_silence_response(agent._strip_think_blocks(final_response or "").strip()))
 
