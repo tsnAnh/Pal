@@ -52,7 +52,7 @@ private struct ComposerHost: View {
 
     @State private var draft = ""
     @State private var dictation = DictationController()
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     var body: some View {
         ChatComposer(
@@ -313,12 +313,14 @@ struct ComposerFocusTests {
         let stage = try composerStage(model)
         defer { stage.close() }
         model.requests += 1
+        stage.redraw()
         try await stage.settle()
         #expect(stage.flips == [true])
         stage.leave()
         try await stage.settle()
         #expect(stage.flips == [true, false])
         model.requests += 1
+        stage.redraw()
         try await stage.settle()
         #expect(stage.flips == [true, false, true])
         #expect(stage.isFocused)

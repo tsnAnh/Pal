@@ -99,7 +99,7 @@ extension ChatComposer {
         draft = edit.draft
         selection = TextSelection(after: edit)
         dismissedDraft = nil
-        focused.wrappedValue = true
+        focused = true
     }
 
     func reconcileMentions(from old: String, to new: String) {

@@ -23,7 +23,7 @@ struct MacChatBenchSurface: View {
 
     @State private var dictation = DictationController()
     @State private var isVoiceModePresented = false
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     var body: some View {
         ChatTranscriptList(model: model, scroll: scroll, teach: teach, router: router)

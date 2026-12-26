@@ -18,7 +18,7 @@ struct ChatComposer: View {
     let canSend: Bool
     let dictation: DictationController
     @Binding var draft: String
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     let send: (String) -> Void
     let openVoiceMode: (() -> Void)?
     let removeAttachment: (UUID) -> Void
@@ -32,7 +32,6 @@ struct ChatComposer: View {
     #if os(macOS)
     @Environment(MacShell.self) private var shell
     #endif
-    @State private var nativeFocus = false
     @Environment(\.floatingBarMargins) private var barMargins
     @State private var surfaceFrame = CGRect.zero
     @State private var isPhotoPickerPresented = false
@@ -47,7 +46,7 @@ struct ChatComposer: View {
     @State var mention = MentionComposerState()
 
     private var slashTrigger: SlashTrigger? {
-        slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft, focused: focused.wrappedValue)
+        slashItems == nil || dismissedDraft == draft ? nil : selection.slashTrigger(in: draft, focused: focused)
     }
 
     private var slashMatches: [SlashItem] {
@@ -58,7 +57,7 @@ struct ChatComposer: View {
     private var selectedSlash: SlashItem? { slashSelection.item(in: slashMatches) }
 
     private var fileRefTrigger: FileRefTrigger? {
-        guard selection.slashTrigger(in: draft, focused: focused.wrappedValue) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
+        guard selection.slashTrigger(in: draft, focused: focused) == nil, mentionState == nil, dismissedDraft != draft else { return nil }
         return FileRefCatalog.trigger(in: draft)
     }
 
@@ -126,15 +125,12 @@ struct ChatComposer: View {
             if dismissedDraft != text { dismissedDraft = nil }
             slashSelection.reset()
             reconcileMentions(from: old, to: text)
-            if selection.slashTrigger(in: text, focused: focused.wrappedValue) == nil, mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
+            if selection.slashTrigger(in: text, focused: focused) == nil, mentionState == nil, let trigger = FileRefCatalog.trigger(in: text) {
                 loadFileRefs(trigger.word)
             }
         }
         .onChange(of: slashTrigger != nil) { _, isOpen in if isOpen { refreshSlashItems() } }
-        .onChange(of: focused.wrappedValue, initial: true) { _, wanted in
-            if wanted { nativeFocus = true }
-        }
-        .onChange(of: nativeFocus) { _, isFocused in
+        .onChange(of: focused) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
             dismissedDraft = draft
         }
@@ -171,10 +167,10 @@ struct ChatComposer: View {
     }
 
     private func pickSlash(_ item: SlashItem) {
-        guard let trigger = selection.slashTrigger(in: draft, focused: focused.wrappedValue) else { return }
+        guard let trigger = selection.slashTrigger(in: draft, focused: focused) else { return }
         apply(SlashCatalog.pick(item, over: trigger, in: draft))
         dismissedDraft = nil
-        focused.wrappedValue = true
+        focused = true
     }
 
     private func apply(_ edit: SlashEdit) {
@@ -186,7 +182,7 @@ struct ChatComposer: View {
         guard let trigger = FileRefCatalog.trigger(in: draft) else { return }
         draft = FileRefCatalog.replacement(in: draft, trigger: trigger, item: item, descend: descend).draft
         dismissedDraft = nil
-        focused.wrappedValue = true
+        focused = true
     }
 
     private func handleReturn(_ modifiers: EventModifiers) -> KeyPress.Result {
@@ -241,15 +237,11 @@ struct ChatComposer: View {
 
     private var field: some View {
         ComposerTextField(
-            text: $draft, selection: $selection, isFocused: focusBinding, bots: composerBots, placeholder: promptString, lineLimit: 1...5,
+            text: $draft, selection: $selection, isFocused: $focused, bots: composerBots, placeholder: promptString, lineLimit: 1...5,
             onKey: handleKey, onSubmit: submitFromField
         )
             .padding(.horizontal, 6)
             .frame(minHeight: ComposerGeometry.buttonDiameter)
-    }
-
-    private var focusBinding: Binding<Bool> {
-        Binding(get: { nativeFocus || focused.wrappedValue }, set: { nativeFocus = $0; focused.wrappedValue = $0 })
     }
 
     private func submitFromField() {
