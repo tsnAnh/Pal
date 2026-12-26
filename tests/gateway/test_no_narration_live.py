@@ -19,7 +19,7 @@ from gateway.session_results import execution_result
 from gateway.session_settlement_recovery import completion_payload
 from gateway.session_timeline_entries import timeline_entries
 from tests.fakes.fake_llm_provider import DropMidStream, FakeLLMServer, Text, ToolCall, write_hermes_home
-from tests.gateway.test_run_progress_topics import _make_runner
+from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter, _make_runner
 
 OPENING = "I will check the todo list first."
 SECOND = "Now looking once more at it."
@@ -157,3 +157,54 @@ async def test_a_turn_with_no_final_reply_ends_with_the_last_line_written(monkey
     assert _texts(frames, "message.interim") == []
     assert complete["text"] == SECOND
     assert _history_replies(result) == [SECOND]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("policy", ["first", "true", "false"])
+@pytest.mark.parametrize("platform", [Platform.TELEGRAM, Platform.DISCORD, Platform.SLACK])
+async def test_a_chat_gets_the_text_beside_an_approval_before_its_card_and_no_other_line(monkeypatch, platform, policy):
+    import gateway.run as gateway_run
+    from approval import gate
+    from approval.gateway_wait import _await_gateway_decision
+    from run_agent import AIAgent
+    from tools import toolsets
+
+    tools_for, run_tools = toolsets._get_platform_tools, AIAgent._execute_tool_calls
+    monkeypatch.setattr(toolsets, "_get_platform_tools", lambda config, _, *args, **kw: tools_for(config, "cli", *args, **kw))
+    home, key = Path(os.environ["HERMES_HOME"]), f"agent:main:{platform.value}:dm:c1"
+    adapter, at_card = ProgressCaptureAdapter(platform=platform), []
+
+    def card(_session, _generation, route, data, **_):
+        at_card.append([call["content"] for call in adapter.sent])
+        gate.resolve_gateway_approval(route, "once", request_id=data["request_id"])
+
+    authority = MagicMock()
+    authority.sessions = {"sid": MagicMock()}
+    authority.db.get_session.return_value = {"runtime_generation": 1}
+    authority.logical_owner.return_value = "sid"
+    authority.register_approval.side_effect = card
+    rounds = []
+
+    def second_round_asks(agent, *args, **kwargs):
+        rounds.append(1)
+        if len(rounds) == 2:
+            _await_gateway_decision(key, gate._gateway_notify_cbs[key], {"command": "remove it", "pattern_keys": ["x"]})
+        return run_tools(agent, *args, **kwargs)
+
+    monkeypatch.setattr(AIAgent, "_execute_tool_calls", second_round_asks)
+    source = SessionSource(platform=platform, chat_id="c1", user_id="u", chat_type="dm")
+    with FakeLLMServer(_narrated_turn()) as srv:
+        write_hermes_home(home, srv.base_url, extra_config=_CONFIG.format(policy=policy))
+        monkeypatch.setattr(gateway_run, "_hermes_home", home)
+        monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {
+            "api_key": "sk-fake-e2e", "base_url": srv.base_url, "provider": "custom",
+            "api_mode": "chat_completions"})
+        runner = _make_runner(adapter)
+        runner.session_authority = authority
+        result = await runner._run_agent(message="tidy up", context_prompt="", history=[], source=source,
+                                         session_id="sid", session_key=key)
+
+    assert at_card == [[SECOND]]
+    assert [call["content"] for call in adapter.sent] == [SECOND]
+    assert result["final_response"] == FINAL
+    assert _holds(result["messages"], OPENING, SECOND, THIRD) == [SECOND]
