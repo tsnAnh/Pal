@@ -28,6 +28,14 @@ def provider_plugin_snapshot_dir(directory: str, names: Iterable[str], home: Pat
     except (OSError, ValueError):
         return set()
 
+
+def uncloned_dirs(directory: str, names: Iterable[str], home: Path) -> set[str]:
+    """For a profile copy walking *home*: the plugin snapshot dir and the owner's 1Password connection
+    (``agent/vault_backends/onepassword_connection.py``), which belongs to the install, not to a profile."""
+    in_vault = "onepassword" in names and Path(directory).resolve() == Path(home).resolve() / "vault"
+    return provider_plugin_snapshot_dir(directory, names, home) | ({"onepassword"} if in_vault else set())
+
+
 # Bitwarden / 1Password secret-value caches and the Photon sidecar auth token, as POSIX paths relative to
 # a home. They sit at its top, where a sandbox can hide a file by path (a writable folder above a hidden
 # file can be renamed). Hermes regenerates them on use, so backups leave them out.

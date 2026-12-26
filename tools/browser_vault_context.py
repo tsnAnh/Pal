@@ -6,8 +6,8 @@ Order, for every backend: the item's metadata is read and the page origin checke
 backend's manager session or lock. Inside the context a backend with its own ``fill_context`` has the
 item re-read, so the origins checked and the secret resolved come from one snapshot.
 
-A plugin backend's failure arrives as ``PluginBackendError`` (fixed text, see
-``agent/vault_backends/plugin.py``) and becomes a typed refusal; built-in backends behave as before.
+A plugin backend's failure arrives as ``PluginBackendError`` and a built-in manager's as ``VaultSourceError``
+(both fixed text); either becomes a typed refusal.
 """
 import json
 from functools import wraps
@@ -15,15 +15,18 @@ from functools import wraps
 
 def plugin_errors_as_refusal(fn):
     """A ``PluginBackendError`` raised anywhere in ``fn`` (metadata read, context enter/exit, resolve)
-    becomes the ``backend_unavailable`` refusal."""
+    becomes the ``backend_unavailable`` refusal, and a ``VaultSourceError`` the one it names."""
     @wraps(fn)
     def wrapped(*args, **kwargs):
+        from agent.vault_backends.base import VaultSourceError  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery
         from agent.vault_backends.plugin import PluginBackendError
 
         try:
             return fn(*args, **kwargs)
         except PluginBackendError as exc:
             return json.dumps({"success": False, "error_type": "backend_unavailable", "error": str(exc)})
+        except VaultSourceError as exc:
+            return json.dumps({"success": False, "error_type": exc.error_type, "error": str(exc)})
     return wrapped
 
 

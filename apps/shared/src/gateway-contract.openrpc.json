@@ -1682,7 +1682,7 @@
     },
     {
       "name": "connectors.details",
-      "summary": "What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on.",
+      "summary": "What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. onepassword is the exception: read is web sign-in and codes, write is saving accounts, and both are auto, ask or off with default auto.",
       "params": [
         {
           "name": "params",
@@ -1700,7 +1700,7 @@
     },
     {
       "name": "connectors.details.policy.set",
-      "summary": "Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable.",
+      "summary": "Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto (except onepassword's saving accounts, which only the owner can change) and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable.",
       "params": [
         {
           "name": "params",
@@ -1911,6 +1911,60 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/OAuthClientSetupResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.onepassword.connect",
+      "summary": "Owner only. Check a 1Password service account token and store it encrypted for the whole install, replacing the previous one only when the check passes. The token travels in this call only and is never echoed. Errors: INVALID_TOKEN, NO_VAULT, RATE_LIMITED, CHECK_UNAVAILABLE, NEEDS_SETUP (op is missing on the server). A token that can only read connects with read_only true and a message.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/OnePasswordConnectParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/OnePasswordStatusResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.onepassword.disconnect",
+      "summary": "Owner only. Delete the stored token. message tells the owner to delete the service account at manage_url.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/OnePasswordDisconnectResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.onepassword.status",
+      "summary": "Owner only. The stored 1Password connection as the last check saw it, without asking 1Password. message is what the owner should do next: install op on the server, reconnect, or know the token can only read.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ProfileParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/OnePasswordStatusResult"
         }
       }
     },
@@ -23753,6 +23807,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "auto",
                   "ask",
                   "off"
                 ],
@@ -23969,7 +24024,9 @@
           "INVALID_TOKEN",
           "CHECK_UNAVAILABLE",
           "ADMIN_APPROVAL_PENDING",
-          "SIGNIN_ON_DEVICE"
+          "SIGNIN_ON_DEVICE",
+          "NO_VAULT",
+          "RATE_LIMITED"
         ]
       },
       "ConnectorPolicyAllowBody": {
@@ -31046,6 +31103,18 @@
             ],
             "default": null,
             "title": "Handles"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message"
           }
         },
         "required": [
@@ -45370,6 +45439,155 @@
           "sentence"
         ],
         "title": "OnboardingCatalogPlugin",
+        "type": "object"
+      },
+      "OnePasswordConnectParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "OnePasswordConnectParams",
+        "type": "object"
+      },
+      "OnePasswordDisconnectResult": {
+        "additionalProperties": false,
+        "properties": {
+          "removed": {
+            "title": "Removed",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "manage_url": {
+            "title": "Manage Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "removed",
+          "message",
+          "manage_url"
+        ],
+        "title": "OnePasswordDisconnectResult",
+        "type": "object"
+      },
+      "OnePasswordStatusResult": {
+        "additionalProperties": false,
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "cli_installed": {
+            "title": "Cli Installed",
+            "type": "boolean"
+          },
+          "needs_reconnect": {
+            "title": "Needs Reconnect",
+            "type": "boolean"
+          },
+          "vaults": {
+            "items": {
+              "$ref": "#/components/schemas/OnePasswordVaultRow"
+            },
+            "title": "Vaults",
+            "type": "array"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          },
+          "saves_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saves To"
+          },
+          "read_only": {
+            "default": false,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Message"
+          }
+        },
+        "required": [
+          "connected",
+          "cli_installed",
+          "needs_reconnect"
+        ],
+        "title": "OnePasswordStatusResult",
+        "type": "object"
+      },
+      "OnePasswordVaultRow": {
+        "additionalProperties": false,
+        "description": "A vault the token can read: its name and item count, never an item.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Items"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "OnePasswordVaultRow",
         "type": "object"
       },
       "OpenRequestEntry": {
@@ -71855,7 +72073,7 @@
     },
     {
       "name": "connectors.details",
-      "summary": "What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on.",
+      "summary": "What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. onepassword is the exception: read is web sign-in and codes, write is saving accounts, and both are auto, ask or off with default auto.",
       "params": [
         {
           "name": "params",
@@ -71873,7 +72091,7 @@
     },
     {
       "name": "connectors.details.policy.set",
-      "summary": "Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable.",
+      "summary": "Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto (except onepassword's saving accounts, which only the owner can change) and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable.",
       "params": [
         {
           "name": "params",
@@ -72413,7 +72631,7 @@
     },
     {
       "name": "form.submit",
-      "summary": "Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault; the result carries a status and Vault handles, never a value. failed = nothing stored, the form stays pending. A takeover hand-back is values {}.",
+      "summary": "Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault, a login into the owner's password manager when it takes new logins; the result carries a status and handles, never a value, and in message what the owner should know, such as a login kept in the Pal vault because 1Password is read-only. failed = nothing stored, the form stays pending. A takeover hand-back is values {}.",
       "params": [
         {
           "name": "params",
