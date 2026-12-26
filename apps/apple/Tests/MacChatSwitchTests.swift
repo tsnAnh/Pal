@@ -31,14 +31,16 @@ struct SwitchOpen {
     var longestBlankFrames = 0
     var maxDistanceFromNewest = 0.0
     var frames = 0
+    var staleFrames = 0
     var series: [String] = []
 
     var contentRatio: Double { settledContent > 0 ? firstContent / settledContent : 0 }
 
     var line: String {
         String(
-            format: "%@ first rows %d content %.0f settled %.0f (x%.3f) model rows hit 0: %d longest blank run %d of %d frames, max distance from newest %.1f",
-            bot, firstModelRows, firstContent, settledContent, contentRatio, modelRowsHitZero, longestBlankFrames, frames, maxDistanceFromNewest
+            format: "%@ first rows %d content %.0f settled %.0f (x%.3f) model rows hit 0: %d longest blank run %d of %d frames, "
+                + "max distance from newest %.1f, stale frames %d",
+            bot, firstModelRows, firstContent, settledContent, contentRatio, modelRowsHitZero, longestBlankFrames, frames, maxDistanceFromNewest, staleFrames
         )
     }
 }
@@ -52,6 +54,8 @@ private final class SwitchSampler {
     private var previousDistance = 0.0
 
     init(bot: String) { open = SwitchOpen(bot: bot) }
+
+    func skipStaleFrame() { open.staleFrames += 1 }
 
     func note(_ metrics: MacChatScrollMetrics) {
         contentHeight = metrics.content
@@ -145,6 +149,7 @@ private final class SwitchStage {
     func switchTo(_ bot: String, dwell: Duration) async throws -> SwitchOpen {
         let model = cache.model(for: Self.row(bot), links: links, roster: roster)
         let sampler = SwitchSampler(bot: bot)
+        let previousScroll = host?.transcriptScrollView.map(ObjectIdentifier.init)
         mount(model, scroll: ChatListControl())
         current?.stop()
         current = model
@@ -153,6 +158,10 @@ private final class SwitchStage {
         let end = clock.now + dwell
         while clock.now < end {
             try await Task.sleep(for: .seconds(MacChatBench.framePeriod))
+            if let previousScroll, host?.transcriptScrollView.map(ObjectIdentifier.init) == previousScroll {
+                sampler.skipStaleFrame()
+                continue
+            }
             if let metrics = host?.scrollMetrics { sampler.note(metrics) }
             sampler.frame(model: model)
         }
