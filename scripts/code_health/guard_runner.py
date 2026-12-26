@@ -168,11 +168,6 @@ def _load_script(root: Path, mod_name: str, rel_path: str) -> ModuleType:
         return module
 
 
-def _run_footguns(root: Path, index: RepoIndex) -> tuple[int, str]:
-    mod = _load_script(root, "_hermes_guard_footguns", "scripts/check-windows-footguns.py")
-    return mod.run_all(root, read_text=index.file_text_lossy)
-
-
 def _run_detached_spawns(root: Path, index: RepoIndex) -> tuple[int, str]:
     mod = _load_script(root, "_hermes_guard_detached_spawns", "scripts/check_detached_spawns.py")
     return mod.run_check(root, tracked=index.tracked_py(), read_text=index.file_text_lossy, parse_ast=index.parse_ast)
@@ -227,7 +222,6 @@ def _run_shims(root: Path, index: RepoIndex) -> tuple[int, str]:
 
 
 IN_PROCESS_GUARDS: dict[str, Callable[[Path, RepoIndex], tuple[int, str]]] = {
-    "footguns": _run_footguns,
     "detached-spawns": _run_detached_spawns,
     "install-root": _run_install_root,
     "backend-imports": _run_backend_imports,
@@ -242,7 +236,6 @@ IN_PROCESS_GUARDS: dict[str, Callable[[Path, RepoIndex], tuple[int, str]]] = {
 
 # Heaviest guards first so multi-core pools fill all vCPUs at t=0 (LPT scheduling).
 _COST_ORDER = (
-    "footguns",
     "packaged-imports",
     "config-readers",
     "config-writers",

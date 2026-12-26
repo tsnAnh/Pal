@@ -7,7 +7,6 @@
 # The commit does not need to be pushed. The build is not notarized, and the
 # release signing variables in your shell are ignored. macOS can still sign
 # nested binaries with a Developer ID that it finds in your keychain.
-# Windows has its own script: scripts/build-bundle.ps1.
 set -euo pipefail
 
 variant=bundled
@@ -15,7 +14,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --variant) variant="${2:?--variant needs bundled or light}"; shift 2 ;;
     --) shift; break ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "build-bundle: unknown argument $1 (see --help)" >&2; exit 2 ;;
   esac
 done

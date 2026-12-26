@@ -1,8 +1,7 @@
-"""The background-service choice Hermes-Setup passes to install.sh and install.ps1.
+"""The background-service choice Hermes-Setup passes to install.sh.
 
-install.sh: sources the installer with ``--manifest`` (definitions only) and runs one stage against
-a fake ``hermes`` that records its argv. install.ps1: runs ``-Stage gateway`` against a fake
-installation launcher whose runtime command records its argv.
+Sources the installer with ``--manifest`` (definitions only) and runs one stage against a fake
+``hermes`` that records its argv.
 """
 import json
 import os

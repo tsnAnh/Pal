@@ -112,10 +112,6 @@ def prepare_tools(source: Path, work: Path, cache: Path,
     if store_root() != cache / "tools":
         raise ValueError("desktop tools require the isolated preparation worker")
     prepared = dict(env)
-    if pm.current_target() == "win32-arm64":
-        from pm.native_build import prepare_windows_environment
-
-        prepared = prepare_windows_environment(source=source, state=cache / "native/prerequisites", env=prepared)
     if pm.current_target().startswith("darwin"):
         # python-build-standalone's sysconfig names its absent build-host tools.
         prepared.setdefault("AR", "/usr/bin/ar")
@@ -197,7 +193,7 @@ def _env_lookup(env: Mapping[str, str], name: str) -> str | None:
 
 def _resolve_probe_command(command: list[str], env: Mapping[str, str]) -> list[str]:
     # Win32 CreateProcessW searches the caller's PATH, not child env["PATH"], so bare
-    # compiler names added by prepare_windows_environment must resolve against child PATH.
+    # compiler names must resolve against child PATH.
     child_path = _env_lookup(env, "PATH")
     executable = shutil.which(command[0], path=child_path) if child_path is not None else shutil.which(command[0])
     return [executable, *command[1:]] if executable else command

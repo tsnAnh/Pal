@@ -4,7 +4,6 @@
 #
 #   source ./activate       (bash / zsh, repo root)
 #   source ./activate.fish  (fish)
-#   .\activate.ps1          (PowerShell)
 #
 # Applies the composed pm env (PATH + tool vars) to the CURRENT shell, with
 # save/restore: `deactivate` undoes exactly what activation changed.

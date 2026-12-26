@@ -20,10 +20,6 @@ def run(argv: list[str], *, cwd: Path, env: dict[str, str]) -> None:
     subprocess.run(argv, cwd=cwd, env=env, check=True)
 
 
-def capture(argv: list[str], repo: Path, env: dict[str, str]) -> str:
-    return subprocess.check_output(argv, cwd=repo, env=env, text=True, encoding="utf-8").strip()
-
-
 @contextmanager
 def flavored_assets(icons: Path, assets: Path):
     """Hold the flavored icon set at its workspace path for the packaging window.
@@ -143,7 +139,7 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
     if request.release_epoch is not None:
         env["HERMES_RELEASE_EPOCH"] = str(request.release_epoch)
     desktop = repo / "apps/desktop"
-    targets = {"win32": ["--win", "msix"], "darwin": ["--mac", "dmg", "zip"], "linux": ["--linux", "AppImage"]}[sys.platform]
+    targets = {"darwin": ["--mac", "dmg", "zip"], "linux": ["--linux", "AppImage"]}[sys.platform]
     package_args = ["--prepared", str(prepared.packager), "--native-deps", str(prepared.native),
                     *targets, f"-c.extraMetadata.version={request.version}"]
     run([node, "scripts/run-electron-builder.mjs", "--validate-only", *package_args, *builder_args],
@@ -179,14 +175,7 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
         run([node, "scripts/build/desktop.mjs", "--source", str(repo), "--icons", str(icons),
              "--stamp", str(desktop / "build/install-stamp.json"), "--native-deps", str(prepared.native),
              "--out", str(desktop / "dist")], cwd=repo, env=env)
-        version_args = []
-        if sys.platform == "win32" and request.channel_request is None and request.tag is not None:
-            # A Store package carries the Store scheme (revision zero) even on a canary.
-            script = ("const m=require('./scripts/msix-shared.mjs');const e=Number(process.env.HERMES_RELEASE_EPOCH);"
-                      "console.log(process.argv[2]==='store'?m.storePackageVersionAt(e):m.nativeQuad(process.argv[1],e))")
-            quad = capture([node, "-e", script, request.tag, variant], repo, env)
-            version_args = [f'-c.extraMetadata.shortVersion={quad}', f'-c.extraMetadata.shortVersionWindows={quad}']
-        run([node, "scripts/run-electron-builder.mjs", *package_args, *version_args, *builder_args], cwd=desktop,
+        run([node, "scripts/run-electron-builder.mjs", *package_args, *builder_args], cwd=desktop,
             env=packaging_environment(env, os.environ, request.target))
     require_source(repo, request.commit)
 

@@ -144,15 +144,8 @@ source ./activate.fish
 hermes --version
 ```
 
-PowerShell:
-
-```powershell
-. .\activate.ps1
-hermes --version
-```
-
 Run `hermes` for this checkout. Activation defines it as a function for this
-worktree, so it hides a global `hermes` command or MSIX alias and refuses
+worktree, so it hides a global `hermes` command and refuses
 outside the worktree. PM activation
 syncs tools and Python dependencies before adding them to the shell. It does not
 install JS workspaces or rewrite launchers and shell configuration. `deactivate`
@@ -169,7 +162,7 @@ script or tool in this repository, so the commands below also work without
 
 | Recipe | Runs |
 |---|---|
-| `just setup` | `setup-hermes.sh --runtime-only --test-environment` (PowerShell: `setup-hermes.ps1 -RuntimeOnly`) |
+| `just setup` | `setup-hermes.sh --runtime-only --test-environment` |
 | `just check` | `scripts/check`, every blocking lint check; `just check --only health` selects checks |
 | `just fix` | the pinned ruff with `--fix`, then `pnpm -r fix` |
 | `just test <paths>` | `scripts/run_tests.sh <paths>`; refuses to start without a path, even with flags |
@@ -202,8 +195,7 @@ and when `VITEST_MAX_WORKERS` or `--maxWorkers` chooses the size.
 Use the [PM developer workflow](https://hermes-agent.nousresearch.com/docs/reference/package-management#developer-workflow) to prepare Python 3.14 (`>=3.14,<3.15`) first.
 Run these commands from that checkout with its prepared Python. Keep the same
 development `HERMES_HOME`. PM must be able to start before it can build another
-environment. On Windows, initialize the native C++ build environment for your
-architecture before building source dependencies.
+environment.
 
 Build an independent interpreter for tests and editor tools:
 
@@ -223,14 +215,12 @@ Do not run raw pip or uv commands to change a PM-built environment.
 
 To keep the test environment outside the checkout, replace `.venv` with a fresh absolute
 path. Set `HERMES_PYTHON` to that environment's interpreter:
-
-- POSIX: `export HERMES_PYTHON="/absolute/path/to/hermes-dev/bin/python"`
-- PowerShell: `$env:HERMES_PYTHON = 'C:\absolute\path\to\hermes-dev\Scripts\python.exe'`
+`export HERMES_PYTHON="/absolute/path/to/hermes-dev/bin/python"`
 
 The canonical runner discovers repository `.venv` automatically. It clears
 `PYTHONPATH`, so pytest must be installed in the interpreter's own environment.
 This test environment does not replace PM's application selection or tool
-store. Do not point a bundled app at it or install into an MSIX payload.
+store. Do not point a bundled app at it.
 
 For an isolated development instance, select a disposable `HERMES_HOME` before
 starting the source command. Use `hermes setup` to configure it rather
@@ -240,7 +230,7 @@ than copying production credentials into the checkout.
 
 From the repository root, run `pnpm install --frozen-lockfile` (`just js-install`) for the desktop,
 TUI, dashboard, and shared JS workspaces. `pm/lock.json` pins pnpm
-(`source ./activate`, or `. .\activate.ps1` in PowerShell, provides that exact
+(`source ./activate` provides that exact
 version). An install that runs lifecycle scripts refuses any other pnpm, a direct or
 filtered `pnpm install` included: the root `preinstall` script requires the
 `pm/lock.json` pnpm (and refuses `npm install`), and pnpm 10 and 11 also refuse the
@@ -359,8 +349,7 @@ hermes-agent/
 │       ├── base.py, helpers.py, ...  # adapters live in plugins/platforms/{telegram,discord,slack,a2a}
 │
 ├── scripts/                  # Installer scripts
-│   ├── install.sh                # Linux/macOS installer
-│   └── install.ps1               # Windows PowerShell installer
+│   └── install.sh                # Linux/macOS installer
 │
 ├── skills/                   # Bundled skills (copied to ~/.hermes/skills/ on install)
 ├── optional-skills/          # Official optional skills (discoverable via hub, not activated by default)
@@ -773,10 +762,6 @@ See `hermes_cli/skin_engine.py` for the full schema and existing skins as exampl
 Hermes runs on Linux, macOS, and native Windows (plus WSL2). When writing code
 that touches the OS, assume *any* platform can hit your code path.
 
-> **Before you PR:** run `scripts/check-windows-footguns.py` to catch the
-> common Windows-unsafe patterns in your diff. It's grep-based and cheap;
-> CI runs it on every PR too.
-
 ### Critical rules
 
 1. **Never call `os.kill(pid, 0)` for liveness checks.** `os.kill(pid, 0)`
@@ -900,25 +885,20 @@ that touches the OS, assume *any* platform can hit your code path.
     has a shebang line. Always invoke Python explicitly:
     `[sys.executable, "myscript.py"]`.
 
-12. **Shell commands in installers.** If you change `scripts/install.sh`,
-    make the equivalent change in `scripts/install.ps1`. The two scripts
-    are the canonical example of "works on Linux does not mean works on
-    Windows" and have drifted multiple times — keep them in lockstep.
-
-13. **Known paths that are OneDrive-redirected on Windows:** Desktop,
+12. **Known paths that are OneDrive-redirected on Windows:** Desktop,
     Documents, Pictures, Videos. The "real" path when OneDrive Backup is
     enabled is `%USERPROFILE%\OneDrive\Desktop` (etc.), NOT
     `%USERPROFILE%\Desktop` (which exists as an empty husk). Resolve the
     real location via `ctypes` + `SHGetKnownFolderPath` or by reading the
     `Shell Folders` registry key — never assume `~/Desktop`.
 
-14. **CRLF vs LF in generated scripts.** Windows `cmd.exe` and `schtasks`
+13. **CRLF vs LF in generated scripts.** Windows `cmd.exe` and `schtasks`
     parse line-by-line; mixed or LF-only line endings can break multi-line
     `.cmd` / `.bat` files. Use `open(path, "w", encoding="utf-8",
     newline="\r\n")` — or `open(path, "wb")` + explicit bytes — when
     generating scripts Windows will execute.
 
-15. **Two different quoting schemes in one command line.** `subprocess.run
+14. **Two different quoting schemes in one command line.** `subprocess.run
     (["schtasks", "/TR", some_cmd])` → schtasks itself parses `/TR`, AND
     the `some_cmd` string is re-parsed by `cmd.exe` when the task fires.
     Different parsers, different escape rules. Use two separate quoting

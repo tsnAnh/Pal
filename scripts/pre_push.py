@@ -48,26 +48,10 @@ _JS_EXTS = frozenset({".js", ".jsx", ".cjs", ".mjs", ".ts", ".tsx", ".cts", ".mt
 _ARCHIVE_SUFFIXES = (".tar.gz", ".tgz")
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _PATH_ARG_LIMIT = 500
-# Mirrors ALL_ROOTS in scripts/check-windows-footguns.py so scoped footguns match `--all` scope.
-_FOOTGUN_ROOTS = (
-    "hermes_cli",
-    "gateway",
-    "tools",
-    "browser",
-    "speech",
-    "approval",
-    "bots",
-    "terminal_backends",
-    "cron",
-    "agent",
-    "plugins",
-    "scripts",
-)
 # Blocking checks in scripts/check that the fast pre-push path covers (scoped or trigger-gated).
 # Any check in scripts/check outside this set (e.g. `ty`) is reported via `not run: ...`.
 _COVERED_CHECK_NAMES = frozenset(
     {
-        "footguns",
         "shebangs",
         "no-tmp",
         "detached-spawns",
@@ -232,11 +216,6 @@ def _worktree_is_clean(repo: Path, *, allow_untracked: bool) -> bool:
     return not gitio.git(repo, *args, check=False).strip()
 
 
-def _footgun_py_files(py_files: list[str]) -> list[str]:
-    prefixes = tuple(current_path(top) + "/" for top in _FOOTGUN_ROOTS)
-    return [rel for rel in py_files if rel.startswith(prefixes)]
-
-
 def _detached_spawn_py_files(py_files: list[str]) -> list[str]:
     prefixes = tuple(current_path(tree) + "/" for tree in _DETACHED_TREES)
     root_files = {current_path(name) for name in _DETACHED_ROOT_FILES}
@@ -259,7 +238,6 @@ def _full_guard_triggers(
     changed_set = set(changed)
     return {
         "shebangs": len(existing_sorted) > _PATH_ARG_LIMIT or "scripts/check_bash_shebangs.py" in changed_set,
-        "footguns": too_many_py or "scripts/check-windows-footguns.py" in changed_set,
         "detached-spawns": too_many_py or "scripts/check_detached_spawns.py" in changed_set,
         "config-writers": too_many_py or "scripts/check_config_yaml_writers.py" in changed_set,
         "config-readers": too_many_py or "scripts/check_config_yaml_readers.py" in changed_set,
@@ -296,7 +274,6 @@ def _full_guard_triggers(
 
 _DISK_WALKING_FULL_GUARDS = frozenset(
     {
-        "footguns",
         "install-root",
         "config-writers",
         "config-readers",
@@ -441,17 +418,6 @@ def _plan_scoped_guard_jobs(
             CheckJob(
                 "shebangs (changed files)",
                 (sys.executable, str(shebang_script), "--root", str(repo), "--", *existing_sorted),
-                repo,
-            )
-        )
-
-    footgun_script = repo / "scripts/check-windows-footguns.py"
-    footgun_files = _footgun_py_files(py_files)
-    if footgun_files and not full_triggers["footguns"] and footgun_script.is_file():
-        jobs.append(
-            CheckJob(
-                "footguns (changed .py)",
-                (sys.executable, str(footgun_script), "--", *footgun_files),
                 repo,
             )
         )

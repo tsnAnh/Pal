@@ -40,7 +40,7 @@ JOB_RULES: dict[str, tuple[Rule, ...]] = {
 _PY = ("*.py", "*.pyi", "*.pyw")
 CHECK_READS: dict[str, tuple[Rule, ...]] = {
     **{name: tuple((g, True) for g in _PY) for name in (
-        "footguns", "detached-spawns", "install-root", "config-writers", "config-readers", "dotenv-readers",
+        "detached-spawns", "install-root", "config-writers", "config-readers", "dotenv-readers",
         "os-marker-fakes", "cron-home-arg", "lazy-deps", "ruff", "health",
         # Upstream guards merged by the sync that read Python sources only.
         "backend-imports", "tool-discovery", "profile-create-entry", "commitment-writers")},

@@ -201,7 +201,7 @@ def canary_candidates(tag=CANARY, *, digest="2" * 64, include_termux=True):
 def test_canary_candidates_carry_the_canary_package_versions():
     from scripts.releases import channel_releases
 
-    # yy.mmdd.hh.mmss, the quad scripts/msix-shared.mjs canaryPackageVersionAt stamps.
+    # yy.mmdd.hh.mmss, the canary package quad.
     assert stable.canary_windows_version(CANARY) == "26.1021.6.4100"
     assert channel_releases.canary_windows_version(CANARY) == "26.1021.6.4100"
     desktop_only = canary_candidates(include_termux=False)
