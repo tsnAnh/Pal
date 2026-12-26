@@ -1,6 +1,6 @@
 """#154180: a passive (observed) group row must never weld with an addressed user turn.
 
-Restore-time alternation repair (``_merge_consecutive_users``) joined adjacent ``user`` rows
+Restore-time alternation repair once joined adjacent ``user`` rows
 regardless of ``observed``; the merged row kept ``observed=True``, so gateway replay folded the
 addressed text into the passive observation string and the following tool-call turn was absorbed
 into the previous answer.
@@ -32,18 +32,3 @@ def test_gateway_replay_keeps_the_addressed_turn_after_the_restore_repair():
     assert observed == "Passive observation"
     assert [row.get("message_uid") for row in history] == [
         "previous", "answer", "addressed", "assistant-call", "result", "next"]
-
-
-def test_rows_of_the_same_class_still_merge():
-    from session_rules.turns import _merge_consecutive_users
-
-    tail = {"role": "assistant", "content": "ok"}
-    merged, repairs = _merge_consecutive_users([
-        {"role": "user", "content": "one", "observed": True},
-        {"role": "user", "content": "two", "observed": True}, dict(tail)])
-    assert repairs == 1 and merged[0]["content"] == "one\n\ntwo" and merged[0]["observed"] is True
-    # A row written before the flag existed has no key: it is addressed and merges with addressed rows.
-    merged, repairs = _merge_consecutive_users([
-        {"role": "user", "content": "three"}, {"role": "user", "content": "four", "observed": False},
-        dict(tail)])
-    assert repairs == 1 and merged[0]["content"] == "three\n\nfour"

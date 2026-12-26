@@ -171,7 +171,7 @@ def _resolve_truncate_row_id(session: dict, history: list, target_row_id: int):
 
 def _merge_carrier_holds_target_text(carrier: dict, db_msg: dict) -> bool:
     """True when the live merge *carrier* plausibly holds the durable target row's
-    text. ``_merge_consecutive_users`` joins a user;user run with ``"\\n\\n"`` (an
+    text. A user;user run stored by an earlier build is joined with ``"\\n\\n"`` (an
     empty side drops out), so the target's sanitized text either IS the carrier's
     content or appears in it as a whole ``"\\n\\n"``-delimited part. Both views are
     user-originated by construction (the caller only visits user turns)."""

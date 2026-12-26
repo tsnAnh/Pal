@@ -962,20 +962,18 @@ def _withhold_blocked_prompt(agent: Any, turn_user_msg: dict[str, Any], typed: A
     content (and the persist override, so no flush restores the typed text); what the user typed is
     kept only in ``display_metadata`` for transcript views. A row another writer materialized first
     (the TUI/Desktop submit-time row) is rewritten in place under the persist lock. A row merged with
-    an earlier compaction handoff keeps the handoff and an unanswered earlier message merged into the
-    row keeps its text; only this turn's ask becomes the placeholder."""
+    an earlier compaction handoff keeps the handoff; only this turn's ask becomes the placeholder."""
     from agent.context_compressor import COMPRESSED_SUMMARY_METADATA_KEY
     from session_rules.turns import _handoff_only_content, _durable_content
     from agent.message_metadata import WITHHELD_PROMPT
-    from agent.session_persistence import _content_with_turn_override, _persist_lock
+    from agent.session_persistence import _persist_lock
 
     content = turn_user_msg.get("content")
     if turn_user_msg.get(COMPRESSED_SUMMARY_METADATA_KEY):
         handoff = flatten_message_text(_handoff_only_content(content)).strip()
         withheld = f"{handoff}\n\n{PRE_LLM_BLOCK_WITHHELD_PROMPT}" if handoff else PRE_LLM_BLOCK_WITHHELD_PROMPT
     else:
-        typed = _content_with_turn_override(turn_user_msg, content, typed)
-        withheld = _content_with_turn_override(turn_user_msg, content, PRE_LLM_BLOCK_WITHHELD_PROMPT)
+        withheld = PRE_LLM_BLOCK_WITHHELD_PROMPT
     metadata = turn_user_msg.get("display_metadata")
     metadata = {**(metadata if isinstance(metadata, dict) else {}), WITHHELD_PROMPT: str(_durable_content(typed) or "")}
     # The vetoed text never reaches providers: the typed-ask stamp goes from the dict and (a null merges

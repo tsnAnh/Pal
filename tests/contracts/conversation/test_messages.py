@@ -167,8 +167,9 @@ def test_read_conversation_projection_policy(backend, scope_a):
     everything = repo.read_conversation(SESSION, ConversationRequest(view=TranscriptView.ALL))
     assert everything[7].content == [{"type": "text", "text": "multimodal"}, {"type": "image_url", "image_url": {"url": "data:,x"}}]
     repaired = repo.read_conversation(SESSION, ConversationRequest(repair_alternation=True))
-    assert [m.role for m in repaired] == ["assistant", "user", "assistant", "tool", "assistant"]
-    assert repaired[1].content == "first ask\n\nsecond ask in a row" and repaired[1].api_content is None
+    assert [m.role for m in repaired] == ["assistant", "user", "user", "assistant", "tool", "assistant"]
+    assert [m.content for m in repaired[1:3]] == ["first ask", "second ask in a row"]
+    assert repaired[1].api_content == "first ask [exact api bytes]"
     assert [m.role for m in repo.read_conversation(SESSION)][1:3] == ["user", "user"]
     assert repo.read_conversation(SessionId("never")) == ()
 

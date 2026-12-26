@@ -104,16 +104,17 @@ def test_out_of_range_target_changes_nothing_in_every_call(holder, call):
 
 
 @pytest.mark.parametrize("call", CALLS)
-def test_undo_after_an_unanswered_turn_rewinds_the_merged_turn_in_every_call(holder, call):
-    """#115493: a turn that ended with no assistant reply leaves a stored ``user;user`` pair that live replay
-    merges into one turn. /undo 1 takes back that merged turn (both stored rows) instead of refusing with
-    "history changed" forever, and /undo 1 again reaches the turn before it."""
+def test_undo_after_an_unanswered_turn_takes_back_one_message_at_a_time(holder, call):
+    """#115493: a turn that ended with no assistant reply leaves a stored ``user;user`` pair, two messages.
+    Each /undo 1 takes back one of them, never refusing with "history changed", and reaches the turn before."""
     sid = f"wedged-{call}"
     create_session(holder, sid, source="cli")
     for role, content in (("user", "q1"), ("assistant", "a1"), ("user", "q2_failed"), ("user", "q3"),
                           ("assistant", "a3")):
         append_message(holder, sid, role, content)
-    assert len([m for m in get_resume_conversations(holder, sid)[0] if m["role"] == "user"]) == 2
+    assert len([m for m in get_resume_conversations(holder, sid)[0] if m["role"] == "user"]) == 3
+    assert _rewind_via(call, holder, sid, 1) is not None
+    assert [c for _i, _r, c, a in _active_rows(holder, sid) if a] == ["q1", "a1", "q2_failed"]
     assert _rewind_via(call, holder, sid, 1) is not None
     assert [c for _i, _r, c, a in _active_rows(holder, sid) if a] == ["q1", "a1"]
     assert _rewind_via(call, holder, sid, 1) is not None

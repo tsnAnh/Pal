@@ -276,18 +276,19 @@ def _absorbed(db, sid):
 
 
 class TestPersistedMergeWitness:
-    """``_absorbed_message_uids`` (which rows a consecutive-user merge folded into the survivor) rides on the
+    """``_absorbed_message_uids`` (which rows a host fold put into the survivor) rides on the
     survivor's row, so a consumer that restarts after the merge still knows the composite's constituents."""
 
     def test_flushed_survivor_persists_the_absorbed_uids_and_restore_returns_them(self, db):
-        from session_rules.turns import _merge_consecutive_users
+        from session_rules.turns import record_absorbed_message
 
         create_session(db, "s", "cli")
         dangling = {"role": "user", "content": "first, never answered"}
         append_messages_batch(db, "s", [dangling])
         prompt = {"role": "user", "content": "second"}
         append_messages_batch(db, "s", [prompt])
-        _merge_consecutive_users([dangling, prompt])
+        dangling["content"] = f"{dangling['content']}\n\n{prompt['content']}"
+        record_absorbed_message(dangling, prompt)
         assert dangling["_absorbed_message_uids"] == [prompt["message_uid"]]
         # The survivor re-flushes as a row-addressed rewrite of its own row (same id, same uid).
         append_messages_batch(db, "s", [dangling])
@@ -424,9 +425,9 @@ class TestPersistedMergeWitness:
         assert outcome.prefix[-1]["message_uid"] == head["message_uid"]
         assert UID_RE.match(head["message_uid"])
 
-    def test_a_restore_time_merge_records_the_witness(self, db):
-        """Two stored user rows in a row (a turn that never got an answer) are merged while restoring with
-        ``repair_alternation=True``; the survivor names the absorbed row by uid, on every restore shape."""
+    def test_a_restore_time_repair_keeps_both_unanswered_rows(self, db):
+        """Two stored user rows in a row (a turn that never got an answer) come back from a
+        ``repair_alternation=True`` restore as themselves, on every restore shape."""
         create_session(db, "s", "cli", model="m")
         append_message(db, session_id="s", role="user", content="first ask")
         append_message(db, session_id="s", role="user", content="second ask")
@@ -434,11 +435,12 @@ class TestPersistedMergeWitness:
         first, second = [r["message_uid"] for r in _rows(db, "s")][:2]
         for kwargs in ({}, {"include_row_ids": True}):
             restored = get_messages_as_conversation(db, "s", repair_alternation=True, **kwargs)
-            assert [m["role"] for m in restored] == ["user", "assistant"]
-            assert restored[0]["content"] == "first ask\n\nsecond ask"
-            assert restored[0]["message_uid"] == first
-            assert restored[0]["_absorbed_message_uids"] == [second]
-        assert get_resume_conversations(db, "s")[0][0]["_absorbed_message_uids"] == [second]
+            assert [m["role"] for m in restored] == ["user", "user", "assistant"]
+            assert [(m["content"], m["message_uid"]) for m in restored[:2]] == [
+                ("first ask", first), ("second ask", second)]
+            assert not any("_absorbed_message_uids" in m for m in restored)
+        resumed = get_resume_conversations(db, "s")[0]
+        assert [m["message_uid"] for m in resumed[:2]] == [first, second]
 
     def test_a_row_rewrite_keeps_the_tool_call_uids(self, db):
         create_session(db, "s", "cli")

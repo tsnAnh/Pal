@@ -5,12 +5,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agent.micro_compaction import MicroCompactionMixin
 from gateway.run import _build_gateway_agent_history
 from gateway.session_cron import bind_owner, deliver_to_local_chat, unbind_owner
 from persistence_assembly import close_stores_under
 from run_agent import AIAgent
-from session_rules.turns import repair_message_sequence
 from tests.fixtures.storage_read import conversation, transcript_rows
 from tests.fixtures.storage_seed import seed_messages
 from tests.gateway.test_plugin_cards import _CARD, _ctx, _post, _serve
@@ -133,22 +131,6 @@ async def test_initiative_round_notice_left_without_a_reply(tmp_path, monkeypatc
         await asyncio.to_thread(_assert_kept_apart, authority.persistence, target, [notice])
     finally:
         close_stores_under(authority.persistence.scope.profile_dir)
-
-
-def test_two_typed_messages_back_to_back_still_join():
-    messages = [{'role': 'user', 'content': 'first'}, {'role': 'user', 'content': TYPED}]
-    assert repair_message_sequence(None, messages) == 1
-    assert [m['content'] for m in messages] == [f'first\n\n{TYPED}']
-
-
-@pytest.mark.parametrize('notice_first', [True, False], ids=['notice-then-typed', 'typed-then-notice'])
-def test_micro_compaction_keeps_a_notice_apart(notice_first):
-    rows = [{'role': 'user', 'content': 'RESULT', 'display_kind': 'internal_notification'},
-            {'role': 'user', 'content': TYPED}]
-    rows = rows if notice_first else rows[::-1]
-    expected = [row['content'] for row in rows]
-    merged = MicroCompactionMixin._merge_adjacent_user_turns(SimpleNamespace(), rows)
-    assert [m['content'] for m in merged] == expected
 
 
 @pytest.mark.parametrize('held', ['internal', 'typed'])

@@ -53,7 +53,7 @@ def _absorbed_uids_of(row: Mapping[str, Any]) -> list[str]:
 
 def with_welded_notes_resolved(rows: list[Any]) -> list[Any]:
     """*rows* (a display read, archived originals included) with each user row an earlier build welded a hidden
-    note into resolved the way ``_merge_consecutive_users`` stamps one now: the row stands for the person's
+    note into resolved the way that build should have stored it: the row stands for the person's
     message (their words, time and uid, in the slot of their original) and the note stays its own hidden row.
     A row whose originals are gone or do not add up to it is left as stored."""
     healed = rows

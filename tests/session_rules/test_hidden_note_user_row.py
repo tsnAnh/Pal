@@ -1,13 +1,7 @@
 import pytest
 
-from agent.message_metadata import authored_user_text
 from agent.user_turn_text import typed_user_texts
-from session_rules.turns import (
-    TODO_INJECTION_HEADER,
-    _merge_consecutive_users,
-    history_before_user_originated_turn,
-    project_compaction_message_for_display,
-)
+from session_rules.turns import project_compaction_message_for_display, repair_message_sequence
 from session_rules.welded_notes import with_welded_notes_resolved
 
 NOTE = "Note from the planner bot: slot 4 is free."
@@ -24,12 +18,6 @@ def _plain(text=ASK, uid="uid-ask", row_id=2, timestamp=200.0):
     return {"role": "user", "content": text, "message_uid": uid, "_row_id": row_id, "timestamp": timestamp}
 
 
-def _merge(*rows):
-    merged, repairs = _merge_consecutive_users([dict(row) for row in rows])
-    assert len(merged) == 1 and repairs == len(rows) - 1
-    return merged[0]
-
-
 def _shown(row):
     return project_compaction_message_for_display(row)["content"]
 
@@ -39,33 +27,10 @@ def _shown(row):
 def test_a_note_and_an_ask_stay_two_rows(kind, note_first):
     rows = [_note(kind=kind), _plain()]
     rows = rows if note_first else rows[::-1]
-    merged, repairs = _merge_consecutive_users([dict(row) for row in rows])
-    assert merged == rows and repairs == 0
+    merged = [dict(row) for row in rows]
+    assert repair_message_sequence(None, merged) == 0
+    assert merged == rows
     assert list(typed_user_texts(merged)) == [ASK]
-
-
-def test_two_notes_merge_stay_hidden_and_a_later_ask_stays_its_own_row():
-    merged, repairs = _merge_consecutive_users(
-        [_note(), _note(uid="uid-note-2", row_id=2, timestamp=150.0), _plain(row_id=3, timestamp=250.0)])
-    assert repairs == 1
-    assert [row.get("display_kind") for row in merged] == ["internal_notification", None]
-    assert merged[1]["content"] == ASK
-
-
-def test_compactions_own_row_still_merges_and_only_the_ask_shows():
-    snapshot = {**_note(kind="hidden"), "content": f"{TODO_INJECTION_HEADER}\n- [ ] book slot 4"}
-    row = _merge(snapshot, _plain())
-    assert _shown(row) == ASK
-    assert authored_user_text(row, row["content"]) == ASK
-    assert row["message_uid"] == "uid-ask"
-    assert row["timestamp"] == 200.0
-    assert history_before_user_originated_turn([row], 0)[1]["content"] == ASK
-
-
-def test_plain_messages_alone_merge_as_before():
-    row = _merge(_plain(), _plain(MORE, uid="uid-more", row_id=3, timestamp=300.0))
-    assert _shown(row) == f"{ASK}\n\n{MORE}"
-    assert "display_metadata" not in row
 
 
 def _stored_welded(content=f"{NOTE}\n\n{ASK}"):

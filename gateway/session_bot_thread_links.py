@@ -108,10 +108,14 @@ def _index(rows: Sequence[ChatRow]) -> _RowIndex:
 
 
 def _turn_rows(rows: Sequence[ChatRow], start: ChatRow, anchors: set[int]) -> list[ChatRow]:
-    covered = []
+    covered, answered = [], False
     for row in rows[start.position + 1:]:
         if row.role == "user" and not row.is_bot_message:
-            break
+            # A notice that landed before the reply does not take the reply out of the exchange.
+            if row.is_human or answered:
+                break
+            continue
+        answered = answered or row.role == "assistant"
         if row.position not in anchors:
             covered.append(row)
     return covered
