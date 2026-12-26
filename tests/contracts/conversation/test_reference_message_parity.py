@@ -158,13 +158,9 @@ def test_ordinal_rewind_uses_repaired_user_turns(backend, scope_a, separated):
     with pytest.raises(RewindRefused):
         repo.rewind_user_turn("ordinal", -1, warm_history=[])
     assert repo.read_transcript("ordinal") == before
-    if separated:
-        result = repo.rewind_user_turn("ordinal", -1, require_composite=True)
-        assert result.live_text == "REAL ASK"
-    else:
-        with pytest.raises(RewindTargetUnavailable, match="not a compaction carrier"):
-            repo.rewind_user_turn("ordinal", -1, require_composite=True)
-        assert repo.read_transcript("ordinal") == before
+    result = repo.rewind_user_turn("ordinal", -1, require_composite=True)
+    assert result.live_text == "REAL ASK"
+    assert repo.read_conversation("ordinal")[0].content == "prefix"
 
 
 def test_search_observes_public_transcript_writes(backend, scope_a, scope_b):

@@ -305,10 +305,20 @@ def _matching_active_ids(holder: StoreHolder, conn, session_id: str, message: di
     content = message.get("content")
     if not isinstance(content, str):
         return []
-    stored = _encode_content(_loaded_view_content(message.get("role", "unknown"), content))
-    return [int(row["id"]) for row in conn.execute(
-        "SELECT id FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND content = ?",
-        (session_id, message.get("role"), stored)).fetchall()]
+    role = message.get("role", "unknown")
+
+    def held_as(text: str) -> list[int]:
+        return [int(row["id"]) for row in conn.execute(
+            "SELECT id FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND content = ?",
+            (session_id, message.get("role"), _encode_content(_loaded_view_content(role, text)))).fetchall()]
+
+    found = held_as(content)
+    if found or role != "user":
+        return found
+    from persistence.sqlite.conversation._store.rules import strip_leading_message_timestamps
+
+    plain, _ = strip_leading_message_timestamps(content)
+    return held_as(plain) if plain != content else []
 
 
 def _matching_retired_ids(
