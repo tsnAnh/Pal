@@ -1,4 +1,5 @@
-"""Where a submitted secure form lands: the Hermes Vault, as ``VaultStore.add_item`` writes.
+"""Where a submitted secure form lands: the Hermes Vault, as ``VaultStore.add_item`` writes, or for a
+login the owner's password manager (``agent/vault_backends/save_login.py``).
 
 Values live only in the ``VaultWrite`` objects this module builds and are dropped by the caller
 right after ``commit``. Nothing here formats a value into text, and a failure is reported by type
@@ -81,17 +82,30 @@ def plan_writes(spec: FormSpec, values: Mapping[str, str]) -> list[VaultWrite]:
     return writes
 
 
-def commit(writes: list[VaultWrite]) -> dict[str, str]:
+@dataclass(frozen=True)
+class Committed:
+    handles: dict[str, str]
+    note: str = ""
+
+
+def commit(writes: list[VaultWrite]) -> Committed:
+    """The login goes last: a login created in a password manager is then never rolled back."""
     from agent.redact_vault_values import register_vault_redaction_value
+    from agent.vault_backends.save_login import save_login
     from agent.vault_store import get_vault_store
     created: list[str] = []
+    note = ""
     handles: dict[str, str] = {}
     failure = None
     try:
         store = get_vault_store()
-        for write in writes:
-            meta = store.add_item(write.kind, write.label, write.secret, write.origin)
-            created.append(meta.id)
+        for write in sorted(writes, key=lambda w: w.kind == "login"):
+            if write.kind == "login":
+                saved = save_login(write.label, write.secret, write.origin or "")
+                meta, note = saved.meta, saved.note
+            else:
+                meta = store.add_item(write.kind, write.label, write.secret, write.origin)
+                created.append(meta.id)
             handles.update({field_id: meta.id for field_id in write.field_ids})
     except Exception as exc:  # health: allow BLE001 -- a store error can quote the value; only its type is kept
         failure = type(exc).__name__
@@ -103,7 +117,7 @@ def commit(writes: list[VaultWrite]) -> dict[str, str]:
         for key, value in write.secret.items():
             if key not in _UNREDACTED_KEYS:
                 register_vault_redaction_value(value)
-    return handles
+    return Committed(handles, note)
 
 
 def _rollback(created: list[str]) -> None:

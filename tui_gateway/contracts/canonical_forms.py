@@ -62,6 +62,7 @@ class FormCancelParams(Params):
 class FormSubmitResult(Result):
     status: Literal["submitted", "expired", "already_resolved", "failed"]
     handles: dict[str, str] | None = None
+    message: str | None = None
 
 
 class FormCancelResult(Result):
@@ -70,7 +71,9 @@ class FormCancelResult(Result):
 
 canonical_method("form.submit", params=FormSubmitParams, result=FormSubmitResult,
                  doc="Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go "
-                     "straight into the Hermes Vault; the result carries a status and Vault handles, never a value. "
+                     "straight into the Hermes Vault, a login into the owner's password manager when it takes new logins; "
+                     "the result carries a status and handles, never a value, and in message what the owner should "
+                     "know, such as a login kept in the Pal vault because 1Password is read-only. "
                      "failed = nothing stored, the form stays pending. A takeover hand-back is values {}.")
 canonical_method("form.cancel", params=FormCancelParams, result=FormCancelResult,
                  doc="Generation-fenced close of a pending secure form: the bot is told it was cancelled, nothing is stored.")

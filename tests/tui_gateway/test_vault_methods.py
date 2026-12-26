@@ -349,3 +349,24 @@ def test_launch_profile_vault_rpcs_stay_scoped_once_the_process_multiplexes(home
     monkeypatch.setattr("agent.vault_backends.base.is_installed", lambda name: name == "onepassword")
     set_multiplex_active(True)  # conftest resets the latch per test
     assert _sources_rows(home)["onepassword"]["enabled"] is True
+
+
+def test_the_app_has_no_master_password_way_into_1password(home, monkeypatch):
+    monkeypatch.setattr("agent.vault_backends.base.is_installed", lambda name: name == "onepassword")
+    assert _sources_rows(home)["onepassword"]["needs_unlock"] is False
+    refused = _error(srv._methods["vault.unlock"](1, {"name": "onepassword", "password": "made-up-master-pw"}))
+    assert "master password" in refused["message"] and "made-up-master-pw" not in json.dumps(refused)
+
+
+def test_a_manager_that_cannot_answer_does_not_hide_the_local_vault(home, monkeypatch):
+    from agent.vault_backends.base import VaultSourceError
+    from agent.vault_backends.onepassword import OnePasswordLoginBackend
+
+    def limited(self):
+        raise VaultSourceError("rate_limited", "used up")
+
+    monkeypatch.setattr("agent.vault_backends.base.is_installed", lambda name: name == "onepassword")
+    monkeypatch.setattr(OnePasswordLoginBackend, "is_unlocked", lambda self: True)
+    monkeypatch.setattr(OnePasswordLoginBackend, "list_items", limited)
+    added = _result(srv._methods["vault.add"](1, dict(_LOGIN_PARAMS)))["id"]
+    assert [i["id"] for i in _result(srv._methods["vault.list"](2, {}))["items"]] == [added]

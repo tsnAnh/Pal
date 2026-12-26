@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from .base import Result, WireEnum
 from .common import ConnectorOwner, ProfileParams
@@ -50,6 +50,8 @@ class ConnectorErrorReason(WireEnum):
     check_unavailable = "CHECK_UNAVAILABLE"
     admin_approval_pending = "ADMIN_APPROVAL_PENDING"
     signin_on_device = "SIGNIN_ON_DEVICE"
+    no_vault = "NO_VAULT"
+    rate_limited = "RATE_LIMITED"
 
 
 class ConnectorsListParams(ProfileParams):
@@ -315,7 +317,7 @@ class ConnectorDetailsTool(Result):
 
 class ConnectorDetailsPolicy(Result):
     read: Literal["auto", "ask", "off"] | None = None
-    write: Literal["ask", "off"] | None = None
+    write: Literal["auto", "ask", "off"] | None = None
     tool: Literal["on", "off"] | None = None
 
 
@@ -348,7 +350,8 @@ method(
         "name the connector. A server with a read/write policy is grouped (read, write, never); any other "
         "server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask "
         "or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, "
-        "tool on.",
+        "tool on. onepassword is the exception: read is web sign-in and codes, write is saving accounts, and both "
+        "are auto, ask or off with default auto.",
 )
 
 
@@ -369,7 +372,8 @@ method(
     result=ConnectorDetailsPolicySetResult,
     doc="Set one group's mode for every account of a connector, now and for accounts added later. off hides "
         "the group's tools from new sessions only (a live session keeps its tool list); ask on read makes "
-        "reads wait for the owner's approval like an action, live. A write can never be set to auto and the "
+        "reads wait for the owner's approval like an action, live. A write can never be set to auto (except "
+        "onepassword's saving accounts, which only the owner can change) and the "
         "never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is "
         "not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, "
         "and turning writes off before the connector's tools are known 5034 tools_unavailable.",
@@ -573,6 +577,62 @@ method(
     doc="Owner only. Save the Discord stdio server with DISCORD_ALLOWED_GUILDS from guild_ids (at least one, each "
         "a server the bot is in) and DISCORD_MCP_READ_ONLY from read_only, then run the MCP handshake. A failed "
         "handshake restores the previous server config and is an error; a live server restarts with the new env.",
+)
+
+
+class OnePasswordConnectParams(ProfileParams):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, defer_build=True, hide_input_in_errors=True)
+
+    token: str = Field(repr=False)
+
+
+class OnePasswordVaultRow(Result):
+    """A vault the token can read: its name and item count, never an item."""
+
+    name: str
+    items: int | None = None
+
+
+class OnePasswordStatusResult(Result):
+    connected: bool
+    cli_installed: bool
+    needs_reconnect: bool
+    vaults: list[OnePasswordVaultRow] = Field(default_factory=list)
+    items: int | None = None
+    saves_to: str | None = None
+    read_only: bool = False
+    message: str | None = None
+
+
+class OnePasswordDisconnectResult(Result):
+    removed: bool
+    message: str
+    manage_url: str
+
+
+method(
+    "connectors.onepassword.status",
+    params=ProfileParams,
+    result=OnePasswordStatusResult,
+    doc="Owner only. The stored 1Password connection as the last check saw it, without asking 1Password. message is "
+        "what the owner should do next: install op on the server, reconnect, or know the token can only read.",
+)
+
+method(
+    "connectors.onepassword.connect",
+    params=OnePasswordConnectParams,
+    result=OnePasswordStatusResult,
+    doc="Owner only. Check a 1Password service account token and store it encrypted for the whole install, replacing "
+        "the previous one only when the check passes. The token travels in this call only and is never echoed. Errors: "
+        "INVALID_TOKEN, NO_VAULT, RATE_LIMITED, CHECK_UNAVAILABLE, NEEDS_SETUP (op is missing on the server). A token "
+        "that can only read connects with read_only true and a message.",
+)
+
+method(
+    "connectors.onepassword.disconnect",
+    params=ProfileParams,
+    result=OnePasswordDisconnectResult,
+    doc="Owner only. Delete the stored token. message tells the owner to delete the service account at manage_url.",
 )
 
 

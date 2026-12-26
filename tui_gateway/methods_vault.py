@@ -49,15 +49,22 @@ _profile_scoped = _registry.profile_scoped
 @_profile_scoped
 def _(rid, params: dict) -> dict:
     """Metadata-only listing across every enabled backend (local + unlocked password managers).
-    Each item carries ``backend``; locked managers contribute nothing (see vault.sources)."""
+    Each item carries ``backend``; locked managers contribute nothing (see vault.sources), nor does one that
+    cannot answer now, so the local vault always shows."""
+    import logging
+
     try:
         from agent.vault_backends import enabled_backends
+        from agent.vault_backends.base import VaultSourceError
 
         items = []
         for backend in enabled_backends():
             if backend.needs_unlock and not backend.is_unlocked():
                 continue
-            items.extend({**meta.to_dict(), "backend": backend.name} for meta in backend.list_items())
+            try:
+                items.extend({**meta.to_dict(), "backend": backend.name} for meta in backend.list_items())
+            except VaultSourceError as e:
+                logging.getLogger("tui_gateway").warning("vault.list left out %s: %s", backend.name, e.error_type)
         return _ok(rid, {"items": items})
     except Exception as e:
         return _err(rid, 5095, str(e))
@@ -76,7 +83,7 @@ def _(rid, params: dict) -> dict:
     for cls in external_backend_classes():
         live = enabled.get(cls.name)
         rows.append({"name": cls.name, "display_name": cls.display_name, "enabled": live is not None,
-                     "needs_unlock": True, "unlocked": bool(live and live.is_unlocked()),
+                     "needs_unlock": cls.master_password_in_app, "unlocked": bool(live and live.is_unlocked()),
                      "installed": is_installed(cls.name)})
     return _ok(rid, {"sources": rows})
 
@@ -118,6 +125,8 @@ def _(rid, params: dict) -> dict:
     backend = next((b for b in enabled_backends() if b.name == name and b.needs_unlock), None)
     if backend is None:
         return _err(rid, 5095, f"{name} is not an enabled password manager")
+    if not backend.master_password_in_app:
+        return _err(rid, 5095, f"{backend.display_name} does not take a master password in the app.")
     if not password:
         return _err(rid, 5095, "master password is required")
     try:

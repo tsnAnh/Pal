@@ -2079,7 +2079,7 @@ export interface ConnectorDetailsTool {
 export type ConnectorToolGroup = 'read' | 'write' | 'never' | 'tool'
 export interface ConnectorDetailsPolicy {
   read?: 'auto' | 'ask' | 'off' | null
-  write?: 'ask' | 'off' | null
+  write?: 'auto' | 'ask' | 'off' | null
   tool?: 'on' | 'off' | null
 }
 export interface ConnectorDetailsSkill {
@@ -2193,6 +2193,30 @@ export interface DiscordSaveResult {
   read_only: boolean
   guild_ids: string[]
 }
+export interface OnePasswordStatusResult {
+  connected: boolean
+  cli_installed: boolean
+  needs_reconnect: boolean
+  vaults?: OnePasswordVaultRow[]
+  items?: number | null
+  saves_to?: string | null
+  read_only?: boolean
+  message?: string | null
+}
+/** A vault the token can read: its name and item count, never an item. */
+export interface OnePasswordVaultRow {
+  name: string
+  items?: number | null
+}
+export interface OnePasswordConnectParams {
+  profile?: string | null
+  token: string
+}
+export interface OnePasswordDisconnectResult {
+  removed: boolean
+  message: string
+  manage_url: string
+}
 export interface GoogleAdsStatusResult {
   state: GoogleAdsState
   configured: boolean
@@ -2224,7 +2248,7 @@ export interface ConnectorSetupCheckResult {
   message?: string | null
   account?: string | null
 }
-export type ConnectorErrorReason = 'INVALID_PARAMS' | 'NOT_OWNER' | 'UNSUPPORTED_RUNTIME' | 'CONNECTOR_REQUEST_FAILED' | 'INVALID_CONNECTOR_RESPONSE' | 'UNKNOWN_TARGET' | 'LINK_STILL_VALID' | 'REISSUE_REFUSED' | 'UNKNOWN_OPERATION' | 'INVALID_ANSWER' | 'NEEDS_NOUS_AUTH' | 'CONNECTOR_NOT_FOUND' | 'TOOLS_UNAVAILABLE' | 'CONNECTORS_UNAVAILABLE' | 'CATALOG_UNAVAILABLE' | 'ACCOUNTS_UNAVAILABLE' | 'CONNECTION_NOT_FOUND' | 'POLICY_UNAVAILABLE' | 'POLICY_CONFLICT' | 'FORBIDDEN_SCOPE' | 'ORG_REQUIRED' | 'ORG_ACCESS_DENIED' | 'INVALID_POLICY' | 'ALIAS_TAKEN' | 'NEEDS_SETUP' | 'NEEDS_PUBLIC_URL' | 'INVALID_CLIENT' | 'CLIENT_UNREADABLE' | 'CONNECT_FAILED' | 'INVALID_TOKEN' | 'CHECK_UNAVAILABLE' | 'ADMIN_APPROVAL_PENDING' | 'SIGNIN_ON_DEVICE'
+export type ConnectorErrorReason = 'INVALID_PARAMS' | 'NOT_OWNER' | 'UNSUPPORTED_RUNTIME' | 'CONNECTOR_REQUEST_FAILED' | 'INVALID_CONNECTOR_RESPONSE' | 'UNKNOWN_TARGET' | 'LINK_STILL_VALID' | 'REISSUE_REFUSED' | 'UNKNOWN_OPERATION' | 'INVALID_ANSWER' | 'NEEDS_NOUS_AUTH' | 'CONNECTOR_NOT_FOUND' | 'TOOLS_UNAVAILABLE' | 'CONNECTORS_UNAVAILABLE' | 'CATALOG_UNAVAILABLE' | 'ACCOUNTS_UNAVAILABLE' | 'CONNECTION_NOT_FOUND' | 'POLICY_UNAVAILABLE' | 'POLICY_CONFLICT' | 'FORBIDDEN_SCOPE' | 'ORG_REQUIRED' | 'ORG_ACCESS_DENIED' | 'INVALID_POLICY' | 'ALIAS_TAKEN' | 'NEEDS_SETUP' | 'NEEDS_PUBLIC_URL' | 'INVALID_CLIENT' | 'CLIENT_UNREADABLE' | 'CONNECT_FAILED' | 'INVALID_TOKEN' | 'CHECK_UNAVAILABLE' | 'ADMIN_APPROVAL_PENDING' | 'SIGNIN_ON_DEVICE' | 'NO_VAULT' | 'RATE_LIMITED'
 export interface ConnectorAccountsParams {
   profile?: string | null
   connector?: string | null
@@ -7163,6 +7187,7 @@ export interface FormSubmitParams {
 export interface FormSubmitResult {
   status: 'submitted' | 'expired' | 'already_resolved' | 'failed'
   handles?: Record<string, string> | null
+  message?: string | null
 }
 export interface FormCancelParams {
   session_id: string
@@ -9112,9 +9137,9 @@ export interface RpcMethods {
   'connectors.catalog': { params: ProfileParams; result: ConnectorsCatalogResult }
   /** Start or re-initiate authorization for named connectors on a session or account operation. */
   'connectors.connect': { params: ConnectorsConnectParams; result: ConnectorsConnectResult }
-  /** What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. */
+  /** What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. onepassword is the exception: read is web sign-in and codes, write is saving accounts, and both are auto, ask or off with default auto. */
   'connectors.details': { params: ConnectorDetailsParams; result: ConnectorDetailsResult }
-  /** Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable. */
+  /** Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto (except onepassword's saving accounts, which only the owner can change) and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable. */
   'connectors.details.policy.set': { params: ConnectorDetailsPolicySetParams; result: ConnectorDetailsPolicySetResult }
   /** Owner only. The servers the saved bot is in, read live from Discord, with the saved allow-list and read-only choice. */
   'connectors.discord.guilds': { params: ProfileParams; result: DiscordGuildsResult }
@@ -9138,6 +9163,12 @@ export interface RpcMethods {
   'connectors.oauth_client.save': { params: OAuthClientSaveParams; result: OAuthClientSetupResult }
   /** Whether the owner's OAuth client for an oauth_client catalog entry is saved, the console page to register it on and the redirect URL to register; redirect_url is null until the gateway has a public https address. */
   'connectors.oauth_client.setup': { params: OAuthClientSlugParams; result: OAuthClientSetupResult }
+  /** Owner only. Check a 1Password service account token and store it encrypted for the whole install, replacing the previous one only when the check passes. The token travels in this call only and is never echoed. Errors: INVALID_TOKEN, NO_VAULT, RATE_LIMITED, CHECK_UNAVAILABLE, NEEDS_SETUP (op is missing on the server). A token that can only read connects with read_only true and a message. */
+  'connectors.onepassword.connect': { params: OnePasswordConnectParams; result: OnePasswordStatusResult }
+  /** Owner only. Delete the stored token. message tells the owner to delete the service account at manage_url. */
+  'connectors.onepassword.disconnect': { params: ProfileParams; result: OnePasswordDisconnectResult }
+  /** Owner only. The stored 1Password connection as the last check saw it, without asking 1Password. message is what the owner should do next: install op on the server, reconnect, or know the token can only read. */
+  'connectors.onepassword.status': { params: ProfileParams; result: OnePasswordStatusResult }
   /** The current snapshot of one open session or account operation. */
   'connectors.operation.status': { params: ConnectionOperationParams; result: ConnectionOperationStatus }
   /** The browser leg came back (hermes://connections/done): read the accounts now, not at the next tick. */
@@ -9797,6 +9828,9 @@ export const RPC_METHODS = [
   'connectors.oauth_client.remove',
   'connectors.oauth_client.save',
   'connectors.oauth_client.setup',
+  'connectors.onepassword.connect',
+  'connectors.onepassword.disconnect',
+  'connectors.onepassword.status',
   'connectors.operation.status',
   'connectors.operation.wake',
   'connectors.policy.get',
@@ -10199,9 +10233,9 @@ export interface CanonicalRpcMethods {
   'connectors.catalog': { params: ProfileParams; result: ConnectorsCatalogResult }
   /** Start or re-initiate authorization for named connectors on a session or account operation. */
   'connectors.connect': { params: ConnectorsConnectParams; result: ConnectorsConnectResult }
-  /** What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. */
+  /** What a connector's details screen shows besides its catalog row: the tools already discovered for any connected account of the slug (never a live probe; tools_known is false and tools empty when none are known), each in a group, the owner's permission mode per group present, and the installed skills that name the connector. A server with a read/write policy is grouped (read, write, never); any other server lists every tool in the tool group. Policy keys exist only for groups present: read is auto, ask or off, write is ask or off, tool is on or off, and never is fixed. Defaults are read auto, write ask, tool on. onepassword is the exception: read is web sign-in and codes, write is saving accounts, and both are auto, ask or off with default auto. */
   'connectors.details': { params: ConnectorDetailsParams; result: ConnectorDetailsResult }
-  /** Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable. */
+  /** Set one group's mode for every account of a connector, now and for accounts added later. off hides the group's tools from new sessions only (a live session keeps its tool list); ask on read makes reads wait for the owner's approval like an action, live. A write can never be set to auto (except onepassword's saving accounts, which only the owner can change) and the never group has no mode. An unknown connector answers 4041 connector_not_found, a connector that is not connected 4041 connection_not_found, an invalid group or mode combination 4000 invalid_policy, and turning writes off before the connector's tools are known 5034 tools_unavailable. */
   'connectors.details.policy.set': { params: ConnectorDetailsPolicySetParams; result: ConnectorDetailsPolicySetResult }
   /** Connector catalog + connection state for one session or profile account owner. */
   'connectors.list': { params: ConnectorsListParams; result: ConnectorsListResult }
@@ -10261,7 +10295,7 @@ export interface CanonicalRpcMethods {
   'display.thumbnail': { params: ProfileParams; result: DisplayThumbnailResult }
   /** Generation-fenced close of a pending secure form: the bot is told it was cancelled, nothing is stored. */
   'form.cancel': { params: FormCancelParams; result: FormCancelResult }
-  /** Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault; the result carries a status and Vault handles, never a value. failed = nothing stored, the form stays pending. A takeover hand-back is values {}. */
+  /** Generation-fenced submit of a pending secure form (capability secure-form-v1). The values go straight into the Hermes Vault, a login into the owner's password manager when it takes new logins; the result carries a status and handles, never a value, and in message what the owner should know, such as a login kept in the Pal vault because 1Password is read-only. failed = nothing stored, the form stays pending. A takeover hand-back is values {}. */
   'form.submit': { params: FormSubmitParams; result: FormSubmitResult }
   'groups.approve': { params: CanonicalRoomApproveParams; result: GroupsApproveResult }
   /** Read one committed attachment for a live room viewer. */
