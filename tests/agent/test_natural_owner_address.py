@@ -76,7 +76,7 @@ def test_house_style_scopes_the_name_to_greetings_and_need_not_routine_replies(h
     style = _style(_prompt())
 
     assert "in a real greeting, or when the context needs it" in style
-    for routine in ("Routine answers", "acknowledgments", "progress updates", "results"):
+    for routine in ("Routine answers", "results"):
         assert routine in style
     assert "not the name or a title" in style
     assert "required prefix on every message" in style

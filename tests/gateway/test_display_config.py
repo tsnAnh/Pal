@@ -275,13 +275,13 @@ class TestCleanupProgress:
 
 
 @pytest.mark.parametrize(("platform", "policy"), [
-    ("desktop", InterimPolicy.FIRST), ("ios", InterimPolicy.FIRST), ("api_server", InterimPolicy.ALL),
+    ("desktop", InterimPolicy.NONE), ("ios", InterimPolicy.NONE), ("api_server", InterimPolicy.ALL),
     ("cli", InterimPolicy.ALL), ("tui", InterimPolicy.ALL), ("telegram", InterimPolicy.NONE),
 ])
-def test_app_surfaces_show_one_opening_unless_configured_otherwise(platform, policy):
+def test_only_a_terminal_and_the_api_server_read_the_interim_setting(platform, policy):
     from gateway.display_config import resolve_display_setting
 
     assert resolve_display_setting({}, platform, "interim_assistant_messages") is policy
-    for value, chosen in ((True, InterimPolicy.ALL), (False, InterimPolicy.NONE), ("first", InterimPolicy.FIRST)):
+    for value, chosen in ((True, policy), (False, InterimPolicy.NONE), ("first", InterimPolicy.NONE)):
         config = {"display": {"interim_assistant_messages": value}}
         assert resolve_display_setting(config, platform, "interim_assistant_messages") is chosen

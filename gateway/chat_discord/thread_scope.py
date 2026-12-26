@@ -29,7 +29,6 @@ class ThreadAudience(str, Enum):
 @dataclass(frozen=True)
 class ThreadOutputs:
     tool_progress: bool = False
-    interim: bool = False
     status: bool = False
     warnings: bool = True
 
@@ -45,7 +44,6 @@ class ThreadOutputs:
     def display_overrides(self) -> dict[str, Any]:
         return {
             "tool_progress": "all" if self.tool_progress else "off",
-            "interim_assistant_messages": self.interim,
             "long_running_notifications": self.status,
             "busy_ack_enabled": self.status,
             "busy_steer_ack_enabled": self.status,

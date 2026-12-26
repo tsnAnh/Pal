@@ -14,22 +14,22 @@ final class ChatSegmentIdentityE2ETests: E2ETestCase {
         openBot(app, "bot-alpha")
         let prompt = "NARRATE once " + UUID().uuidString.prefix(6)
         send(app, prompt)
-        let watch = TurnWatch(app: app, prompt: prompt, replies: [Self.commentary, Self.narratedFinal])
+        let watch = TurnWatch(app: app, prompt: prompt, replies: [Self.narratedFinal])
         try watch.sample(until: { $0.contains(Self.narratedFinal) && !$0.thinking }, budget: Self.turnBudget)
         shot(app, "narrate-1-complete")
         try watch.sample(for: Self.settleSeconds)
         shot(app, "narrate-2-settled")
-        watch.assertEachReplyOnceInPlace(ordered: [Self.commentary, Self.narratedFinal])
+        watch.assertEachReplyOnceInPlace(ordered: [Self.narratedFinal])
 
         app.terminate()
         let reopened = launch()
         signInIfNeeded(reopened)
         openBot(reopened, "bot-alpha")
-        let after = TurnWatch(app: reopened, prompt: prompt, replies: [Self.commentary, Self.narratedFinal])
+        let after = TurnWatch(app: reopened, prompt: prompt, replies: [Self.narratedFinal])
         try after.sample(until: { $0.contains(Self.narratedFinal) }, budget: 30)
         try after.sample(for: 3)
         shot(reopened, "narrate-3-reopened")
-        after.assertEachReplyOnceInPlace(ordered: [Self.commentary, Self.narratedFinal])
+        after.assertEachReplyOnceInPlace(ordered: [Self.narratedFinal])
     }
 
     func test2NarratedClarifyTurnPaintsEachReplyOnceInPlace() throws {
@@ -45,7 +45,7 @@ final class ChatSegmentIdentityE2ETests: E2ETestCase {
         shot(app, "narrask-1-question")
         let choice = app.buttons["clarifyChoice-1"]
         waitFor(choice, timeout: 10, "clarify choice")
-        choice.tap()
+        choice.hit()
         try watch.sample(until: { $0.contains(Self.clarifyFinal) && !$0.thinking }, budget: Self.turnBudget)
         shot(app, "narrask-2-complete")
         try watch.sample(for: Self.settleSeconds)
@@ -183,7 +183,7 @@ final class TurnWatch {
                 nodes.append(Node(identifier: node.identifier, label: node.label, frame: node.frame))
             } else if node.identifier == "assistantBubble-streaming" || node.identifier == "thinkingLine" {
                 thinking = true
-            } else if node.identifier == "clarifyCard" {
+            } else if node.identifier == "clarifyCard" || node.identifier == "clarifyForm" {
                 clarifyCard = true
             }
             for child in node.children { visit(child) }

@@ -30,7 +30,7 @@ def _thread_body(scope) -> dict:
     return {"thread_id": scope.thread_id, "parent_id": scope.parent_id, "guild_id": scope.guild_id, "name": scope.name,
             "parent_name": scope.parent_name, "replies": scope.replies, "require_mention": scope.require_mention,
             "audience": scope.audience.value,
-            "outputs": {"tool_progress": outputs.tool_progress, "interim": outputs.interim, "status": outputs.status,
+            "outputs": {"tool_progress": outputs.tool_progress, "interim": False, "status": outputs.status,
                         "warnings": outputs.warnings}}
 
 

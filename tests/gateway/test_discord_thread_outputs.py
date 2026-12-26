@@ -108,17 +108,9 @@ async def test_unlisted_chat_keeps_the_discord_display_config(monkeypatch, home)
 
 
 @pytest.mark.asyncio
-async def test_listed_thread_with_interim_on_posts_interim_messages(monkeypatch, home):
-    home(QUIET_DISCORD)
-    _, sent = await run_turn(monkeypatch, ThreadCaptureAdapter({**ALL_OFF, "interim": True}), InterimAgent,
-                             LISTED)
-    assert "first interim" in sent
-
-
-@pytest.mark.asyncio
-async def test_listed_thread_with_interim_off_posts_no_interim_messages(monkeypatch, home):
+async def test_a_retired_interim_output_still_loads_and_posts_no_interim_messages(monkeypatch, home):
     home(LOUD_DISCORD)
-    _, sent = await run_turn(monkeypatch, ThreadCaptureAdapter(ALL_OFF), InterimAgent, LISTED)
+    _, sent = await run_turn(monkeypatch, ThreadCaptureAdapter({**ALL_OFF, "interim": True}), InterimAgent, LISTED)
     assert "first interim" not in sent
 
 

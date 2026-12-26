@@ -405,23 +405,6 @@ class ManyProgressLinesAgent:
         }
 
 
-class DelayedInterimAgent:
-    def __init__(self, **kwargs):
-        self.interim_assistant_callback = kwargs.get("interim_assistant_callback")
-        self.tools = []
-
-    def run_conversation(self, message, conversation_history=None, task_id=None, **kwargs):
-        self.interim_assistant_callback("first interim")
-        time.sleep(0.45)
-        self.interim_assistant_callback("second interim")
-        time.sleep(0.1)
-        return {
-            "final_response": "done",
-            "messages": [],
-            "api_calls": 1,
-        }
-
-
 def _make_runner(adapter):
     gateway_run = importlib.import_module("gateway.run")
     GatewayRunner = gateway_run.GatewayRunner
@@ -1372,11 +1355,11 @@ async def test_display_streaming_does_not_enable_gateway_streaming(monkeypatch, 
 
     assert result.get("already_sent") is not True
     assert adapter.edits == []
-    assert [call["content"] for call in adapter.sent] == ["I'll inspect the repo first."]
+    assert adapter.sent == []
 
 
 @pytest.mark.asyncio
-async def test_non_editable_interim_final_is_recorded_for_final_send_dedup(monkeypatch, tmp_path):
+async def test_final_reported_as_interim_is_left_to_the_final_send(monkeypatch, tmp_path):
     adapter, result = await _run_with_agent(
         monkeypatch,
         tmp_path,
@@ -1389,9 +1372,8 @@ async def test_non_editable_interim_final_is_recorded_for_final_send_dedup(monke
         adapter_cls=NonEditingProgressCaptureAdapter,
     )
 
-    assert result["already_sent"] is True
-    assert [call["content"] for call in adapter.sent] == [result["final_response"]]
-    assert adapter.edits == []
+    assert result.get("already_sent") is not True
+    assert adapter.sent == [] and adapter.edits == []
 
 
 class TransformedStreamAgent:
@@ -1475,7 +1457,7 @@ async def test_transformed_final_is_not_marked_sent_when_edit_fails(monkeypatch,
 
 
 @pytest.mark.asyncio
-async def test_run_agent_queued_message_does_not_treat_commentary_as_final(monkeypatch, tmp_path):
+async def test_run_agent_queued_message_sends_the_first_final_without_commentary(monkeypatch, tmp_path):
     QueuedCommentaryAgent.calls = 0
     adapter, result = await _run_with_agent(
         monkeypatch,
@@ -1488,8 +1470,7 @@ async def test_run_agent_queued_message_does_not_treat_commentary_as_final(monke
 
     sent_texts = [call["content"] for call in adapter.sent]
     assert result["final_response"] == "final response 2"
-    assert "I'll inspect the repo first." in sent_texts
-    assert "final response 1" in sent_texts
+    assert sent_texts == ["final response 1"]
 
 
 @pytest.mark.asyncio
@@ -1793,66 +1774,6 @@ async def test_run_agent_drops_tool_progress_after_generation_invalidation(monke
     assert result["final_response"] == "done"
     assert 'first command' in all_progress_text
     assert 'second command' not in all_progress_text
-
-
-@pytest.mark.asyncio
-async def test_run_agent_drops_interim_commentary_after_generation_invalidation(monkeypatch, tmp_path):
-    import hermes_yaml as yaml
-
-    (tmp_path / "config.yaml").write_text(
-        yaml.safe_dump({"display": {"tool_progress": "off", "interim_assistant_messages": True}}),
-        encoding="utf-8",
-    )
-
-    fake_dotenv = types.ModuleType("dotenv")
-    fake_dotenv.load_dotenv = lambda *args, **kwargs: None
-    monkeypatch.setitem(sys.modules, "dotenv", fake_dotenv)
-
-    fake_run_agent = types.ModuleType("run_agent")
-    fake_run_agent.AIAgent = DelayedInterimAgent
-    monkeypatch.setitem(sys.modules, "run_agent", fake_run_agent)
-
-    adapter = ProgressCaptureAdapter(platform=Platform.DISCORD)
-    runner = _make_runner(adapter)
-    gateway_run = importlib.import_module("gateway.run")
-    monkeypatch.setattr(gateway_run, "_hermes_home", tmp_path)
-    monkeypatch.setattr(gateway_run, "_resolve_runtime_agent_kwargs", lambda: {"api_key": "***"})
-
-    source = SessionSource(
-        platform=Platform.DISCORD,
-        chat_id="dm-2",
-        chat_type="dm",
-        thread_id=None,
-    )
-    session_key = "agent:main:discord:dm:dm-2"
-    runner._session_state(session_key).persistent.run_generation = 1
-
-    original_send = adapter.send
-    invalidated = {"done": False}
-
-    async def send_and_invalidate(chat_id, content, reply_to=None, metadata=None):
-        result = await original_send(chat_id, content, reply_to=reply_to, metadata=metadata)
-        if content == "first interim" and not invalidated["done"]:
-            invalidated["done"] = True
-            runner._invalidate_session_run_generation(session_key, reason="test_stop")
-        return result
-
-    adapter.send = send_and_invalidate
-
-    result = await runner._run_agent(
-        message="hello",
-        context_prompt="",
-        history=[],
-        source=source,
-        session_id="sess-commentary-stop",
-        session_key=session_key,
-        run_generation=1,
-    )
-
-    sent_texts = [call["content"] for call in adapter.sent]
-    assert result["final_response"] == "done"
-    assert "first interim" in sent_texts
-    assert "second interim" not in sent_texts
 
 
 @pytest.mark.asyncio
