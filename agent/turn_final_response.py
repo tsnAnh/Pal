@@ -15,7 +15,7 @@ from agent.message_metadata import append_message
 from agent.interim_delivery import drop_commentary, withhold_narration
 from agent.reasoning_promotion import answer_in_reasoning_capability
 from agent.repetition_guard import STOP_PATH_MIN_CHARS, is_runaway_repetition
-from agent.stream_delivery import publish_held_final_row, settle_handoff_hold
+from agent.stream_delivery import publish_held_final_row, settle_handoff_hold, settle_narration_hold
 from agent.turn_failure_copy import stamp_failure
 from agent.turn_empty_response import (
     housekeeping_reply_line, recover_empty_response, take_dropped_text, take_housekeeping_reply_line,
@@ -442,6 +442,7 @@ def finish_text_response(
             final_msg["api_content"] = final_response
         else:
             final_msg["content"] = final_response
+    settle_narration_hold(agent, deliver=not _transformed)
     publish_held_final_row(agent, final_msg, final_response, _joined)
 
     append_message(messages, final_msg)

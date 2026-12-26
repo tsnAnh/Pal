@@ -20,6 +20,7 @@ from agent.reasoning_summaries import redact_reasoning_fields
 from agent.interim_delivery import drop_codex_narration, hold_codex_narration, narration_withheld
 from agent.redact import redact_sensitive_text
 from agent.redact_phone_policy import redact_assistant_reply
+from agent.stream_delivery import settle_narration_hold
 from agent.stream_single_writer import claim_stream_writer, stream_writer_is_current
 from agent.transports.hermes_tools_mcp_server import HERMES_TOOLS_MCP_SERVER_NAME
 from agent.sdk_transform_bypass import bypass_sdk_request_transform
@@ -475,6 +476,8 @@ def make_codex_app_server_event_bridge(agent) -> Callable[[dict], None]:
         if not isinstance(item, dict):
             return
         item_type = item.get("type") or ""
+        if narration_withheld(agent) and not completed and (item_type == "agentMessage" or item_type in _CODEX_TOOL_ITEM_TYPES):
+            agent._narration_hold.reset()
         if item_type in _CODEX_TOOL_ITEM_TYPES:
             (_fire_tool_completed if completed else _fire_tool_started)(item)
         elif completed and item_type == "agentMessage":
@@ -775,6 +778,7 @@ def _transform_codex_reply(agent, turn, turn_id: Any) -> dict[str, Any]:
     user never saw) are typed hidden for every history load."""
     held = getattr(agent, "_hold_stream", False)
     drop_codex_narration(agent, turn)
+    settle_narration_hold(agent)
     if not turn.final_text or (turn.interrupted and not held):
         return {"final_response": turn.final_text}
     from agent.turn_finalizer import apply_llm_output_transform, public_pre_transform
@@ -915,6 +919,17 @@ def _raise_stream_error(event: Any) -> None:
     raw_message = _error_field("message")
     message = (str(raw_message) if raw_message is not None else "stream emitted error event").strip() or "stream emitted error event"
     raise _StreamErrorEvent(message, code=_error_field("code"), param=_error_field("param"))
+
+
+def _place_held_text(agent: Any, event: Any) -> None:
+    """A new output item says what the text held so far, or the text to come, is: the reply, or a line beside a call."""
+    if _event_field(event, "type", "") != "response.output_item.added":
+        return
+    item = _event_field(event, "item", None)
+    if _message_phase(item) == "final_answer":
+        settle_narration_hold(agent)
+    elif "function_call" in str(_event_field(item, "type", "")):
+        agent._narration_hold.reset()
 
 
 def _message_phase(item: Any) -> str | None:
@@ -1302,6 +1317,8 @@ def run_codex_stream(agent, api_kwargs: dict, client: Any = None, on_first_delta
             agent._fire_stream_delta(text)
 
     def _on_event(event: Any) -> None:  # TTFB/activity touch — once per SSE event.
+        if narration_withheld(agent) and _writer_is_current():
+            _place_held_text(agent, event)
         now = time.time()
         # Lifecycle frames can precede text, so the first accepted parsed event is the Responses
         # equivalent of Chat Completions' first chunk. Preserve the per-attempt reset; the ``_fenced``

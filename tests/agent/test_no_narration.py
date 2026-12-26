@@ -51,6 +51,73 @@ def test_three_narrated_rounds_leave_no_trace_and_every_request_extends_the_last
         assert following[1:len(sent)] == sent[1:]
 
 
+@pytest.mark.parametrize("platform", ["cli", "tui", "acp", "api_server"])
+def test_a_narrating_surface_streams_the_reply_as_it_is_written(tmp_path, store, platform):
+    deltas = []
+    with FakeLLMServer([ToolCall("todo_list", {}, text=LINES[0]), Text(FINAL * 5)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        _agent(store, server, platform=platform, stream_delta_callback=deltas.append).run_conversation("check")
+    texts = [text for text in deltas if text]
+
+    assert len(texts) > 15 and LINES[0] in "".join(texts) and "".join(texts).endswith(FINAL * 5)
+
+
+@pytest.mark.parametrize("platform", ["desktop", "gui", "ios", "telegram", "discord"])
+def test_elsewhere_the_reply_is_delivered_once_it_is_known_to_be_the_reply(tmp_path, store, platform):
+    deltas = []
+    with FakeLLMServer([ToolCall("todo_list", {}, text=LINES[0]), Text(FINAL)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        _agent(store, server, platform=platform, stream_delta_callback=deltas.append).run_conversation("check")
+
+    assert [text for text in deltas if text] == [FINAL]
+
+
+def test_a_reply_that_cannot_be_followed_by_a_call_streams_from_its_first_words(tmp_path, store):
+    deltas = []
+    with FakeLLMServer([Text(FINAL)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        result = _agent(store, server, enabled_toolsets=[], stream_delta_callback=deltas.append).run_conversation("hi")
+
+    texts = [text for text in deltas if text]
+    assert len(texts) > 2 and "".join(texts) == result["final_response"]
+
+
+def _stop_after(agent, chars):
+    fire, seen = agent._fire_stream_delta, []
+
+    def watched(text):
+        fire(text)
+        seen.append(text)
+        if len("".join(seen)) > chars:
+            agent.interrupt()
+
+    agent._fire_stream_delta = watched
+
+
+def test_stop_during_the_final_reply_keeps_what_was_written(tmp_path, store):
+    reply = FINAL * 3
+    with FakeLLMServer([Text(reply, delay_per_chunk=0.3)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        agent = _agent(store, server, stream_delta_callback=lambda _: None)
+        _stop_after(agent, 24)
+        result = agent.run_conversation("check the list")
+
+    partial = result["final_response"]
+    assert result["interrupted"] and 10 < len(partial) < len(reply) and reply.startswith(partial)
+    assert conversation(store, "s")[-1]["content"] == partial
+
+
+def test_stop_once_a_tool_call_has_begun_does_not_keep_the_text_beside_it(tmp_path, store):
+    with FakeLLMServer([ToolCall("todo_list", {}, text=LINES[0]), Text(FINAL)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        agent = _agent(store, server, stream_delta_callback=lambda _: None)
+        agent.tool_gen_callback = lambda _: agent.interrupt()
+        result = agent.run_conversation("check the list")
+
+    assert result["interrupted"]
+    assert _narration_in([result["final_response"], conversation(store, "s")]) == []
+
+
 def test_an_empty_final_after_real_work_ends_with_the_last_line_written(tmp_path, store, monkeypatch):
     monkeypatch.setattr("agent.turn_empty_response.interruptible_backoff_sleep", lambda *args, **kwargs: None)
     missing = {"path": str(tmp_path / "missing.txt")}
@@ -242,6 +309,30 @@ def test_codex_commentary_leaves_no_trace_and_reasoning_still_replays_in_a_growi
         "sealed-0", "sealed-1", "sealed-2"]
     for before, after in pairwise(sent):
         assert after[:len(before)] == before
+
+
+def _codex_events(*items):
+    for n, (item, pieces) in enumerate(items):
+        yield SimpleNamespace(type="response.output_item.added", output_index=n, item=item)
+        for piece in pieces:
+            yield SimpleNamespace(type="response.output_text.delta", item_id=item.id, output_index=n, delta=piece)
+        yield SimpleNamespace(type="response.output_item.done", output_index=n, item=item)
+    yield SimpleNamespace(type="response.completed", response=SimpleNamespace(
+        id="r", status="completed", usage=None, output=[], incomplete_details=None, error=None))
+
+
+@pytest.mark.parametrize("phase,live", [("final_answer", ["Everything ", "is done."]), (None, []), ("commentary", [])])
+def test_codex_text_streams_as_it_arrives_only_when_it_is_marked_the_final_answer(store, phase, live):
+    from agent.codex_runtime import run_codex_stream
+
+    deltas = []
+    agent = _agent(store, SimpleNamespace(base_url="https://chatgpt.com/backend-api/codex"), provider="openai-codex",
+                   model="gpt-5-codex", api_key="codex-token", stream_delta_callback=deltas.append)
+    events = _codex_events((_codex_message("Everything is done.", phase), ["Everything ", "is done."]))
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **_: events))
+    run_codex_stream(agent, {"model": "gpt-5-codex"}, client=client)
+
+    assert deltas == live
 
 
 def test_a_codex_response_that_is_only_commentary_is_asked_to_go_on(store, monkeypatch):

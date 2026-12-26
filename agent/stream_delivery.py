@@ -3,6 +3,7 @@
 Single-writer stream ownership, delta/reasoning hook fan-out, and interim assistant text dedup.
 Extracted from ``run_agent.py``; every method resolves through ``AIAgent``'s MRO unchanged.
 """
+import functools
 import logging
 import re
 import threading
@@ -96,6 +97,29 @@ class HandoffStreamHold:
         return held
 
 
+class NarrationStreamHold:
+    """Hold a response's text until it is known to be the reply and not a line beside a tool call. Only
+    Codex says so ahead of the text (``phase=final_answer``); elsewhere it is known once the response ends
+    with no call. One hold per model response."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self._held = ""
+        self._passing = False
+
+    def feed(self, text: str) -> str:
+        if self._passing:
+            return text
+        self._held += text
+        return ""
+
+    def release(self) -> str:
+        held, self._held, self._passing = self._held, "", True
+        return held
+
+
 def _handoff_hold(agent: Any) -> HandoffStreamHold | None:
     """The agent's hold, made on first use (per-response state like the stream scrubbers)."""
     hold = getattr(agent, "_stream_handoff_hold", None)
@@ -105,15 +129,37 @@ def _handoff_hold(agent: Any) -> HandoffStreamHold | None:
 
 
 def _feed_handoff_hold(agent: Any, text: str) -> str:
+    """*text* as far as the response's holds let it out: the handoff hold, then the narration hold."""
     hold = _handoff_hold(agent)
-    return hold.feed(text) if hold is not None and text else text
+    return _feed_narration_hold(agent, hold.feed(text) if hold is not None and text else text)
+
+
+def _feed_narration_hold(agent: Any, text: str) -> str:
+    return agent._narration_hold.feed(text) if text and narration_withheld(agent) and agent.tools else text
 
 
 def settle_handoff_hold(agent: Any, *, deliver: bool) -> None:
     """Deliver (a real reply) or drop (an echoed handoff) the text the hold kept back."""
     hold = _handoff_hold(agent)
     text = hold.release() if hold is not None else ""
-    if not (deliver and text) or agent._stream_writer_superseded():
+    if not narration_withheld(agent):
+        _deliver_released(agent, text if deliver else "")
+    elif deliver:
+        _deliver_released(agent, _feed_narration_hold(agent, text))
+    else:
+        agent._narration_hold.reset()
+
+
+def settle_narration_hold(agent: Any, *, deliver: bool = True) -> None:
+    """The response is the turn's reply, or was stopped before any call: deliver what the hold kept back
+    (not a reply a plugin has since rewritten)."""
+    if narration_withheld(agent):
+        text = agent._narration_hold.release()
+        _deliver_released(agent, text if deliver else "")
+
+
+def _deliver_released(agent: Any, text: str) -> None:
+    if not text or agent._stream_writer_superseded():
         return
     if not getattr(agent, "_streamed_assistant_text_parts", None):
         text = text.lstrip("\n")
@@ -147,9 +193,14 @@ class StreamDeliveryMixin:
     """Stream ownership, delta/reasoning hook fan-out and interim-text dedup (see module docstring)."""
 
     interim_policy = InterimPolicy.ALL
+    tools: Any = None
     _last_dropped_text: str | None = None
     _last_dropped_row: dict[str, Any] | None = None
     _dropped_beside_calls: tuple[dict[str, Any], str, list[dict[str, Any]]] | None = None
+
+    @functools.cached_property
+    def _narration_hold(self) -> NarrationStreamHold:
+        return NarrationStreamHold()
 
     @staticmethod
     def _call_quietly(cb, *args) -> bool:
@@ -164,10 +215,8 @@ class StreamDeliveryMixin:
 
     def _deliver_to_stream_callbacks(self, text: str) -> bool:
         """Send ``text`` to the display + TTS delta callbacks; True if at least one accepted it.
-        Nothing leaves while a ``hold_stream`` plugin holds this turn's reply (``_hold_stream``), or
-        while the interim policy withholds narration: a response is only known to be the final once it ends."""
-        if (getattr(self, "_hold_stream", False) or getattr(self, "_hold_silence_reply", False) is True
-                or narration_withheld(self)):
+        Nothing leaves while a ``hold_stream`` plugin holds this turn's reply (``_hold_stream``)."""
+        if getattr(self, "_hold_stream", False) or getattr(self, "_hold_silence_reply", False) is True:
             return False
         results = [self._call_quietly(cb, text) for cb in (self.stream_delta_callback, self._stream_callback)]
         return any(results)
@@ -220,6 +269,7 @@ class StreamDeliveryMixin:
         # the display as that response's interim message instead.
         if (hold := _handoff_hold(self)) is not None:
             hold.reset()
+        self._narration_hold.reset()
         self._current_streamed_assistant_text = ""
 
     @property
@@ -546,6 +596,7 @@ class StreamDeliveryMixin:
     def _fire_tool_gen_started(self, tool_name: str) -> None:
         """Notify the display layer that the model is generating tool call arguments (spinner for large payloads)."""
         note_first_output(self, "tool")
+        self._narration_hold.reset()  # the text stands beside a call: a Stop from here on must not keep it
         self._call_quietly(self.tool_gen_callback, tool_name)
 
     def _has_stream_consumers(self) -> bool:

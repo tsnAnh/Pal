@@ -107,7 +107,7 @@ async def test_an_owner_turn_is_one_message_live_and_after_reload(monkeypatch, p
     frames, complete, result, requests = await _local_turn(monkeypatch, _narrated_turn(), policy=policy, surface=surface)
 
     assert _texts(frames, "message.interim") == []
-    assert _texts(frames, "message.delta") == []
+    assert "".join(_texts(frames, "message.delta")) == FINAL
     assert complete["text"] == FINAL
     assert _history_replies(result) == [FINAL]
     assert _timeline_replies(result) == [FINAL]
@@ -128,10 +128,11 @@ async def test_a_wake_turn_is_its_final_only(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_terminal_still_shows_the_lines_between_tools(monkeypatch):
+async def test_the_terminal_still_shows_the_lines_between_tools_and_streams_the_reply(monkeypatch):
     frames, complete, _, requests = await _local_turn(monkeypatch, _narrated_turn(), surface="cli")
 
-    assert _texts(frames, "message.delta") or _texts(frames, "message.interim")
+    deltas = _texts(frames, "message.delta")
+    assert len(deltas) > 6 and "".join(deltas).endswith(FINAL)
     assert complete["text"] == FINAL
     assert _holds(requests, OPENING, SECOND, THIRD) == [OPENING, SECOND, THIRD]
 
@@ -141,7 +142,7 @@ async def test_a_reply_cut_off_mid_stream_arrives_once_and_whole_with_no_partial
     frames, complete, _, _ = await _local_turn(
         monkeypatch, [DropMidStream(text=THIRD, after_chars=12), Text(FINAL)])
 
-    assert _texts(frames, "message.delta") == []
+    assert "".join(_texts(frames, "message.delta")) == THIRD[:12] + FINAL
     assert _texts(frames, "message.interim") == []
     assert complete["text"].startswith(THIRD[:12]) and complete["text"].endswith(FINAL)
     assert complete["text"].count(FINAL) == 1

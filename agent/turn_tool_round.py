@@ -200,8 +200,7 @@ def run_tool_round(
         # alive, so SSE/TUI clients see the explanation. A held turn shows it as the final only.
         if final_response:
             agent._safe_print(f"\n{final_response}\n")
-            if (agent.stream_delta_callback and not getattr(agent, "_hold_stream", False)
-                    and not narration_withheld(agent)):
+            if agent.stream_delta_callback and not getattr(agent, "_hold_stream", False):
                 with suppress(Exception):
                     agent.stream_delta_callback(final_response)
                     agent.stream_delta_callback(None)
