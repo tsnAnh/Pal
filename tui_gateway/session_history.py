@@ -181,87 +181,62 @@ def _coerce_message_text(content: Any, *, image_urls: bool = True) -> str:
 
 _IMAGE_HINT_RE = re.compile(r"\[Image attached at: ([^\n\]]+)\]")
 _IMAGE_DATA_RE = re.compile(r"data:image/[^;,]+;base64,([A-Za-z0-9+/=]+)\Z")
-_IMAGE_REF_RE = re.compile(r"@image:(`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'|\S+)\Z")
-# The session store's text-only projection replaces each image part with this
-# stand-in, so a flattened row carries one placeholder per attached image. It
-# describes the same attachment the refs above describe, so the projection
-# drops it (mirroring the desktop's extractImageRefs) instead of refusing.
-_SCREENSHOT_PLACEHOLDER = "[screenshot]"
 
 
-def _strip_trailing_screenshot_placeholders(text: str) -> tuple[str, int]:
-    lines = text.split("\n")
-    count = 0
-    while lines and lines[-1] == _SCREENSHOT_PLACEHOLDER:
-        lines.pop()
-        count += 1
-    return "\n".join(lines), count
-
-
-def _user_image_display_text(content: Any) -> str | None:
-    """Project verified native-vision images as refs without changing stored/model content."""
-    if not isinstance(content, list) or len(content) < 2 or not isinstance(content[0], dict):
-        return None
-    text_part = content[0]
-    if text_part.get("type") != "text" or not isinstance(text_part.get("text"), str):
-        return None
-    text = text_part["text"]
-    from agent.context_references import format_reference_value
-    if "\n\n[Image attached at: " in text:
-        caption, hints = text.split("\n\n[Image attached at: ", 1)
-        if not caption or caption == "What do you see in this image?":
-            return None
-        hints, placeholders = _strip_trailing_screenshot_placeholders(hints)
-        raw_matches = [_IMAGE_HINT_RE.fullmatch(line) for line in ("[Image attached at: " + hints).split("\n")]
-        matches = [m for m in raw_matches if m is not None]
-        if len(matches) != len(raw_matches):
-            return None
-        paths = [match[1] for match in matches]
-        if placeholders not in (0, len(paths)):
-            return None
-        projected = caption + "\n\n" + "\n".join(f"@image:{format_reference_value(p)}" for p in paths)
-    else:
-        body, placeholders = _strip_trailing_screenshot_placeholders(text)
-        lines = body.splitlines()
-        ref_lines = [line for line in lines if line.startswith("@image:")]
-        raw_matches = [_IMAGE_REF_RE.fullmatch(line) for line in ref_lines]
-        matches = [m for m in raw_matches if m is not None]
-        if not matches or len(matches) != len(raw_matches) or lines[-len(matches):] != ref_lines:
-            return None
-        paths = [match[1][1:-1] if match[1][0] in ('`', '"', "'") else match[1] for match in matches]
-        if any(format_reference_value(p) != match[1] for p, match in zip(paths, matches)):
-            return None
-        if placeholders not in (0, len(paths)):
-            return None
-        projected = body
-
+def _claim_image_file(url: str, paths: list[str]) -> str | None:
     import base64
     import binascii
-    from pathlib import Path
     from fastapi import HTTPException
     from hermes_cli.web_routers.files import _fs_regular_file
     from hermes_cli.web_server import _FS_DATA_URL_MAX_BYTES
-    image_parts = content[1:1 + len(paths)]
-    if len(image_parts) != len(paths) or len(content) not in (1 + len(paths), 2 + len(paths)):
+    match = _IMAGE_DATA_RE.fullmatch(url)
+    if not match or len(match[1]) > ((_FS_DATA_URL_MAX_BYTES + 2) // 3) * 4:
         return None
-    if len(content) > 1 + len(paths):
-        from session_rules.turns import sanitize_context
-        memory = content[-1]
-        if not isinstance(memory, dict) or memory.get("type") != "text" or not isinstance(memory.get("text"), str) or sanitize_context(memory["text"]).strip():
-            return None
-    for path, part in zip(paths, image_parts):
-        if not Path(path).is_absolute() or not isinstance(part, dict) or part.get("type") != "image_url":
-            return None
-        match = _IMAGE_DATA_RE.fullmatch(_history_part_image_url(part))
-        if not match or len(match[1]) > ((_FS_DATA_URL_MAX_BYTES + 2) // 3) * 4:
-            return None
+    for index, path in enumerate(paths):
+        if not Path(path).is_absolute():
+            continue
         try:
             target, st = _fs_regular_file(Path(path))
-            if st.st_size > _FS_DATA_URL_MAX_BYTES or target.read_bytes() != base64.b64decode(match[1], validate=True):
-                return None
+            if st.st_size <= _FS_DATA_URL_MAX_BYTES and target.read_bytes() == base64.b64decode(match[1], validate=True):
+                return paths.pop(index)
         except (OSError, ValueError, binascii.Error, HTTPException):
+            continue
+    return None
+
+
+def _user_image_display_text(message: dict, *, image_urls: bool = True) -> str | None:
+    """Display-only words and photo refs of a user turn, or None to keep the default rendering. An image with
+    no file behind it stays inline: its data is the only copy there is to show."""
+    content = message.get("content")
+    if not isinstance(content, list):
+        return None
+    images = [p for p in content if isinstance(p, dict) and p.get("type") in _HISTORY_IMAGE_KINDS]
+    if not images:
+        return None
+    from agent.context_references import format_reference_value
+    from agent.image_routing import split_photo_ask
+    from agent.message_metadata import typed_ask_text
+    from session_rules.turns import sanitize_context, steer_display_text
+
+    texts = [str(p if isinstance(p, str) else p.get("text") or "") for p in content
+             if isinstance(p, str) or (isinstance(p, dict) and _history_text_only_part(p))]
+    ask = (steer_display_text(message) if message.get("display_kind") == STEER_DISPLAY_KIND
+           else typed_ask_text(message))
+    if ask is None:
+        ask = "\n".join(t for t in (sanitize_context(t).strip() for t in texts) if t)
+    words, paths, separator = split_photo_ask(ask)
+    if not any(Path(p).is_absolute() for p in paths):
+        if words == "\n".join(texts):
             return None
-    return projected
+        return _coerce_message_text([words, *images] if words else images, image_urls=image_urls).strip()
+    references = []
+    for part in images:
+        url = _history_part_image_url(part)
+        if (path := _claim_image_file(url, paths)) is not None:
+            references.append(f"@image:{format_reference_value(path)}")
+        else:
+            references.append(url if image_urls and url.startswith(("http://", "https://")) else "[image]")
+    return separator.join(x for x in (words, "\n".join(references)) if x)
 
 
 def _authored_display_text(message: dict, shown: str) -> str:
@@ -429,8 +404,9 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
         if m.get("display_kind") == "hidden":
             continue
         content_text = (_user_media_display_text(m.get("content")) if role == "user" else None)
+        photo_text = None
         if content_text is None and role == "user":
-            content_text = _user_image_display_text(m.get("content"))
+            content_text = photo_text = _user_image_display_text(m, image_urls=image_urls)
         if content_text is None:
             content_text = _coerce_message_text(m.get("content"), image_urls=image_urls)
         shown = display_text(role, content_text)
@@ -442,13 +418,13 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
             content_text = withheld_prompt_text(m) or content_text
         if role == "user" and isinstance(m.get("content"), str):
             content_text = _authored_display_text(m, content_text)
-        elif role == "user" and m.get("display_kind") == STEER_DISPLAY_KIND:
+        elif role == "user" and m.get("display_kind") == STEER_DISPLAY_KIND and photo_text is None:
             from session_rules.turns import steer_display_text
             content_text = steer_display_text(m) or content_text
         if role == "tool":
             messages.append(_tool_display_row(m, tool_call_args))
             continue
-        # Verified native images already projected as refs; bound every remaining inline payload
+        # Native images already projected as refs; bound every remaining inline payload
         # (including captions, withheld prompts and /steer text) before emitting the display row.
         content_text = bounded_display_text(content_text)
         # Assistant detail sidecars can carry the only visible reply or reasoning after resume/reload.

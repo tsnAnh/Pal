@@ -146,7 +146,16 @@ def authored_user_text(message: Any, text: str) -> Optional[str]:
     if not ask or ask == text:
         return None
     stored = "\n".join(line for line in text.split("\n") if line != _SCREENSHOT_PLACEHOLDER_LINE)
-    return ask if stored.startswith(ask) else None
+    return ask if stored.startswith(ask) or _same_photo_ask(stored, ask) else None
+
+
+def _same_photo_ask(stored: str, ask: str) -> bool:
+    """A photo turn stamps the ``@image:`` form of its ask while the stored row keeps the model's path hints."""
+    from agent.image_routing import DEFAULT_CAPTIONS, split_photo_ask
+    words, paths, _ = split_photo_ask(stored)
+    asked_words, asked_paths, _ = split_photo_ask(ask)
+    same_words = words.strip() == asked_words.strip() or (not words and asked_words in DEFAULT_CAPTIONS)
+    return bool(paths) and same_words and set(paths) <= set(asked_paths)
 
 
 def without_withheld_prompts(messages: Any) -> Any:
