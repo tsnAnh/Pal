@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 import plistlib
 import subprocess
-import sys
 
 import pytest
 
@@ -17,7 +16,6 @@ from hermes_cli.bundle_migration.pending_state import (
     load_pending_reregister_services,
     save_pending_reregister_services,
 )
-from hermes_cli.gateway_windows import _build_scheduled_task_xml, _build_startup_launcher
 
 from tests.hermes_cli.bundle_migration_test_support import _fake_bundle_root, _init_source_repo, _seed_hermes_home
 
@@ -134,77 +132,6 @@ def test_pending_reregister_refuses_foreign_owned_service_and_never_passes_force
     assert rereg_called is False
     assert len(load_pending_reregister_services(hermes_home)) == 1
 
-    # 3b. Windows native %LOCALAPPDATA%\hermes root + UTF-16 BOM rendered Startup VBS +
-    #     USERPROFILE fallback when APPDATA is unset.
-    win_user = tmp_path / "win-user"
-    win_local = win_user / "AppData" / "Local"
-    win_native_home = win_local / "hermes"
-    win_native_home.mkdir(parents=True)
-    win_startup_fallback = (
-        win_user / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
-    )
-    win_startup_fallback.mkdir(parents=True)
-    monkeypatch.setenv("LOCALAPPDATA", str(win_local))
-    monkeypatch.delenv("APPDATA", raising=False)
-    monkeypatch.setenv("USERPROFILE", str(win_user))
-    assert save_pending_reregister_services(win_native_home, [("default", False)]) is True
-
-    foreign_chain = _build_startup_launcher(other_home / "gateway-service" / "Hermes_Gateway.cmd")
-    (win_startup_fallback / "Hermes_Gateway.vbs").write_bytes(foreign_chain.encode("utf-16"))
-    res_win = migrate_from_source(
-        hermes_home=win_native_home,
-        running_bundle_root=bundle_root,
-        platform="win32",
-        reregister_service_fn=_should_not_overwrite,
-    )
-    assert res_win.ok is False
-    assert res_win.status == "failed"
-    assert rereg_called is False
-    assert len(load_pending_reregister_services(win_native_home)) == 1
-
-    work_home = win_native_home / "profiles" / "work"
-    work_home.mkdir(parents=True)
-    (work_home / "profile.yaml").write_text("name: work\n", encoding="utf-8")
-    own_work_chain = _build_startup_launcher(work_home / "gateway-service" / "Hermes_Gateway_work.cmd")
-    (win_startup_fallback / "Hermes_Gateway_work.vbs").write_bytes(own_work_chain.encode("utf-16"))
-    assert save_pending_reregister_services(win_native_home, [("work", False)]) is True
-    win_rereg_calls: list[tuple[str, bool]] = []
-    res_win_own = migrate_from_source(
-        hermes_home=win_native_home,
-        running_bundle_root=bundle_root,
-        platform="win32",
-        reregister_service_fn=lambda prof, is_sys, _h: (win_rereg_calls.append((prof, is_sys)) or True),
-    )
-    assert res_win_own.ok is True
-    assert win_rereg_calls == [("work", False)]
-    assert load_pending_reregister_services(win_native_home) == []
-
-    # 3c. Existing Windows Scheduled Task XML pointing into another home's gateway-service blocks replay.
-    (win_startup_fallback / "Hermes_Gateway.vbs").unlink()
-    foreign_task_xml = _build_scheduled_task_xml(
-        "Hermes_Gateway",
-        other_home / "gateway-service" / "Hermes_Gateway.vbs",
-        None,
-    )
-    monkeypatch.setattr(
-        services_mod.subprocess,
-        "run",
-        lambda cmd, **_kw: subprocess.CompletedProcess(
-            cmd, 0, stdout=foreign_task_xml.encode("utf-16"), stderr=b""
-        ),
-    )
-    assert save_pending_reregister_services(win_native_home, [("default", False)]) is True
-    res_task_foreign = migrate_from_source(
-        hermes_home=win_native_home,
-        running_bundle_root=bundle_root,
-        platform="win32",
-        reregister_service_fn=_should_not_overwrite,
-    )
-    assert res_task_foreign.ok is False
-    assert res_task_foreign.status == "failed"
-    assert rereg_called is False
-    assert len(load_pending_reregister_services(win_native_home)) == 1
-
     # 3d. Isolated process HOME does not shadow real account service dirs.
     isolated_home = tmp_path / "isolated-proc-home"
     iso_unit_dir = isolated_home / ".config" / "systemd" / "user"
@@ -249,187 +176,38 @@ def test_pending_reregister_refuses_foreign_owned_service_and_never_passes_force
     assert load_pending_reregister_services(hermes_home) == []
 
 
-def test_windows_task_removal_checks_live_owner_macos_pwd_order_non_english_absence_spaces_and_apostrophe(
+@pytest.mark.platforms("linux", "macos")
+def test_foreign_target_service_prefers_the_pwd_home_over_hermes_real_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
+    import pwd
 
-    _fake_home, hermes_home = _seed_hermes_home(tmp_path, monkeypatch)
-    other_home = tmp_path / "other-win-home"
+    _seed_hermes_home(tmp_path, monkeypatch)
+    other_home = tmp_path / "other-home"
     other_home.mkdir()
 
-    # _remove_windows_service must not /End or /Delete a task whose live XML points to another home.
-    stale_vbs = hermes_home / "gateway-service" / "Hermes_Gateway.vbs"
-    stale_vbs.parent.mkdir(parents=True)
-    stale_vbs.write_bytes(f'env.Item("HERMES_HOME") = "{hermes_home}"\r\n'.encode("utf-16"))
-    foreign_xml = _build_scheduled_task_xml("Hermes_Gateway", other_home / "gateway-service" / "Hermes_Gateway.vbs", None)
-    schtasks_calls: list[list[str]] = []
-
-    def _fake_schtasks_foreign(cmd, **_kw):
-        schtasks_calls.append(list(cmd))
-        if "/XML" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, stdout=foreign_xml.encode("utf-16"), stderr=b"")
-        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
-
-    monkeypatch.setattr(services_mod.subprocess, "run", _fake_schtasks_foreign)
-    monkeypatch.setattr(handoff_mod.subprocess, "run", _fake_schtasks_foreign)
-    svc = SourceServiceRef(
-        kind="windows_task",
-        profile="default",
-        identifier="Hermes_Gateway",
-        path=str(stale_vbs),
-        hermes_home=str(hermes_home),
-    )
-    assert handoff_mod._remove_windows_service(svc, []) is False
-    assert not any("/End" in c or "/Delete" in c for c in schtasks_calls)
-    assert stale_vbs.exists()
-
     # On macOS, _service_account_home must prefer pwd.getpwuid over HERMES_REAL_HOME (matching get_launchd_plist_path).
-    if sys.platform != "win32":
-        import pwd
-
-        pwd_home = tmp_path / "pwd-mac-home"
-        real_env_home = tmp_path / "env-real-home"
-        (pwd_home / "Library" / "LaunchAgents").mkdir(parents=True)
-        (real_env_home / "Library" / "LaunchAgents").mkdir(parents=True)
-        (pwd_home / "Library" / "LaunchAgents" / "ai.hermes.gateway.plist").write_bytes(
-            plistlib.dumps(
-                {
-                    "Label": "ai.hermes.gateway",
-                    "ProgramArguments": ["/opt/other/hermes", "gateway", "run"],
-                    "EnvironmentVariables": {"HERMES_HOME": str(other_home)},
-                }
-            )
+    pwd_home = tmp_path / "pwd-mac-home"
+    real_env_home = tmp_path / "env-real-home"
+    (pwd_home / "Library" / "LaunchAgents").mkdir(parents=True)
+    (real_env_home / "Library" / "LaunchAgents").mkdir(parents=True)
+    (pwd_home / "Library" / "LaunchAgents" / "ai.hermes.gateway.plist").write_bytes(
+        plistlib.dumps(
+            {
+                "Label": "ai.hermes.gateway",
+                "ProgramArguments": ["/opt/other/hermes", "gateway", "run"],
+                "EnvironmentVariables": {"HERMES_HOME": str(other_home)},
+            }
         )
-        monkeypatch.setattr(pwd, "getpwuid", lambda _uid: SimpleNamespace(pw_dir=str(pwd_home)))
-        monkeypatch.setenv("HERMES_REAL_HOME", str(real_env_home))
-        pwd_hermes = pwd_home / ".hermes"
-        pwd_hermes.mkdir()
-        conflict = services_mod.find_foreign_target_service("default", system=False, home=pwd_hermes, platform="darwin")
-        assert conflict is not None
-        assert conflict[0] == pwd_home / "Library" / "LaunchAgents" / "ai.hermes.gateway.plist"
-
-    # Non-English Windows schtasks /Query error must still recognize an absent task via /Query /FO CSV /NH.
-    def _fake_non_english_absent(cmd, **_kw):
-        if "/XML" in cmd:
-            return subprocess.CompletedProcess(
-                cmd, 1, stdout=b"", stderr=b"FEHLER: Das System kann die angegebene Datei nicht finden."
-            )
-        if "/CSV" in cmd or "CSV" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, stdout=b'"\\OtherTask","N/A","Ready"\r\n', stderr=b"")
-        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
-
-    monkeypatch.setattr(services_mod.subprocess, "run", _fake_non_english_absent)
-    xml_out, unreadable = services_mod._query_windows_task_xml("Hermes_Gateway")
-    assert xml_out is None
-    assert unreadable is False
-
-    # Unquoted Exec/Command path with spaces (legacy .cmd task) must parse as one full path.
-    legacy_cmd_xml = (
-        '<?xml version="1.0" encoding="UTF-16"?>'
-        '<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
-        "<Actions><Exec>"
-        "<Command>C:\\Users\\Jane Doe\\AppData\\Local\\hermes\\gateway-service\\Hermes_Gateway.cmd</Command>"
-        "</Exec></Actions></Task>"
     )
-    ref = services_mod._launcher_ref_from_task_xml(legacy_cmd_xml)
-    assert ref == "C:\\Users\\Jane Doe\\AppData\\Local\\hermes\\gateway-service\\Hermes_Gateway.cmd"
-    assert services_mod._home_from_gateway_service_path(ref) == Path("C:\\Users\\Jane Doe\\AppData\\Local\\hermes")
-
-    # Apostrophe inside double-quoted VBS HERMES_HOME (e.g. C:\Users\O'Brien) must not truncate.
-    vbs_obrien = 'env.Item("HERMES_HOME") = "C:\\Users\\O\'Brien\\AppData\\Local\\hermes"\r\n'
-    assert services_mod._parse_windows_script_hermes_home(vbs_obrien) == Path(
-        "C:\\Users\\O'Brien\\AppData\\Local\\hermes"
-    )
-
-
-def test_windows_scheduled_task_xml_wscript_flags_accepts_own_home_and_rejects_foreign(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    own_home = tmp_path / "Users" / "Jane Doe" / "AppData" / "Local" / "hermes"
-    foreign_home = tmp_path / "Users" / "Jane Doe" / "AppData" / "Local" / "other-hermes"
-    own_vbs = own_home / "gateway-service" / "Hermes_Gateway.vbs"
-    foreign_vbs = foreign_home / "gateway-service" / "Hermes_Gateway.vbs"
-    own_vbs.parent.mkdir(parents=True)
-    foreign_vbs.parent.mkdir(parents=True)
-    own_vbs.write_bytes(f'env.Item("HERMES_HOME") = "{own_home}"\r\n'.encode("utf-16"))
-    foreign_vbs.write_bytes(f'env.Item("HERMES_HOME") = "{foreign_home}"\r\n'.encode("utf-16"))
-
-    own_xml = _build_scheduled_task_xml("Hermes_Gateway", own_vbs, None)
-    foreign_xml = _build_scheduled_task_xml("Hermes_Gateway", foreign_vbs, None)
-
-    assert services_mod._launcher_ref_from_task_xml(own_xml) == str(own_vbs)
-    assert services_mod._launcher_ref_from_task_xml(foreign_xml) == str(foreign_vbs)
-
-    monkeypatch.setattr(
-        services_mod.subprocess,
-        "run",
-        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 0, stdout=own_xml.encode("utf-16"), stderr=b""),
-    )
-    assert services_mod.check_windows_task_ownership("Hermes_Gateway", own_home) is None
-
-    monkeypatch.setattr(
-        services_mod.subprocess,
-        "run",
-        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 0, stdout=foreign_xml.encode("utf-16"), stderr=b""),
-    )
-    conflict = services_mod.check_windows_task_ownership("Hermes_Gateway", own_home)
+    monkeypatch.setattr(pwd, "getpwuid", lambda _uid: SimpleNamespace(pw_dir=str(pwd_home)))
+    monkeypatch.setenv("HERMES_REAL_HOME", str(real_env_home))
+    pwd_hermes = pwd_home / ".hermes"
+    pwd_hermes.mkdir()
+    conflict = services_mod.find_foreign_target_service("default", system=False, home=pwd_hermes, platform="darwin")
     assert conflict is not None
-    assert conflict[1] == foreign_home
-
-    # A4: Bare forward-slash UNC paths with spaces (in share or subdir) stay intact while wscript `//B //Nologo` stays excluded.
-    unc_xml = (
-        '<?xml version="1.0" encoding="UTF-16"?>'
-        '<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
-        "<Actions><Exec><Command>wscript.exe</Command>"
-        "<Arguments>//server/Team Share/Jane Doe/gateway-service/Hermes_Gateway.vbs</Arguments>"
-        "</Exec></Actions></Task>"
-    )
-    assert (
-        services_mod._launcher_ref_from_task_xml(unc_xml)
-        == "//server/Team Share/Jane Doe/gateway-service/Hermes_Gateway.vbs"
-    )
-
-
-def test_windows_startup_discovery_follows_chained_target_for_foreign_and_own_homes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    appdata = tmp_path / "Roaming"
-    startup_dir = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
-    startup_dir.mkdir(parents=True)
-    monkeypatch.setenv("APPDATA", str(appdata))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
-
-    active_home = tmp_path / "active-hermes"
-    foreign_home = tmp_path / "foreign-hermes"
-    (active_home / "gateway-service").mkdir(parents=True)
-    (foreign_home / "gateway-service").mkdir(parents=True)
-    source_root = active_home / "hermes-agent"
-    source_root.mkdir()
-
-    # Foreign-home Startup wrapper generated by _build_startup_launcher chains to foreign_home/gateway-service.
-    foreign_cmd = foreign_home / "gateway-service" / "Hermes_Gateway_deadbeef.cmd"
-    foreign_cmd.with_suffix(".vbs").write_text(
-        f'env("HERMES_HOME") = "{foreign_home}"\r\n'
-        f'sh.Run """{source_root}/.venv/Scripts/python.exe"" -m hermes_cli.main gateway run", 0, True\r\n',
-        encoding="utf-16",
-    )
-    (startup_dir / "Hermes_Gateway_deadbeef.vbs").write_text(_build_startup_launcher(foreign_cmd), encoding="utf-16")
-
-    # Active-home Startup wrapper chains to active_home/gateway-service.
-    own_cmd = active_home / "gateway-service" / "Hermes_Gateway.cmd"
-    own_cmd.with_suffix(".vbs").write_text(
-        f'env("HERMES_HOME") = "{active_home}"\r\n'
-        f'sh.Run """{source_root}/.venv/Scripts/python.exe"" -m hermes_cli.main gateway run", 0, True\r\n',
-        encoding="utf-16",
-    )
-    (startup_dir / "Hermes_Gateway.vbs").write_text(_build_startup_launcher(own_cmd), encoding="utf-16")
-
-    owned, has_foreign = services_mod.discover_source_services_with_foreign(
-        source_root, active_home, platform="win32"
-    )
-    assert has_foreign is True
-    assert any(svc.kind == "windows_startup" and svc.identifier == "Hermes_Gateway" for svc in owned)
+    assert conflict[0] == pwd_home / "Library" / "LaunchAgents" / "ai.hermes.gateway.plist"
 
 
 def test_dangling_source_service_blocks_on_live_work_until_force_stop(

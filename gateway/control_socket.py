@@ -1,8 +1,8 @@
 """Gateway control socket — the gateway-owned local coordination surface: a local-only socket answering
 versioned JSON verbs (``identify``, ``status``, ``resolve-profile``, ``session-ticket``, ...). A connectable socket with a well-formed ``identify``
-answer IS liveness — no PID-reuse heuristics. Never a TCP port: filesystem/pipe ACLs are the auth
-boundary. POSIX: ``$HERMES_HOME/gateway.sock`` (or a temp-dir socket + ``gateway.sock.path`` pointer
-file when the home path exceeds ``sun_path`` or its filesystem refuses sockets); Windows: named pipe ``\\\\.\\pipe\\hermes-gateway-<hash>``.
+answer IS liveness — no PID-reuse heuristics. Never a TCP port: filesystem ACLs are the auth
+boundary. The socket is ``$HERMES_HOME/gateway.sock`` (or a temp-dir socket + ``gateway.sock.path`` pointer
+file when the home path exceeds ``sun_path`` or its filesystem refuses sockets).
 Wire contract: ONE request per connection — one JSON line in, one out, then the server closes.
 Consumers PREFER the socket and fall back to the state-file/scan layer when it doesn't answer.
 """
@@ -48,11 +48,6 @@ _SOCKET_UNSUPPORTED_ERRNOS = frozenset({errno.EOPNOTSUPP, errno.ENOTSUP})
 
 def _home_hash(home: Path) -> str:
     return hashlib.sha256(os.path.normcase(str(Path(home).expanduser().resolve(strict=False))).encode("utf-8")).hexdigest()[:16]
-
-
-def windows_pipe_name(home: Path) -> str:
-    """Per-HERMES_HOME named pipe path (Windows transport)."""
-    return rf"\\.\pipe\hermes-gateway-{_home_hash(home)}"
 
 
 def _fits_sun_path(path: Path) -> bool:
@@ -259,7 +254,6 @@ class GatewayControlServer:
         self.resolve_handler: Optional[Callable[[dict, Path], dict[str, Any]]] = None
         self.private_handlers = {}
         self._server: Optional[asyncio.AbstractServer] = None
-        self._pipe_server: Any = None  # Windows proactor pipe server
         self._request_dispatch: ControlRequestDispatcher | None = None
         self._bind_path: Optional[Path] = None
         self._pointer_file: Optional[Path] = None
@@ -277,7 +271,7 @@ class GatewayControlServer:
             # milliseconds. It also pins the code identity the gateway booted with, not a checkout
             # an update swapped in before the first client asked.
             await asyncio.to_thread(build_identify_payload)
-            started = await (self._start_windows() if _IS_WINDOWS else self._start_posix())
+            started = await self._start_posix()
             if started:
                 _serving[self._home] = self
             return started
@@ -375,11 +369,6 @@ class GatewayControlServer:
             raise OSError(errno.EOPNOTSUPP, "filesystem cannot keep control socket private", str(bind_path))
         return bind_path
 
-    async def _start_windows(self) -> bool:
-        from gateway.runtime_bootstrap_windows import NativeControlServer
-        self._pipe_server = NativeControlServer(self._home, self.handle_request_line)
-        await asyncio.to_thread(self._pipe_server.start)
-        return True
     async def stop(self) -> None:
         """Stop serving and remove the socket/pointer files."""
         if _serving.get(self._home) is self:
@@ -390,10 +379,7 @@ class GatewayControlServer:
             self._server.close()
             with contextlib.suppress(Exception):
                 await self._server.wait_closed()
-        if self._pipe_server is not None:
-            with contextlib.suppress(Exception):
-                await asyncio.to_thread(self._pipe_server.close)
-        self._server = self._pipe_server = None
+        self._server = None
         if self._request_dispatch is not None:
             self._request_dispatch.close()
             self._request_dispatch = None
@@ -414,7 +400,7 @@ class GatewayControlServer:
             self._fallback_root = None
 
     def handle_request_line(self, raw: bytes, peer_subject: Optional[str] = None) -> bytes:
-        """One JSON request line -> one JSON response line. Never raises (shared by POSIX + pipe)."""
+        """One JSON request line -> one JSON response line. Never raises."""
         request_id: Any = None
         try:
             request = json.loads(raw.decode("utf-8"))
@@ -562,7 +548,7 @@ def query_gateway_control_checked(
     """Like :func:`query_gateway_control`, returning ``(result, reached)``.
 
     ``reached`` is ``False`` only when the transport never connected to a listener (absent or
-    refused socket/pipe — zero request bytes sent), so non-idempotent callers such as
+    refused socket — zero request bytes sent), so non-idempotent callers such as
     ``cron-run-now`` know it is safe to ensure/start a gateway and retry. Once a connection is
     established, any send error, timeout, malformed reply, or ``ok: false`` response returns
     ``(None, True)`` so callers do not send a second copy of a request the gateway may already run.
@@ -571,9 +557,8 @@ def query_gateway_control_checked(
     if params:
         payload["params"] = params
     request = json.dumps(payload).encode("utf-8") + b"\n"
-    query = _query_windows_pipe_with_status if _IS_WINDOWS else _query_unix_socket_with_status
     try:
-        raw, reached = query(Path(home), request, timeout)
+        raw, reached = _query_unix_socket_with_status(Path(home), request, timeout)
     except (OSError, RuntimeError, ValueError):
         return None, True
     if not raw:
@@ -628,40 +613,6 @@ def _query_unix_socket_with_status(home: Path, request: bytes, timeout: float) -
 
 def _query_unix_socket(home: Path, request: bytes, timeout: float) -> Optional[bytes]:
     return _query_unix_socket_with_status(home, request, timeout)[0]
-
-
-def _query_windows_pipe_with_status(home: Path, request: bytes, timeout: float) -> tuple[Optional[bytes], bool]:
-    """The native overlapped client checks its deadline per I/O step, but SID verification and the
-    connect/peer handshake are still synchronous calls into the pipe. Run the exchange on an
-    abandoned-at-deadline worker so a peer that never answers costs ``timeout``, never forever —
-    the bound ``_query_unix_socket`` already gets from ``sock.settimeout`` (#132547).
-
-    Returns ``(raw, reached)`` where ``reached=False`` only when ``CreateFile`` failed with
-    ``FileNotFoundError`` or ``PermissionError`` before any bytes were written."""
-    from agent.deadline import run_bounded_sync
-
-    def _exchange() -> tuple[Optional[bytes], bool]:
-        try:
-            return _windows_pipe_exchange(home, request, timeout), True
-        except (FileNotFoundError, PermissionError):
-            return None, False
-        except OSError:
-            return None, True
-
-    outcome = run_bounded_sync(_exchange, timeout, label="control-pipe")
-    return (None, True) if outcome.timed_out else outcome.value
-
-
-def _query_windows_pipe(home: Path, request: bytes, timeout: float) -> Optional[bytes]:
-    return _query_windows_pipe_with_status(home, request, timeout)[0]
-
-
-def _windows_pipe_exchange(home: Path, request: bytes, timeout: float) -> Optional[bytes]:  # pragma: no cover - wine2e lane
-    # The server is the native overlapped pipe worker; its client verifies the server's SID and
-    # speaks the same framing (a plain open() got no answer in the live Windows pipe test).
-    from gateway.runtime_bootstrap_windows import query_runtime_control
-
-    return query_runtime_control(Path(home), request, timeout)
 
 
 def identify_gateway(home: Path, *, timeout: float = _DEFAULT_CLIENT_TIMEOUT) -> Optional[dict[str, Any]]:

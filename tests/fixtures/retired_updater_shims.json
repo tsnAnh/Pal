@@ -8,6 +8,74 @@
   "_detect_concurrent_hermes_instances"
  ],
  [
+  "hermes_cli.gateway_windows",
+  "_consume_start_attestation"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_live_gateway_pids"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_report_gateway_start"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_spawn_detached"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_wait_for_gateway_ready"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_write_start_attestation"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "_write_task_script"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "attested_death_generation"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "get_task_name"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "is_installed"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "is_task_registered"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "reconcile_autostart_launchers"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "reconcile_scheduled_task"
+ ],
+ [
+  "hermes_cli.gateway_windows",
+  "windowless_gateway_restart_spec"
+ ],
+ [
+  "hermes_cli.gateway_windows_legacy",
+  "legacy_launcher_artifacts"
+ ],
+ [
+  "hermes_cli.gateway_windows_legacy",
+  "remove_legacy_launchers"
+ ],
+ [
+  "hermes_cli.gateway_windows_legacy",
+  "warn_legacy_launchers"
+ ],
+ [
   "hermes_cli.main",
   "_write_update_incomplete_marker"
  ],
@@ -26,6 +94,10 @@
  [
   "hermes_cli.main_web_build",
   "_run_with_idle_timeout"
+ ],
+ [
+  "hermes_cli.main_web_build",
+  "_web_ui_build_needed"
  ],
  [
   "hermes_cli.main_web_build",
@@ -105,7 +177,19 @@
  ],
  [
   "hermes_cli.old_updater_deps",
+  "_restore_windows_gateway_service"
+ ],
+ [
+  "hermes_cli.old_updater_deps",
+  "_start_windows_gateway_service"
+ ],
+ [
+  "hermes_cli.old_updater_deps",
   "_stop_process_trees"
+ ],
+ [
+  "hermes_cli.old_updater_deps",
+  "_stop_windows_gateway_service"
  ],
  [
   "hermes_cli.old_updater_deps",

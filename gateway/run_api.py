@@ -23,7 +23,6 @@ import sys
 import types
 from typing import Any
 
-from gateway.windows_proactor_accept import install_proactor_accept_guard
 
 logger = logging.getLogger(__name__)
 
@@ -345,7 +344,6 @@ async def start_gateway_api(runner, *, host: str = "127.0.0.1", port: int = 0, w
         if state.auth_required or loaded_web is not None or webapp is not None:
             await mount.ensure()
         server.lifespan = config.lifespan_class(config)
-        install_proactor_accept_guard(asyncio.get_running_loop())
         sockets = [listener] if companion is None else [listener, companion]
         await server.startup(sockets=sockets)
         if not server.started or server.should_exit:

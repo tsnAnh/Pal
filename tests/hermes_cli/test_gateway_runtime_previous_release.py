@@ -2,8 +2,8 @@
 
 A v0.23.6 client reconnecting during an update caches ``hermes_cli._subprocess_compat`` (without
 ``reap_in_background``) and ``pm.environments`` (without ``committed_venv_under`` or
-``own_cli_command_name``) before lazily importing ``hermes_cli.gateway_runtime_start`` or
-``hermes_cli.gateway_windows_store`` from the updated checkout.
+``own_cli_command_name``) before lazily importing ``hermes_cli.gateway_runtime_start`` from the
+updated checkout.
 """
 
 from __future__ import annotations
@@ -68,21 +68,6 @@ def test_daemon_python_resolves_committed_env_against_v0236_pm_environments(tmp_
     (gen / "pyvenv.cfg").write_text(f"version = {sys.version_info[0]}.{sys.version_info[1]}.0\n", encoding="utf-8")
     (state / "facts.json").write_text(json.dumps({"packages": {"venv": {"environment": str(gen)}}}), encoding="utf-8")
     assert start._daemon_python(root, daemon_home) == "/store/python3"
-
-
-def test_gateway_windows_store_alias_name_works_against_v0236_pm_environments(monkeypatch):
-    legacy_pm = _legacy_pm_environments(monkeypatch)
-    monkeypatch.setattr(legacy_pm, "cli_command_name", lambda _root: "hermes-canary")
-
-    from hermes_cli import gateway_windows_store as store
-
-    assert store._alias_name() == "hermes-canary"
-
-    def broken(_root):
-        raise RuntimeError("unreadable manifest")
-
-    monkeypatch.setattr(legacy_pm, "cli_command_name", broken)
-    assert store._alias_name() == "hermes"
 
 
 def test_venv_sync_unbootable_exit_code_survives_v0236_hermes_constants(tmp_path, monkeypatch):

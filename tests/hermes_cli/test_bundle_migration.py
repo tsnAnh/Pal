@@ -1110,57 +1110,6 @@ def test_desktop_switch_requires_a_working_posix_replacement(
     assert subprocess.check_output(["hermes"], env={"PATH": str(shim.parent)}, text=True).strip() == "bundled"
 
 
-@pytest.mark.platforms("any")
-def test_desktop_switch_checks_windows_alias_before_removing_source_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from hermes_cli import _launchers, gateway_windows_store
-    from hermes_cli.bundle_migration import cleanup
-    from hermes_platform.resolver import windows_package
-
-    _, hermes_home = _seed_hermes_home(tmp_path, monkeypatch)
-    source_root = hermes_home / "hermes-agent"
-    _init_source_repo(source_root)
-    shim = hermes_home / "bin" / "hermes.cmd"
-    shim.parent.mkdir()
-    target = source_root / "venv" / "Scripts" / "hermes.exe"
-    command = f'@echo off\n"{target}" %*\n'.encode()
-    shim.write_bytes(command)
-    console = {"LOCALAPPDATA": r"C:\Local", "PATH": r"C:\Tools", "PATHEXT": ".COM;.EXE;.BAT;.CMD"}
-    monkeypatch.setattr(_launchers, "_new_console_environment", lambda: console)
-    monkeypatch.setenv("LOCALAPPDATA", console["LOCALAPPDATA"])
-    monkeypatch.setattr(cleanup, "_clean_windows_source_env", lambda *a, **kw: [])
-    monkeypatch.setattr(gateway_windows_store, "_alias_name", lambda: "hermes")
-    monkeypatch.setattr(windows_package, "package_full_name", lambda *_: "Nous.Hermes_1.2.3.0_x64__abc123")
-    apps = r"C:\Local\Microsoft\WindowsApps"
-    private = apps + r"\Nous.Hermes_abc123\hermes.exe"
-    shared = apps + r"\hermes.exe"
-    links: dict[str, bytes] = {}
-    monkeypatch.setattr(windows_package, "alias_present", lambda path: path in links)
-    assert str(shim) in inspect_source_install(hermes_home, platform="win32").cli_shims
-
-    def switch():
-        return migrate_from_source(
-            source_root=source_root, hermes_home=hermes_home, delete_checkout=False,
-            confirmed_downgrade=True, platform="win32",
-        )
-
-    assert switch().status == "deferred"
-    assert shim.read_bytes() == command
-    links[private] = b"our package"
-    assert switch().status == "deferred"  # WindowsApps missing from PATH
-    assert shim.read_bytes() == command
-    console["PATH"] = apps
-    monkeypatch.setattr(windows_package, "_alias_payload", links.get)
-    assert switch().status == "deferred"  # shared alias disabled
-    links[shared] = b"another package"
-    assert switch().status == "deferred"
-    assert shim.read_bytes() == command
-    links[shared] = links[private]
-    assert switch().status == "switched_only"
-    assert not shim.exists()
-
-
 def _v0236_bootstrap(root: Path) -> str:
     # The -c argument from v0.23.6's mint_launcher (a6d60eda2aa6), with only the checkout path removed.
     fixture = Path(__file__).parents[1] / "fixtures" / "legacy_desktop" / "hermes-v0.23.6.txt"
@@ -1323,63 +1272,6 @@ def test_installer_desktop_output_allows_switch_but_never_checkout_deletion(
 
 
 @pytest.mark.platforms("any")
-@pytest.mark.parametrize("stale", [False, True], ids=["desktop", "repair"])
-def test_windows_alias_replaces_only_verified_source_launchers_together(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stale: bool,
-) -> None:
-    import ntpath
-
-    from hermes_cli import _launchers, gateway_windows_store
-    from hermes_cli.bundle_migration import cleanup, shim_repair
-    from hermes_platform.resolver import windows_package
-
-    _, home = _seed_hermes_home(tmp_path, monkeypatch)
-    root = home / "hermes-agent"
-    if not stale:
-        _init_source_repo(root)
-    python = _record_source_python(home)
-    script = _launchers._launcher_script("hermes", root, None).encode()
-    folder = home / "bin"
-    folder.mkdir()
-    exe, cmd = folder / "hermes.exe", folder / "hermes.cmd"
-    _write_windows_launcher(exe, script, python)
-    _write_windows_launcher(cmd, script, python)
-    private = r"C:\Local\Microsoft\WindowsApps\Nous.Hermes_abc123"
-    console = {"LOCALAPPDATA": r"C:\Local", "PATH": f"{folder};{private}"}
-    monkeypatch.setattr(_launchers, "_new_console_environment", lambda: console)
-    monkeypatch.setattr(cleanup, "_clean_windows_source_env", lambda *a, **kw: [])
-    monkeypatch.setattr(gateway_windows_store, "_alias_name", lambda: "hermes")
-    monkeypatch.setattr(windows_package, "package_full_name", lambda *_: "Nous.Hermes_1.2.3.0_x64__abc123")
-    monkeypatch.setattr(windows_package, "alias_present", lambda path: path == private + r"\hermes.exe")
-    # Map the console's source bin to the temporary filesystem, including drive-less POSIX paths.
-    source_bin = ntpath.normpath(folder)
-    isabs = ntpath.isabs
-    monkeypatch.setattr(ntpath, "isabs", lambda path: path == source_bin or isabs(path))
-    monkeypatch.setattr(
-        ntpath, "lexists", lambda path: ntpath.dirname(path) == source_bin and (folder / ntpath.basename(path)).exists(),
-    )
-
-    def switch():
-        if stale:
-            return shim_repair.repair_dangling_source_shims(hermes_home=home, platform="win32")
-        return migrate_from_source(
-            source_root=root, hermes_home=home, platform="win32", delete_checkout=False, require_compatible=True,
-        )
-
-    other = folder / "hermes.bat"
-    other.touch()
-    assert not switch().ok and exe.exists() and cmd.exists()
-    other.unlink()
-    _write_windows_launcher(cmd, script + b"\nprint('custom')\n", python)
-    edited = cmd.read_bytes()
-    assert not switch().ok and exe.exists() and cmd.read_bytes() == edited
-    _write_windows_launcher(cmd, script, python)
-    result = switch()
-    assert result.ok, result.error
-    assert not exe.exists() and not cmd.exists()
-
-
-@pytest.mark.platforms("any")
 @pytest.mark.parametrize("suffix", [".cmd", ".exe"])
 @pytest.mark.parametrize("legacy", [False, True], ids=["current", "v0.23.6"])
 def test_desktop_switch_verifies_windows_user_bin_separately(
@@ -1501,4 +1393,3 @@ def test_module_cli_rejects_empty_source_root_without_deleting_default_checkout(
     assert payload["ok"] is False
     assert payload["status"] == "refused"
     assert source_root.exists(), "empty --source-root must NEVER fall back to deleting default checkout"
-

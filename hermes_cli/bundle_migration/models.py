@@ -55,13 +55,11 @@ ServiceKind = Literal[
     "systemd_system",
     "launchd_gateway",
     "launchd_dashboard",
-    "windows_task",
-    "windows_startup",
     "pending_reregister",
 ]
 
 GATEWAY_SERVICE_KINDS: frozenset[str] = frozenset(
-    {"systemd_user", "systemd_system", "launchd_gateway", "windows_task", "windows_startup"}
+    {"systemd_user", "systemd_system", "launchd_gateway"}
 )
 
 

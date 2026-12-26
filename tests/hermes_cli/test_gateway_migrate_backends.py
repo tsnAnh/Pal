@@ -281,7 +281,6 @@ def test_non_linux_backend_scan_skips_user_systemd_env(host, no_writes, monkeypa
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
     monkeypatch.setattr(main_dashboard, "_launchd_plist_dirs", list)
-    monkeypatch.setattr("hermes_cli.gateway_migrate_backends_windows.wmic_missing", lambda: False)
     monkeypatch.setattr("hermes_cli.gateway._ensure_user_systemd_env",
                         lambda: pytest.fail(f"_ensure_user_systemd_env called on {family}"))
 

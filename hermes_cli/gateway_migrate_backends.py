@@ -6,13 +6,11 @@ here was set up by someone else: a systemd unit copied from the docs, a hand-wri
 the Nix ``hermes-backend`` unit (NixOS and Home Manager), the Docker image's s6 ``dashboard``
 longrun or the Compose ``dashboard`` sidecar, a Desktop SSH ``serve`` backend, or a process started
 by hand. The report says which supervisor owns each backend, by what the process runs and which
-unit's ``MainPID`` it is, never by unit name (Nix calls it ``hermes-backend``). On Windows without
-``wmic`` (11 24H2 and later) the scan reads the process table through psutil and names the Task
-Scheduler task or Startup-folder entry that starts a backend (``gateway_migrate_backends_windows``).
+unit's ``MainPID`` it is, never by unit name (Nix calls it ``hermes-backend``).
 
 The inventory (returned alone by ``--json``) never stops, restarts or kills anything, never edits or
 writes a service file, unit, plist or ledger, and opens no network connection. It runs ``ps``, reads ``/proc`` and
-plists, and issues ``systemctl show`` / ``list-unit-files`` / ``launchctl print`` / ``schtasks /Query``
+plists, and issues ``systemctl show`` / ``list-unit-files`` / ``launchctl print``
 queries. The spawn
 ledger is deliberately not read, because reading a corrupt ledger quarantines (renames) it.
 
@@ -59,8 +57,6 @@ _OWNERSHIP = {
     "desktop-local": "It is owned by the Desktop app.",
     "detached": "No supervisor owns it.",
     "manual": "It was started from a shell or another program.",
-    "scheduled-task": "It is started by a Task Scheduler task (Hermes never creates one).",
-    "startup-folder": "An entry in the Startup folder starts exactly this command (Hermes never creates one).",
     "unknown": "Its supervisor could not be identified.",
 }
 
@@ -223,9 +219,6 @@ def _running_backends() -> list[tuple[int, str]]:
     from hermes_cli.update_cmd_windows import _hermes_holder_subcommand
     try:
         rows = _iter_process_table()
-        if not rows and _windows_without_wmic():  # Windows 11 24H2+: psutil reads the same table
-            from hermes_cli.gateway_migrate_backends_windows import process_rows
-            rows = process_rows()
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):  # same failures the update sweep tolerates
         return []
     recover = os_family() == "darwin"  # only macOS ``ps`` loses the launcher's argv boundaries
@@ -239,19 +232,7 @@ def _running_backends() -> list[tuple[int, str]]:
         elif recover and " -c " in cmd and "hermes" in cmd and (exact := _exact_argv(pid)) and \
                 _hermes_holder_subcommand(shlex.join(exact)) in ("serve", "dashboard"):
             found.append((pid, shlex.join(exact)))
-    if _windows_without_wmic():
-        from hermes_cli.gateway_migrate_backends_windows import drop_launchers
-        found = drop_launchers(found)  # hermes.exe runs the backend as a child with the same argv
     return found
-
-
-def _windows_without_wmic() -> bool:
-    """Windows without ``wmic`` (11 24H2 and later): only there the scan and the ownership come from
-    psutil and the Windows module. Where wmic works, the report reads and prints what main does."""
-    if os_family() != "win32":
-        return False
-    from hermes_cli.gateway_migrate_backends_windows import wmic_missing
-    return wmic_missing()
 
 
 def _exact_argv(pid: int) -> Optional[list[str]]:
@@ -281,10 +262,6 @@ def _classify_running(pid: int, command: str, *, launchd_jobs, plists, ssh_pids,
     argv = _dashboard_cmdline_for_pid(pid)
     if argv and os_family() == "darwin" and _hermes_holder_subcommand(shlex.join(argv)) is None:
         argv = None  # macOS ``ps`` text lost the launcher's argv boundaries; *command* is the exact argv then
-    if not argv and _windows_without_wmic():
-        from hermes_cli.gateway_migrate_backends_windows import argv_of
-        argv = argv_of(pid)
-    exact_argv = argv
     if not argv:
         try:
             argv = shlex.split(command)
@@ -315,10 +292,6 @@ def _classify_running(pid: int, command: str, *, launchd_jobs, plists, ssh_pids,
         item.supervisor = "desktop-local"
     elif _container_cgroup(pid) or _in_container():
         item.supervisor = "container"
-    elif os_family() == "win32":
-        if _windows_without_wmic():
-            from hermes_cli.gateway_migrate_backends_windows import supervisor
-            item.supervisor, item.unit, item.unit_path = supervisor(pid, item.argv)
     else:
         ppid = _process_ppid(pid)
         # On macOS launchd is the parent of every job and every orphan: ppid 1 proves no supervisor.
@@ -326,8 +299,7 @@ def _classify_running(pid: int, command: str, *, launchd_jobs, plists, ssh_pids,
         item.supervisor = "detached" if orphan else ("manual" if ppid and ppid > 1 else "unknown")
     with contextlib.suppress(Exception):
         from hermes_cli.dashboard_procs import _hermes_home_for_pid
-        home = (_hermes_home_for_pid(pid, argv_reader=lambda _: exact_argv) if _windows_without_wmic() and exact_argv
-                else _hermes_home_for_pid(pid))
+        home = _hermes_home_for_pid(pid)
         item.hermes_home = home or item.hermes_home
     return item
 
@@ -396,7 +368,7 @@ def collect_backends() -> list[BackendItem]:
 
 def _display_argv(argv: list[str]) -> str:
     """*argv* for the macOS report: the install launcher's multi-line inline source is a placeholder.
-    Elsewhere the ``runs:`` line is the whole argv, as before (Windows spells it as a Windows command)."""
+    Elsewhere the ``runs:`` line is the whole argv, as before."""
     return shlex.join("<inline launcher source>" if i and argv[i - 1] == "-c" and "\n" in a else a
                       for i, a in enumerate(argv))
 
@@ -411,8 +383,7 @@ def format_report(items: list[BackendItem], *, hint: bool = True) -> list[str]:
         scope = f" ({item.scope})" if item.scope else ""
         lines.append(f"• {item.supervisor}{where}{scope}: {head}")
         if item.argv:
-            runs = subprocess.list2cmdline(item.argv) if _windows_without_wmic() else \
-                _display_argv(item.argv) if os_family() == "darwin" else shlex.join(item.argv)
+            runs = _display_argv(item.argv) if os_family() == "darwin" else shlex.join(item.argv)
             lines.append(f"    runs:    {runs}")
         if item.unit_path:
             lines.append(f"    file:    {item.unit_path}")

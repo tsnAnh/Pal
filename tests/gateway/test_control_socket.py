@@ -4,7 +4,6 @@ import asyncio
 import errno
 import json
 import socket
-import sys
 from pathlib import Path
 
 import pytest
@@ -17,10 +16,9 @@ from gateway.control_socket import (
     query_gateway_control_checked,
     resolve_client_socket_path,
     resolve_server_socket_path,
-    windows_pipe_name,
 )
 
-pytestmark = pytest.mark.platforms("posix")  # Unix-socket transport; the named-pipe half is covered on the wine2e lane
+pytestmark = pytest.mark.platforms("posix")  # Unix-socket transport
 
 
 def _run(coro):
@@ -86,14 +84,6 @@ def test_client_resolution_prefers_direct_then_pointer(home: Path, tmp_path: Pat
     direct = home / "gateway.sock"
     direct.touch(mode=0o600)
     assert resolve_client_socket_path(home) == direct
-
-
-def test_windows_pipe_name_is_stable_and_home_scoped(tmp_path: Path):
-    a = windows_pipe_name(tmp_path / "a")
-    b = windows_pipe_name(tmp_path / "b")
-    assert a.startswith(r"\\.\pipe\hermes-gateway-")
-    assert a != b
-    assert a == windows_pipe_name(tmp_path / "a")
 
 
 # ---------------------------------------------------------------------------
@@ -165,8 +155,7 @@ def test_process_record_is_built_before_the_listener_opens(home: Path, monkeypat
 
     order = []
     real_record = status._build_pid_record
-    real_open = control_socket.GatewayControlServer._start_windows if sys.platform == "win32" \
-        else control_socket.GatewayControlServer._start_posix
+    real_open = control_socket.GatewayControlServer._start_posix
 
     def _record():
         order.append("pid_record")
@@ -177,8 +166,7 @@ def test_process_record_is_built_before_the_listener_opens(home: Path, monkeypat
         return await real_open(self)
 
     monkeypatch.setattr(status, "_build_pid_record", _record)
-    monkeypatch.setattr(control_socket.GatewayControlServer,
-                        "_start_windows" if sys.platform == "win32" else "_start_posix", _open)
+    monkeypatch.setattr(control_socket.GatewayControlServer, "_start_posix", _open)
 
     async def scenario():
         server = GatewayControlServer(home)
@@ -646,28 +634,6 @@ def test_runtime_inventory_prefers_socket_supervisor(tmp_path: Path, monkeypatch
     assert gws[0].code_sha == "SHA555"
 
 
-def test_windows_pipe_query_is_bounded_when_the_peer_never_answers(home: Path, monkeypatch):
-    """#132547: a pipe handle read cannot time out on its own; the query must still return None at its bound."""
-    import threading
-    import time
-
-    from gateway import control_socket
-
-    released = threading.Event()
-
-    def _silent_native_client(_home, _request, _timeout):  # accepts the request, never answers
-        released.wait(10)
-        return b""
-
-    monkeypatch.setattr("gateway.runtime_bootstrap_windows.query_runtime_control", _silent_native_client)
-    start = time.monotonic()
-    try:
-        assert control_socket._query_windows_pipe(home, b"{}\n", 0.3) is None
-        assert time.monotonic() - start < 2.0
-    finally:
-        released.set()
-
-
 def test_a_gateway_asked_about_itself_on_its_own_loop_answers_without_waiting(short_home):
     """The owner desk asks "who serves this home" on the loop that also answers the control socket."""
     import time
@@ -740,43 +706,3 @@ def test_query_gateway_control_checked_distinguishes_absent_stale_from_post_conn
     assert timed_out == (None, True)
     assert unknown == (None, True)
     assert ok == ({"ok": 1}, True)
-
-
-def test_query_windows_pipe_with_status_classifies_absent_vs_timeout(home: Path, monkeypatch):
-    """Windows pipe helper treats absent/inaccessible pipe as ``reached=False`` and timeout/hang
-    as ``reached=True``."""
-    import threading
-
-    from gateway import control_socket
-
-    monkeypatch.setattr(
-        "gateway.runtime_bootstrap_windows.query_runtime_control",
-        lambda *_a: (_ for _ in ()).throw(FileNotFoundError("runtime control pipe absent")),
-    )
-    assert control_socket._query_windows_pipe_with_status(home, b"{}\n", 0.5) == (None, False)
-
-    monkeypatch.setattr(
-        "gateway.runtime_bootstrap_windows.query_runtime_control",
-        lambda *_a: (_ for _ in ()).throw(PermissionError("runtime control pipe inaccessible")),
-    )
-    assert control_socket._query_windows_pipe_with_status(home, b"{}\n", 0.5) == (None, False)
-
-    monkeypatch.setattr(
-        "gateway.runtime_bootstrap_windows.query_runtime_control",
-        lambda *_a: (_ for _ in ()).throw(TimeoutError("runtime control deadline exceeded")),
-    )
-    assert control_socket._query_windows_pipe_with_status(home, b"{}\n", 0.5) == (None, True)
-
-    released = threading.Event()
-    monkeypatch.setattr(
-        "gateway.runtime_bootstrap_windows.query_runtime_control",
-        lambda *_a: (released.wait(10), b"")[1],
-    )
-    try:
-        assert control_socket._query_windows_pipe_with_status(home, b"{}\n", 0.2) == (None, True)
-    finally:
-        released.set()
-
-    raw = b'{"ok":true,"result":{"pid":1}}\n'
-    monkeypatch.setattr("gateway.runtime_bootstrap_windows.query_runtime_control", lambda *_a: raw)
-    assert control_socket._query_windows_pipe_with_status(home, b"{}\n", 0.5) == (raw, True)

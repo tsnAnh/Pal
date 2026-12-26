@@ -8,7 +8,6 @@ import subprocess
 import sys
 
 from hermes_cli._subprocess_compat import (
-    _WINDOWS_GATEWAY_BREAKAWAY_ENV,
     windows_detach_popen_kwargs,
 )
 from hermes_cli.gateway_launchd_runtime import GatewayJob, start_gateway_job
@@ -166,13 +165,6 @@ def spawn_unmanaged_gateway(profile_home: Path, *, deadline: float, idle_exit: b
     # dotenv would otherwise become the default daemon's frozen launch env (host_gateway_child_env).
     from terminal_backends.local import gateway_child_env
     env = gateway_child_env(home, base=dict(os.environ))
-    if sys.platform == "win32":
-        from hermes_cli.gateway_windows import windowless_gateway_restart_spec
-        command, _, overlay = windowless_gateway_restart_spec(command)
-        if not overlay:
-            raise RuntimeStartError("windows_interpreter_unavailable")
-        env.update(overlay)
-        env[_WINDOWS_GATEWAY_BREAKAWAY_ENV] = "1"
     env.update(HERMES_HOME=str(home), HERMES_GATEWAY_DETACHED="1", PYTHONIOENCODING="utf-8")
     # Profile selection is the explicit home, not the invoking client's display
     # name. Launch-only approval/context/config flags ride the launching session's frozen

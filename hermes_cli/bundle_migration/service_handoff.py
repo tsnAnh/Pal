@@ -18,8 +18,6 @@ from hermes_cli.bundle_migration.pending_state import (
     record_pending_reregister_service,
 )
 from hermes_cli.bundle_migration.services import (
-    _windows_task_absent_via_csv,
-    check_windows_task_ownership,
     find_foreign_target_service,
 )
 
@@ -54,15 +52,6 @@ def _preflight_service_removability(
                 warnings.append(f"Service definition {svc.path} is in a read-only or unwritable directory.")
                 blockers.append(f"{svc.kind}:{svc.identifier}")
             continue
-        if svc.kind == "windows_task" and platform == "win32" and svc.hermes_home:
-            conflict = check_windows_task_ownership(svc.identifier, Path(svc.hermes_home))
-            if conflict is not None:
-                _, foreign_home = conflict
-                warnings.append(
-                    f"Refusing to remove Scheduled Task {svc.identifier}: live task belongs to another "
-                    f"Hermes home ({foreign_home})."
-                )
-                blockers.append(f"{svc.kind}:{svc.identifier}")
     return blockers
 
 
@@ -74,8 +63,6 @@ def _stop_and_remove_service_checked(
         return _remove_systemd_service_checked(svc, warnings)
     if svc.kind in {"launchd_gateway", "launchd_dashboard"} and platform == "darwin":
         return (_remove_launchd_service(svc, warnings), False)
-    if svc.kind in {"windows_task", "windows_startup"} and platform == "win32":
-        return _remove_windows_service_checked(svc, warnings)
     return (False, True)
 
 
@@ -142,107 +129,6 @@ def _remove_launchd_service(svc: SourceServiceRef, warnings: list[str]) -> bool:
             warnings.append(f"Could not remove LaunchAgent {svc.path}: {exc}")
             return False
     return True
-
-
-_WIN_TASK_NOT_FOUND_HINTS = (
-    "cannot find the file",
-    "cannot find the path",
-    "does not exist",
-)
-
-
-def _windows_task_exists(task_name: str) -> bool | None:
-    """Return True if *task_name* exists, False ONLY on confirmed absence, None if inconclusive."""
-    try:
-        proc = subprocess.run(
-            ["schtasks.exe", "/Query", "/TN", task_name],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_SUBPROCESS_TIMEOUT_S,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode == 0:
-        return True
-    absent = _windows_task_absent_via_csv(task_name)
-    if absent is True:
-        return False
-    if absent is False:
-        return True
-    output = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
-    if "access is denied" in output:
-        return None
-    if any(hint in output for hint in _WIN_TASK_NOT_FOUND_HINTS):
-        return False
-    return None
-
-
-def _remove_windows_service_checked(svc: SourceServiceRef, warnings: list[str]) -> tuple[bool, bool]:
-    if svc.kind == "windows_task":
-        if svc.hermes_home:
-            conflict = check_windows_task_ownership(svc.identifier, Path(svc.hermes_home))
-            if conflict is not None:
-                _, foreign_home = conflict
-                warnings.append(
-                    f"Refusing to remove Scheduled Task {svc.identifier}: live task belongs to another "
-                    f"Hermes home ({foreign_home})."
-                )
-                return (False, True)
-        try:
-            subprocess.run(
-                ["schtasks.exe", "/End", "/TN", svc.identifier],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                timeout=_SUBPROCESS_TIMEOUT_S,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            warnings.append(f"Could not stop Scheduled Task {svc.identifier}: {exc}")
-            # /Delete was never attempted, so the task remains intact (safe to roll back fresh WAL).
-            return (False, True)
-        try:
-            delete_proc = subprocess.run(
-                ["schtasks.exe", "/Delete", "/TN", svc.identifier, "/F"],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=_SUBPROCESS_TIMEOUT_S,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            warnings.append(f"Could not remove Scheduled Task {svc.identifier}: {exc}")
-            # Keep launcher files intact so a retry can still rediscover the Scheduled Task.
-            return (False, False)
-        if delete_proc.returncode != 0:
-            still_exists = _windows_task_exists(svc.identifier)
-            if still_exists is not False:
-                detail = (delete_proc.stderr or delete_proc.stdout or f"exit {delete_proc.returncode}").strip()
-                warnings.append(f"Could not remove Scheduled Task {svc.identifier}: {detail}")
-                return (False, False)
-    if svc.path:
-        script = Path(svc.path)
-        targets = [script.with_suffix(s) for s in (".vbs", ".cmd")] if svc.kind == "windows_task" else [script]
-        unlink_failed = False
-        for target in targets:
-            try:
-                target.unlink(missing_ok=True)
-            except OSError as exc:
-                warnings.append(f"Could not remove Windows launcher {target}: {exc}")
-                unlink_failed = True
-        if unlink_failed:
-            return (False, False)
-    return (True, False)
-
-
-def _remove_windows_service(svc: SourceServiceRef, warnings: list[str]) -> bool:
-    removed_ok, _ = _remove_windows_service_checked(svc, warnings)
-    return removed_ok
 
 
 def _write_planned_stop_markers(pid: int, start_time: float | None, hermes_home: Path) -> None:
@@ -338,7 +224,7 @@ def _stop_source_gateway_pids(
     targets: list[tuple[int, float | None]] = []
     for pid in pids:
         if not _pid_exists(pid):
-            # Already exited (e.g. stopped cleanly by systemctl/launchctl/schtasks in step 1).
+            # Already exited (e.g. stopped cleanly by systemctl/launchctl in step 1).
             stopped.append(pid)
             continue
         roots_to_check = (
@@ -439,10 +325,8 @@ def _default_reregister_service(profile: str, *, system: bool, hermes_home: Path
         return False
 
 
-def _service_still_present_after_failed_remove(svc: SourceServiceRef, platform: str) -> bool:
+def _service_still_present_after_failed_remove(svc: SourceServiceRef) -> bool:
     """True when a failed removal confirmed the original service definition is still intact."""
-    if svc.kind == "windows_task" and platform == "win32":
-        return _windows_task_exists(svc.identifier) is True
     if svc.path:
         p = Path(svc.path)
         return p.exists() or p.is_symlink()
@@ -492,7 +376,7 @@ def _remove_source_services(
                 is_gateway
                 and re_register_service
                 and not already_present
-                and (refused_before_delete or _service_still_present_after_failed_remove(svc, platform))
+                and (refused_before_delete or _service_still_present_after_failed_remove(svc))
             ):
                 if not clear_pending_reregister_service(home, entry):
                     warnings.append(

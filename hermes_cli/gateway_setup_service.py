@@ -114,7 +114,7 @@ def with_service_choice(cmd_gateway):
                     target_system = gw._select_systemd_scope(getattr(args, "system", False))
             cmd_gateway(args)
         if decline and not is_managed():
-            # Never record an opt-out the host does not honour (e.g. a task Windows kept).
+            # Never record an opt-out the host does not honour.
             # --keep-running already verified the targeted scope inside disable_login_service.
             if args.gateway_command == "uninstall" and not keep_running:
                 backend = None if gw._service_mgmt_blocked() else gw._service_backend()
@@ -131,8 +131,7 @@ def with_service_choice(cmd_gateway):
 
 def disable_login_service(args) -> None:
     """``gateway uninstall --keep-running``: turn off login start; the live gateway keeps running.
-    systemd disables the unit (no stop), launchd drops the plist (no bootout), Windows removes the
-    Scheduled Task and Startup launcher (neither stops the gateway). Exits 1 if login start stays on
+    systemd disables the unit (no stop), launchd drops the plist (no bootout). Exits 1 if login start stays on
     for the scope it targeted (systemd checks only that scope, never the other one)."""
     from hermes_cli import gateway as gw
 
@@ -151,11 +150,6 @@ def disable_login_service(args) -> None:
         gw.gateway_service_owner.refuse_foreign_launchd_plist("uninstall")
         gw.get_launchd_plist_path().unlink(missing_ok=True)
         still_on = _probe_login_enabled(gw, backend, warning=probe_warning)
-    elif backend == "windows":
-        if gw._gw_windows().uninstall() is False:
-            still_on = True
-        else:
-            still_on = _probe_login_enabled(gw, backend, warning=probe_warning)
     if still_on is True:
         gw.print_error("Could not turn off start at login; the gateway service is still enabled.")
         raise SystemExit(1)
@@ -200,8 +194,7 @@ def _launchd_login_enabled(gw) -> bool:
 
 def service_enabled(backend: str | None, *, system: bool | None = None) -> bool:
     """Login start is actually on: an enabled systemd unit (either scope, or only the given
-    ``system`` scope), a launchd plist whose label is not ``launchctl disable``d, or a Windows
-    Scheduled Task / Startup launcher. An installed but disabled unit is False; a probe that fails
+    ``system`` scope), or a launchd plist whose label is not ``launchctl disable``d. An installed but disabled unit is False; a probe that fails
     (timeout, OSError, unexpected nonzero exit) raises."""
     from hermes_cli import gateway as gw
 
@@ -210,8 +203,6 @@ def service_enabled(backend: str | None, *, system: bool | None = None) -> bool:
         return any(_systemd_unit_enabled(gw, scope) for scope in scopes)
     if backend == "launchd":
         return _launchd_login_enabled(gw)
-    if backend == "windows":
-        return bool(gw._gw_windows().is_installed())
     return False
 
 
@@ -229,7 +220,7 @@ def ensure_gateway_service(context: str = "setup", *, interactive: bool = False,
         gw.print_info("Run hermes gateway run as the container main process; use a Docker restart policy for persistence.")
         return False
     supports_systemd = gw.supports_systemd_services()
-    if not (supports_systemd or gw.is_macos() or gw.is_windows()):
+    if not (supports_systemd or gw.is_macos()):
         gw.print_info("No supported service manager found. Run: hermes gateway run")
         return False
     try:
@@ -249,11 +240,8 @@ def ensure_gateway_service(context: str = "setup", *, interactive: bool = False,
                 return False
             if supports_systemd:
                 gw.systemd_install(force=False, non_interactive=True)
-            elif gw.is_macos():
-                gw.launchd_install(force=False)
             else:
-                # Setup's default-ON offer never springs a UAC prompt: non-admin falls back to Startup.
-                gw._gw_windows().install(force=False, start_now=True, start_on_login=True, offer_elevation=False)
+                gw.launchd_install(force=False)
             # Installers can refuse without raising (e.g. temporary-home guard).
             if not gw._is_service_installed():
                 gw.print_warning("Gateway service install did not complete. Retry: hermes gateway install")
@@ -261,10 +249,8 @@ def ensure_gateway_service(context: str = "setup", *, interactive: bool = False,
             record_service_choice("install", config)
         if supports_systemd:
             gw.systemd_start()
-        elif gw.is_macos():
-            gw.launchd_start()
         else:
-            gw._gw_windows().start()
+            gw.launchd_start()
         gw.print_success("Hermes is running in the background (routines and phone connections).")
         return True
     except gw.UserSystemdUnavailableError as exc:
@@ -421,18 +407,6 @@ def service_unavailable_reason() -> str | None:
     backend = gw._service_backend()
     if backend is None:
         return "unsupported"
-    if backend == "windows":
-        try:
-            from hermes_cli.gateway_windows_store import (
-                AliasUnavailable, _python, is_packaged_program, logon_program,
-            )
-            python = _python()
-            if is_packaged_program(python):
-                logon_program(python)
-        except AliasUnavailable:
-            return "alias_unavailable"
-        except Exception:
-            logger.debug("Store alias probe failed", exc_info=True)
     return None
 
 
@@ -477,15 +451,13 @@ def _wizard_install_service(backend: str) -> None:
         scope, did_install = None, True
         if backend == "systemd":
             scope, did_install = gw.install_linux_gateway_from_setup(force=False, enable_on_startup=True)
-        elif backend == "launchd":
-            gw.launchd_install(force=False)
         else:
-            gw._gw_windows().install(force=False, start_now=start_now, start_on_login=True)
+            gw.launchd_install(force=False)
         if not did_install or not gw._is_service_installed():
             gw.print_warning("Gateway service install did not complete. Retry: hermes gateway install")
             return
         record_service_choice("install")
-        if start_now and backend != "windows":
+        if start_now:
             gw._setup_service_action("start", failed_label="Start failed", system=scope == "system")
     except (subprocess.CalledProcessError, SystemExit) as exc:
         gw.print_error(f"Install failed: {exc}")

@@ -444,8 +444,7 @@ def read_token(role: str) -> str:
 
     This is the handle an attaching client uses when the backend is auth-gated and therefore
     withholds its token from an unauthenticated ``GET /``. Confidentiality is enforced at WRITE
-    time by :func:`_write_private_text` (POSIX ``0o600``; an owner+SYSTEM-only protected DACL on
-    Windows, where mode bits set no ACLs at all). Reading it is therefore evidence of, not proof
+    time by :func:`_write_private_text` (``0o600``). Reading it is therefore evidence of, not proof
     of, same-OS-user authority — the authority boundary the host lock is scoped to.
     """
     try:
@@ -467,19 +466,7 @@ def record_token_is_consistent(record: HostRecord) -> bool:
 
 
 def _write_private_text(path: Path, text: str) -> None:
-    """Create/replace ``path`` with owner-only content.
-
-    POSIX: ``0o600`` via tmp + atomic replace. Windows: mode bits set NO ACLs, so the same
-    ``os.open`` would leave a live session token readable by whatever the inherited DACL grants;
-    the SSH runtime's protected owner+SYSTEM DACL writer is the repo's primitive for exactly this
-    credential class and is reused here. It also replaces in place, because ``os.replace`` onto a
-    token file another process still holds open fails on Windows.
-    """
-    if sys.platform == "win32":
-        from hermes_cli.windows_ssh_runtime import write_private_file
-
-        write_private_file(path, text.encode("utf-8"))
-        return
+    """Create/replace ``path`` with owner-only content: ``0o600`` via tmp + atomic replace."""
     # A fresh, exclusively created temp (mkstemp: O_CREAT|O_EXCL, 0o600): an inode left at a
     # predictable name cannot carry its own permissions into the token file.
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")

@@ -351,81 +351,6 @@ def test_write_ahead_pending_reregister_persists_before_removal_and_aborts_on_wr
     assert saw_wal_before_delete is True
     assert not pending_reregister_path(hermes_home).exists()
 
-    # 3. If a Windows Scheduled Task is unreadable/foreign before delete, pre-delete refusal rolls back fresh WAL
-    #    even when a follow-up existence query is inconclusive (None); post-delete inconclusive retains WAL (A3).
-    win_vbs = hermes_home / "gateway-service" / "Hermes_Gateway.vbs"
-    win_vbs.parent.mkdir(parents=True, exist_ok=True)
-    win_vbs.write_bytes(f'env.Item("HERMES_HOME") = "{hermes_home}"\r\n'.encode("utf-16"))
-    win_ref = handoff_mod.SourceServiceRef(
-        kind="windows_task",
-        profile="default",
-        identifier="Hermes_Gateway",
-        path=str(win_vbs),
-        hermes_home=str(hermes_home),
-    )
-    monkeypatch.setattr(
-        handoff_mod,
-        "check_windows_task_ownership",
-        lambda _name, _h: (Path("schtasks:Hermes_Gateway"), Path("<unreadable>")),
-    )
-    monkeypatch.setattr(handoff_mod, "_windows_task_exists", lambda _name: None)
-    warnings_win: list[str] = []
-    removed_win, to_rereg_win = handoff_mod._remove_source_services(
-        (win_ref,),
-        home=hermes_home,
-        platform="win32",
-        re_register_service=True,
-        remove_service_fn=None,
-        warnings=warnings_win,
-    )
-    assert removed_win == []
-    assert to_rereg_win == []
-    assert win_vbs.exists()
-    assert not pending_reregister_path(hermes_home).exists()
-
-    # 4. If deletion WAS attempted and failed with an inconclusive existence query (None), retain WAL (A3).
-    import subprocess as _subproc
-
-    monkeypatch.setattr(handoff_mod, "check_windows_task_ownership", lambda _name, _h: None)
-    monkeypatch.setattr(
-        handoff_mod.subprocess,
-        "run",
-        lambda cmd, **_kw: _subproc.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: Access is denied."),
-    )
-    removed_win2, to_rereg_win2 = handoff_mod._remove_source_services(
-        (win_ref,),
-        home=hermes_home,
-        platform="win32",
-        re_register_service=True,
-        remove_service_fn=None,
-        warnings=[],
-    )
-    assert removed_win2 == []
-    assert to_rereg_win2 == []
-    assert pending_reregister_path(hermes_home).exists()
-    pending_reregister_path(hermes_home).unlink()
-
-    # 5. If `schtasks /End` itself times out before `/Delete` is ever invoked, roll back fresh WAL even
-    #    when existence probe is inconclusive (A8).
-    def _timeout_on_end(cmd, **_kw):
-        if "/End" in cmd:
-            raise _subproc.TimeoutExpired(cmd, 30.0)
-        raise AssertionError("/Delete must not run after /End timed out")
-
-    monkeypatch.setattr(handoff_mod.subprocess, "run", _timeout_on_end)
-    removed_win3, to_rereg_win3 = handoff_mod._remove_source_services(
-        (win_ref,),
-        home=hermes_home,
-        platform="win32",
-        re_register_service=True,
-        remove_service_fn=None,
-        warnings=[],
-    )
-    assert removed_win3 == []
-    assert to_rereg_win3 == []
-    assert not pending_reregister_path(hermes_home).exists()
-
-
 
 @pytest.mark.platforms("linux")
 def test_non_root_systemd_system_refusal_rolls_back_fresh_wal(
@@ -458,61 +383,6 @@ def test_non_root_systemd_system_refusal_rolls_back_fresh_wal(
     assert to_rereg_sys == []
     assert sys_unit.exists()
     assert not pending_reregister_path(hermes_home).exists()
-
-
-
-def test_windows_service_removal_fails_honestly_and_retains_launcher_on_task_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import subprocess
-    import hermes_cli.bundle_migration.service_handoff as handoff_mod
-    from hermes_cli.bundle_migration.models import SourceServiceRef
-
-    launcher = tmp_path / "Hermes_Gateway.vbs"
-    launcher.write_text("WScript.Quit 0\n", encoding="utf-8")
-    svc = SourceServiceRef(kind="windows_task", profile="default", identifier="Hermes_Gateway", path=str(launcher))
-
-    # 1. Task deletion fails AND task still exists -> returns False, keeps launcher for rediscovery.
-    def _fake_run_still_exists(cmd, **_kw):
-        if "/Delete" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: Access is denied.")
-        if "/Query" in cmd:
-            return subprocess.CompletedProcess(cmd, 0, stdout="Hermes_Gateway", stderr="")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    monkeypatch.setattr(handoff_mod.subprocess, "run", _fake_run_still_exists)
-    warnings: list[str] = []
-    assert handoff_mod._remove_windows_service(svc, warnings) is False
-    assert launcher.exists()
-    assert any("Access is denied" in w for w in warnings)
-
-    # 2. Task deletion returns non-zero ONLY because task is already absent -> deletes launcher and returns True.
-    def _fake_run_already_absent(cmd, **_kw):
-        if "/Delete" in cmd or "/Query" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: The system cannot find the file.")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    monkeypatch.setattr(handoff_mod.subprocess, "run", _fake_run_already_absent)
-    warnings2: list[str] = []
-    assert handoff_mod._remove_windows_service(svc, warnings2) is True
-    assert not launcher.exists()
-
-    # 3. Startup launcher unlink failure -> returns False.
-    startup_script = tmp_path / "Hermes_Gateway_Startup.vbs"
-    startup_script.write_text("WScript.Quit 0\n", encoding="utf-8")
-    startup_svc = SourceServiceRef(
-        kind="windows_startup", profile="default", identifier="Hermes_Gateway_Startup", path=str(startup_script)
-    )
-    orig_unlink = Path.unlink
-
-    def _fail_unlink(self: Path, *args, **kwargs):
-        if self == startup_script:
-            raise PermissionError("locked")
-        return orig_unlink(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "unlink", _fail_unlink)
-    warnings3: list[str] = []
-    assert handoff_mod._remove_windows_service(startup_svc, warnings3) is False
 
 
 
@@ -618,21 +488,11 @@ def test_astra_r2_partial_removal_retains_wal_query_access_denied_preserves_laun
     assert res_partial.ok is False
     assert len(load_pending_reregister_services(hermes_home)) == 1
 
-    # A2: When both schtasks /Delete and /Query fail with Access is denied, preserve launcher & return False.
-    launcher = tmp_path / "Hermes_Gateway_Denied.vbs"
-    launcher.write_text("WScript.Quit 0\n", encoding="utf-8")
-    win_svc = SourceServiceRef(
-        kind="windows_task", profile="default", identifier="Hermes_Gateway_Denied", path=str(launcher)
+    monkeypatch.setattr(
+        handoff_mod.subprocess,
+        "run",
+        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: Access is denied."),
     )
-
-    def _fake_access_denied(cmd, **_kw):
-        if "/Delete" in cmd or "/Query" in cmd:
-            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: Access is denied.")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    monkeypatch.setattr(handoff_mod.subprocess, "run", _fake_access_denied)
-    assert handoff_mod._remove_windows_service(win_svc, []) is False
-    assert launcher.exists(), "inconclusive /Query (Access denied) must preserve launcher"
 
     # A6: Single-quoted '$1' and joined "$*" MUST NOT match checkout path in sh -c wrapper.
     spaced_checkout = tmp_path / "quoted check"
@@ -701,4 +561,3 @@ def test_astra_r2_partial_removal_retains_wal_query_access_denied_preserves_laun
     )
     assert res_clear_fail_rereg.ok is False
     assert res_clear_fail_rereg.status == "failed"
-

@@ -42,15 +42,12 @@ from hermes_cli.update_abort_recovery import (
 from hermes_cli.update_cmd_windows import (
     _HOLDER_VALUE_FLAGS_FALLBACK,
     _cold_start_windows_gateway_after_update, _desktop_owns_gateway_lifecycle,
-    _detect_venv_python_processes, _hermes_holder_subcommand, _holder_value_flags,
-    _holder_value_flags_cache, _looks_like_desktop_control_plane,
+    _hermes_holder_subcommand, _holder_value_flags, _holder_value_flags_cache,
     _pause_windows_gateways_for_update,
     _refresh_bootstrap_cache_scripts, _refresh_windows_gateway_launchers,
     _refuse_gateway_ancestor_tree_kill,
-    _restore_windows_gateway_service, _resume_windows_gateways_after_update,
-    _resume_windows_gateways_and_merge_outcome, _self_and_non_gateway_ancestor_pids,
-    _start_windows_gateway_service,
-    _stop_windows_gateway_service, _venv_launcher_ancestors,
+    _resume_windows_gateways_after_update,
+    _resume_windows_gateways_and_merge_outcome, _venv_launcher_ancestors,
     _wait_for_windows_update_gateway_exit, _write_update_planned_stop_marker)
 from hermes_cli.update_cmd_fleet import (
     _FLEET_RESTART_PENDING_NAME, _FRESH_RESTART_SUPERVISORS, _GatewayRestartOutcome,
@@ -92,7 +89,8 @@ from hermes_cli.update_cmd_validation import (
 from hermes_cli.old_updater_deps import (
     _capture_active_lazy_features, _npm_lockfile_changed, _path_uid,
     _rebuild_desktop_after_update, _refresh_active_lazy_features,
-    _refresh_active_memory_provider_dependencies, _update_node_dependencies,
+    _refresh_active_memory_provider_dependencies, _restore_windows_gateway_service,
+    _start_windows_gateway_service, _stop_windows_gateway_service, _update_node_dependencies,
     _write_update_incomplete_marker)
 from hermes_cli.update_cmd_git import (
     OFFICIAL_REPO_URL, OFFICIAL_REPO_URLS, SKIP_UPSTREAM_PROMPT_FILE, _ORPHAN_RESCUE_REFS_TO_KEEP,
@@ -1780,11 +1778,11 @@ def _apply_pulled_update(
 
 
 def _pause_gateways_for_update(opts):
-    """Windows pauses here (venv locks); Linux/macOS only arm a pause the commit point performs."""
+    """Arm the pause the commit point performs."""
     try:
         return _m()._pause_windows_gateways_for_update() or _posix_pause.arm_pause(
             no_gateway_restart=opts.no_gateway_restart, force=opts.force)
-    except RuntimeError:  # update_cmd_windows._abort_on_error / ServicePauseFailed: nothing moved
+    except RuntimeError:  # nothing moved
         _record_stop("gateway_pause_failed")
         raise
 
