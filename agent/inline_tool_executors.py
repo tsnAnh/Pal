@@ -259,7 +259,10 @@ def _scope_in_connected_mcp_servers(agent, result: Any) -> None:
 
 
 def _text_beside_ask(agent, ctx: InlineToolContext) -> str:
-    turns = [message for message in ctx.messages or () if message.get("role") == "assistant"]
+    from agent.conversation_compression import _is_real_user_message
+    messages = list(ctx.messages or ())
+    since = max((i for i, message in enumerate(messages) if _is_real_user_message(message)), default=-1)
+    turns = [message for message in messages[since + 1:] if message.get("role") == "assistant"]
     asking = next((i for i in range(len(turns) - 1, -1, -1)
                    if any(call.get("id") == ctx.tool_call_id for call in turns[i].get("tool_calls") or ())),
                   len(turns) - 1)

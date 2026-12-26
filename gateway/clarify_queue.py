@@ -30,6 +30,7 @@ from persistence.core.errors import AuthorityRefusal
 from tools import owner_decisions
 from bots.roster_probe import BOT_CHAT_TITLE
 from approval.clarify_gateway import labelled_answer, resolve_clarify_timeout
+from bots.failure_reasons import HELD_NOT_SENT
 from bots.dm_coordination import ScheduledRun, scheduled_run
 from tools.clarify_tool import clean_answer
 from utils import atomic_json_write
@@ -38,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 PENDING_LIMIT = 25
 SWEEP_SECONDS = 5.0
-DETAILS_HOLD_SECONDS = 120.0
 ANSWER_LIMIT = 16384
 _ID = re.compile(r"cq-[0-9a-f]{16}")
 QUEUED = ("[Queued for the owner; the answer will come back as a new message in your Bot Chat. "
@@ -61,7 +61,15 @@ _ORIGIN_LABELS = {
 }
 _WEBHOOK_ORIGINS = frozenset({"webhook"})
 _POST_PENDING = frozenset({"queued", "claimed"})
+_PASSING_REFUSALS = frozenset({HELD_NOT_SENT, "runtime_draining", "storage_unavailable"})
 _NAME_LIMIT = 200
+_SUBJECT_LIMIT = 80
+
+
+class Post(StrEnum):
+    PENDING = "pending"
+    LANDED = "landed"
+    LOST = "lost"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +87,22 @@ class Question:
     message: str | None = None
     savable: bool = True
     details: dict | None = None
+    context: str | None = None
+    in_chat: bool = False
+
+    @property
+    def subject(self) -> str:
+        line = next((line for raw in (self.context or "").splitlines()
+                     if (line := " ".join(raw.split()).lstrip("#*->` "))), "")
+        return line if len(line) <= _SUBJECT_LIMIT else line[:_SUBJECT_LIMIT - 1].rstrip() + "…"
+
+    @property
+    def titled(self) -> str:
+        return f"{self.subject}: {self.question}" if self.subject else self.question
+
+    @property
+    def card_text(self) -> str:
+        return self.question if self.in_chat or not self.context else f"{self.context}\n\n{self.question}"
 
     @classmethod
     def parse(cls, raw: dict) -> Question:
@@ -161,8 +185,9 @@ def _write(root: Path, record: Question) -> None:
     fields = asdict(record)
     if record.savable:  # a rolled-back build refuses unknown fields, so only the rare False is written
         del fields["savable"]
-    if record.details is None:
-        del fields["details"]
+    for name in ("details", "context", "in_chat"):  # unset ones stay out for the same rollback reason
+        if not fields[name]:
+            del fields[name]
     atomic_json_write(root / f"{record.prompt_id}.json", fields, mode=0o600)
 
 
@@ -180,14 +205,12 @@ def _timeout_seconds(home: Path) -> int:
     return resolve_clarify_timeout(load_user_config_effective(home / "config.yaml"))
 
 
-def _details_post(origin: Origin, run: ScheduledRun | None, batch_id: str, details: str) -> dict | None:
+def _details_post(origin: Origin, run: ScheduledRun | None, batch_id: str, text: str | None) -> dict | None:
     """A scheduled run's own text is for the agent only: what it wrote beside its ask is posted to the owner's chat."""
-    if origin is not Origin.CRON or run is None:
+    if origin is not Origin.CRON or run is None or not text:
         return None
-    from gateway.run import _redact_approval_command
-    text = _redact_approval_command(details).strip()
     return {"job_id": run.job_id, "execution_id": f"ask:{batch_id}", "name": run.title[:_NAME_LIMIT],
-            "text": text} if text else None
+            "text": text}
 
 
 def enqueue(home, origin: Origin, questions: list[dict], details: str = "",
@@ -198,12 +221,14 @@ def enqueue(home, origin: Origin, questions: list[dict], details: str = "",
     authority, loop = bound
     home = _home(authority)
     now, timeout, batch_id = time.time(), _timeout_seconds(home), secrets.token_hex(8)
-    post = _details_post(origin, run, batch_id, details)
+    from gateway.run import _redact_approval_command
+    context = _redact_approval_command(details).strip() or None
+    post = _details_post(origin, run, batch_id, context)
     records = [Question(
         prompt_id=f"cq-{secrets.token_hex(8)}", batch_id=batch_id, position=position, origin=origin,
         question=entry["question"], choices=tuple(entry["choices"] or ()), multi_select=bool(entry["multi_select"]),
         created_at=now, expires_at=now + timeout if timeout > 0 else None, remind_at=now + STUCK_AFTER_SECONDS,
-        savable=entry.get("savable", True), details=post if position == 0 else None,
+        savable=entry.get("savable", True), details=post if position == 0 else None, context=context,
     ) for position, entry in enumerate(questions)]
     with _locked(home) as root:
         if len(_pending(home)) + len(records) > PENDING_LIMIT:
@@ -218,7 +243,7 @@ def enqueue(home, origin: Origin, questions: list[dict], details: str = "",
 def _card(record: Question, name: str, generation: int, now: float) -> dict:
     from gateway.run import _redact_approval_command
     card = {"kind": "clarify", "prompt_id": record.prompt_id, "execution_generation": generation,
-            "question": _redact_approval_command(f"{name}: {record.question}"),
+            "question": _redact_approval_command(f"{name}: {record.card_text}"),
             "choices": [_redact_approval_command(choice) for choice in record.choices],
             "multi_select": record.multi_select}
     if record.expires_at is not None:
@@ -260,7 +285,7 @@ def _announce(authority, records: list[Question]) -> None:
             _publish(authority, "clarify.request", partial(_card, record, name, now=now))
         chat = bot_chat(authority)
         if chat is not None:
-            waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY, records[0].question,
+            waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY, records[0].titled,
                             len(records) - 1)
 
 
@@ -275,35 +300,43 @@ async def _release_logged(authority) -> None:
 async def release_held(authority) -> None:
     home = _home(authority)
     for record in [record for record in _pending(home) if record.details is not None]:
-        if await _details_settled(authority, record):
-            _show(authority, home, record)
+        post = await _post_state(authority, record)
+        if post is not Post.PENDING:
+            _show(authority, home, record, in_chat=post is Post.LANDED)
 
 
 def _details_key(record: Question) -> str:
     return hashlib.sha256(f"clarify-details:{record.batch_id}".encode()).hexdigest()
 
 
-async def _details_settled(authority, record: Question) -> bool:
-    if time.time() >= record.created_at + DETAILS_HOLD_SECONDS:
-        logger.warning("Details of queued batch %s did not post in time; showing its card without waiting",
-                       record.batch_id)
-        return True
+async def _post_state(authority, record: Question) -> Post:
     try:
         receipt = await bot_delivery(authority, {
             "id": _details_key(record), "message": record.details["text"], "cron_delivery": record.details})
     except AuthorityRefusal as exc:
-        logger.debug("Details of queued batch %s wait for a retry (%s)", record.batch_id, exc.reason)
-        return False
-    return receipt.get("refused") is True or receipt["status"] not in _POST_PENDING
+        logger.debug("Details of queued batch %s were not posted (%s)", record.batch_id, exc.reason)
+        return Post.PENDING if exc.reason in _PASSING_REFUSALS else Post.LOST
+    except Exception:
+        logger.warning("Details of queued batch %s have an unknown outcome", record.batch_id, exc_info=True)
+        return Post.LOST
+    if receipt.get("refused") is not True and receipt["status"] in _POST_PENDING:
+        return Post.PENDING
+    return Post.LANDED if receipt["status"] == "settled" else Post.LOST
 
 
-def _show(authority, home: Path, record: Question) -> None:
+def _show(authority, home: Path, record: Question, *, in_chat: bool) -> None:
     with _locked(home) as root:
         current = _read(root / f"{record.prompt_id}.json")
         if current is None or current.details is None:
             return
-        _write(root, replace(current, details=None))
-        batch = [other for other in _records(root) if other.batch_id == current.batch_id and other.message is None]
+        now = time.time()
+        held = [other for other in _records(root) if other.batch_id == current.batch_id and other.message is None]
+        batch = [replace(
+            other, details=None, context=other.context or current.details["text"], in_chat=in_chat,
+            expires_at=None if other.expires_at is None else now + other.expires_at - other.created_at,
+            remind_at=None if other.remind_at is None else now + STUCK_AFTER_SECONDS) for other in held]
+        for shown in reversed(batch):  # position 0 holds the batch, so it is released last
+            _write(root, shown)
     _announce(authority, batch)
 
 
@@ -330,7 +363,7 @@ def _remember(home: Path, record: Question, answer: str) -> None:
 
 def _message(record: Question, answer_line: str, still_waiting: int) -> str:
     return clarify_answer_message.compose(
-        record.prompt_id, _ORIGIN_LABELS[record.origin], record.question, answer_line, still_waiting,
+        record.prompt_id, _ORIGIN_LABELS[record.origin], record.titled, answer_line, still_waiting,
         untrusted=record.origin is Origin.WEBHOOK)
 
 
@@ -409,7 +442,7 @@ async def _remind(authority, home: Path, now: float) -> None:
         await reach.offer(home, reach.Offer(
             producer_key=f"clarify:{batch_id}", domain="clarify", kind=reach.OfferKind.NOTIFY,
             consent=reach.Consent.REQUESTED, title=f"{name} is still waiting for your answer",
-            body=f"Still waiting for your answer: {records[0].question}{more}",
+            body=f"Still waiting for your answer: {records[0].titled}{more}",
             lane=reach.DurableLane(session_id=chat.session_id)))
         with _locked(home) as root:
             for record in records:
@@ -422,7 +455,7 @@ async def sweep(authority, now: float) -> None:
     home = _home(authority)
     if not _root(home).is_dir():
         return
-    for record in _pending(home):
+    for record in _shown(home):
         if record.expired(now) and (settled := _resolve(home, record.prompt_id, None)):
             _withdraw(authority, settled[0])
     await deliver_resolved(authority)

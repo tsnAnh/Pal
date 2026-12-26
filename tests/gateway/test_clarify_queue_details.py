@@ -15,11 +15,12 @@ import pytest_asyncio
 
 from agent.agent_runtime_helpers import strip_think_blocks
 from agent.inline_tool_executors import INLINE_TOOL_EXECUTORS, InlineToolContext
-from gateway import clarify_queue
+from gateway import clarify_answer_message, clarify_queue
 from gateway.session_authorities import owner_scope
 from gateway.session_contract import SessionRef
 from gateway.session_cron import bind_owner, unbind_owner
 from gateway.session_cron_post import cron_post
+from persistence.core.errors import AuthorityRefusal
 from tests.fixtures.storage_read import transcript_rows
 from tests.gateway import test_peer_dm_bot_chat_headless as _headless_gateway
 from tests.gateway.test_bot_chat_unadoptable_local_title import _deliver
@@ -129,6 +130,15 @@ async def test_what_an_earlier_ask_already_showed_is_not_posted_again(owner):
 
 
 @pytest.mark.asyncio
+async def test_text_from_before_the_current_request_is_not_the_details(owner):
+    await _ask(owner, _turn('An unrelated earlier reply', call=False),
+               {'role': 'user', 'content': 'now something else'}, _turn(''))
+    card, = _cards(owner)
+    assert card['question'].endswith(': Go ahead with this?') and 'unrelated' not in card['question'], card
+    assert _posts(owner) == []
+
+
+@pytest.mark.asyncio
 async def test_secrets_in_the_details_never_reach_the_chat(owner):
     secret = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0' * 2
     await _ask(owner, _turn(f'The deploy token is {secret}. {DETAILS}'))
@@ -167,3 +177,135 @@ async def test_a_retried_post_lands_once_and_the_card_waits_for_it(owner):
     for _ in range(2):
         await _sweep(owner)
     assert [row['content'] for row in _assistant_rows(owner)] == [DETAILS] and len(_posts(owner)) == 1
+
+
+SUBJECT = 'CI TitoniumLab is still stuck'
+
+
+def _later(owner, seconds):
+    now = time.time
+    owner.monkeypatch.setattr(clarify_queue.time, 'time', lambda: now() + seconds)
+
+
+def _busy_chat(owner):
+    authority, schedule = owner.authority, owner.authority._schedule
+    owner.monkeypatch.setattr(authority, '_schedule', lambda ref: None)
+    return lambda: schedule(SessionRef(authority.profile_id, owner.chat))
+
+
+def _capture_notices(owner):
+    pushes, reminders = [], []
+    owner.monkeypatch.setattr(clarify_queue, 'waiting_on_user',
+                              lambda authority, session_id, prompt_id, kind, question='', more=0: pushes.append(question))
+
+    async def offer(home, offered):
+        reminders.append(offered.body)
+
+    owner.monkeypatch.setattr(clarify_queue.reach, 'offer', offer)
+    return pushes, reminders
+
+
+def _answer_message(owner, prompt_id):
+    owner.monkeypatch.setattr(clarify_queue, 'deliver_resolved', lambda authority: asyncio.sleep(0))
+    clarify_queue.answer(owner.authority, owner.chat, prompt_id, {'answer': 'Yes'})
+    path = owner.home / 'runtime' / 'clarify_queue' / f'{prompt_id}.json'
+    return json.loads(path.read_text(encoding='utf-8'))['message']
+
+
+def _enqueue(owner, origin, details=DETAILS):
+    questions = [{'question': 'Go ahead with this?', 'choices': ['Yes', 'No'], 'multi_select': False}]
+    return asyncio.to_thread(clarify_queue.enqueue, owner.home, origin, questions, details)
+
+
+@pytest.mark.asyncio
+async def test_a_busy_chat_holds_the_card_past_any_timer_and_its_clock_starts_when_shown(owner):
+    pushes, reminders = _capture_notices(owner)
+    release = _busy_chat(owner)
+    (owner.home / 'config.yaml').write_text('clarify:\n  timeout: 172800\n', encoding='utf-8')
+    await _ask(owner, _turn(DETAILS))
+    _later(owner, 10 * 86400)
+    for _ in range(3):
+        await _sweep(owner)
+    assert _cards(owner) == () and pushes == [] and reminders == [] and len(_posts(owner)) == 1
+    release()
+    card, = await _until_card(owner)
+    await _sweep(owner)
+    assert card['timeout_s'] > 172000 and reminders == [], card
+    assert card['question'].endswith(': Go ahead with this?') and DETAILS not in card['question'], card
+    assert len(pushes) == 1 and SUBJECT in pushes[0], pushes
+    _later(owner, 25 * 3600)
+    await _sweep(owner)
+    assert len(reminders) == 1 and SUBJECT in reminders[0], reminders
+    message = _answer_message(owner, card['prompt_id'])
+    assert SUBJECT in message and 'Go ahead with this?' in message, message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('receipt', [
+    {'status': 'failed', 'refused': True}, {'status': 'failed'}, {'status': 'cancelled'}, {'status': 'ambiguous'},
+    'unknown_execution', 'crash'])
+async def test_a_post_that_will_not_land_puts_the_details_on_the_card(owner, receipt):
+    async def delivery(authority, params):
+        if receipt == 'unknown_execution':
+            raise AuthorityRefusal(receipt)
+        if receipt == 'crash':
+            raise RuntimeError('mailbox unreadable')
+        return receipt
+
+    pushes, _ = _capture_notices(owner)
+    owner.monkeypatch.setattr(clarify_queue, 'bot_delivery', delivery)
+    await _ask(owner, _turn(DETAILS))
+    card, = await _until_card(owner)
+    assert card['question'].index(DETAILS) < card['question'].index('Go ahead with this?'), card
+    assert len(pushes) == 1 and SUBJECT in pushes[0], pushes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('reason', ['runtime_draining', 'runtime_coordination_required', 'storage_unavailable'])
+async def test_a_post_refused_for_the_moment_keeps_the_card_held(owner, reason):
+    async def delivery(authority, params):
+        raise AuthorityRefusal(reason)
+
+    owner.monkeypatch.setattr(clarify_queue, 'bot_delivery', delivery)
+    await _ask(owner, _turn(DETAILS))
+    _later(owner, 10 * 86400)
+    await _sweep(owner)
+    assert _cards(owner) == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('origin', [clarify_queue.Origin.WEBHOOK, clarify_queue.Origin.CHILD,
+                                    clarify_queue.Origin.BOT, clarify_queue.Origin.OTHER])
+async def test_an_origin_with_no_post_carries_redacted_details_on_the_card(owner, origin):
+    secret = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0' * 2
+    pushes, _ = _capture_notices(owner)
+    await _enqueue(owner, origin, f'{DETAILS}\nThe deploy token is {secret}.')
+    card, = await _until_card(owner)
+    assert secret not in card['question'], card
+    assert card['question'].index('billing') < card['question'].index('Go ahead with this?'), card
+    assert _posts(owner) == [] and len(pushes) == 1 and SUBJECT in pushes[0] and secret not in pushes[0], pushes
+    message = _answer_message(owner, card['prompt_id'])
+    assert SUBJECT in message and secret not in message, message
+    assert (clarify_answer_message.UNTRUSTED in message) is (origin is clarify_queue.Origin.WEBHOOK), message
+
+
+@pytest.mark.asyncio
+async def test_a_restart_while_held_keeps_the_card_and_shows_it_once(owner):
+    pushes, _ = _capture_notices(owner)
+    release = _busy_chat(owner)
+    await _ask(owner, _turn(DETAILS))
+    await _sweep(owner)
+    unbind_owner(owner.authority)
+    bind_owner(owner.authority)
+    _later(owner, 10 * 86400)
+    await _sweep(owner)
+    assert _cards(owner) == ()
+    release()
+    await _until_card(owner)
+
+    async def released():
+        with owner_scope(owner.authority):
+            await clarify_queue.release_held(owner.authority)
+
+    await asyncio.gather(released(), released(), _sweep(owner))
+    assert len(_cards(owner)) == 1 and len(pushes) == 1 and len(_posts(owner)) == 1
