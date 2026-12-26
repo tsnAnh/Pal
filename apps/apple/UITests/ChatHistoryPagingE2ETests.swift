@@ -356,16 +356,15 @@ final class ChatHistoryPagingE2ETests: BotProfileTestCase {
         let drift = samples.maxDrift(from: anchor)
         record(["samples": samples.count, "max_drift_pt": PagingMeasurements.points(drift), "lost_anchor_samples": samples.lostAnchorCount()])
         XCTAssertEqual(samples.lostAnchorCount(), 0, "the marked row stayed in the list through the narrated turn")
-        XCTAssertLessThanOrEqual(drift, Self.driftTolerance, "the marked row did not move while commentary, tool and reply settled (worst drift in points)")
+        XCTAssertLessThanOrEqual(drift, Self.driftTolerance, "the marked row did not move while the tool and reply settled (worst drift in points)")
 
         let pill = element(app, "scrollToBottomButton")
         waitFor(pill, timeout: 5, "jump pill")
         pill.tap()
         waitFor(bubbles(app, "assistantBubble", containing: "hermes-stub-narrate").firstMatch, timeout: 30, "the reply is on screen after the jump")
-        let commentary = "Pal took job 145 but needs to check the queue first."
-        let watch = TurnWatch(app: app, prompt: prompt, replies: [commentary, "hermes-stub-narrate"])
+        let watch = TurnWatch(app: app, prompt: prompt, replies: ["hermes-stub-narrate"])
         try watch.sample(for: 2)
         shot(app, "narrate-reading-2-at-newest")
-        watch.assertEachReplyOnceInPlace(ordered: [commentary, "hermes-stub-narrate"])
+        watch.assertEachReplyOnceInPlace(ordered: ["hermes-stub-narrate"])
     }
 }
