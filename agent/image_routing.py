@@ -651,7 +651,7 @@ _IMAGE_NOTE_RE = re.compile(r"\[The user (?:sent|attached) an image[\s\S]*?image
 # clips (``agent.media_input``) add ``[Audio|Video attached at: <path> | <details>]`` lines to the same block.
 _NATIVE_HINTS_RE = re.compile(r"\n\n((?:\[(?:Image|Audio|Video) attached(?: at)?: [^\n]+\]\n?)+)$")
 _NATIVE_HINT_RE = re.compile(r"\[Image attached(?: at)?: ([^\n]+)\]")
-_DEFAULT_CAPTIONS = ("What do you see in this image?", "What's in this attachment?")
+DEFAULT_CAPTIONS = ("What do you see in this image?", "What's in this attachment?")
 
 
 def split_image_notes(text: str) -> tuple[str, list[str]]:
@@ -666,10 +666,34 @@ def split_image_notes(text: str) -> tuple[str, list[str]]:
     if not paths and (hints := _NATIVE_HINTS_RE.search(rest)):
         paths = [m[1].strip() for m in _NATIVE_HINT_RE.finditer(hints[1])]
         rest = rest[:hints.start()]
-        if rest.strip() in _DEFAULT_CAPTIONS:
+        if rest.strip() in DEFAULT_CAPTIONS:
             rest = ""
         return rest, paths
     return (rest, paths) if paths else (text, [])
 
 
-__all__ = ["build_native_content_parts", "decide_image_input_mode", "extract_image_refs", "split_image_notes"]
+_NATIVE_HINT_BLOCK_RE = re.compile(r"\n\n(?:\[(?:Image|Audio|Video) attached(?: at)?: [^\n]+\](?:\n|$))+")
+_IMAGE_REF_RE = re.compile(r"@image:(`[^`\n]+`|\"[^\"\n]+\"|'[^'\n]+'|\S+)")
+
+
+def split_photo_ask(ask: str) -> tuple[str, list[str], str]:
+    """``(typed words, attached paths, separator)``. The hint block or ``@image:`` run closes what the author
+    wrote, so anything after it was added for the model."""
+    if blocks := list(_NATIVE_HINT_BLOCK_RE.finditer(ask)):
+        words = ask[:blocks[-1].start()]
+        paths = _NATIVE_HINT_RE.findall(blocks[-1][0])
+        return "" if words in DEFAULT_CAPTIONS else words, paths, "\n\n"
+    lines = ask.split("\n")
+    refs = [_IMAGE_REF_RE.fullmatch(line) for line in lines]
+    if not any(refs):
+        return ask, [], "\n\n"
+    end = max(i for i, ref in enumerate(refs) if ref) + 1
+    start = end - 1
+    while start and refs[start - 1]:
+        start -= 1
+    paths = [ref[1][1:-1] if ref[1][0] in ('`', '"', "'") else ref[1] for ref in refs[start:end]]
+    return "\n".join(lines[:start]), paths, "\n"
+
+
+__all__ = ["DEFAULT_CAPTIONS", "build_native_content_parts", "decide_image_input_mode", "extract_image_refs",
+           "split_image_notes", "split_photo_ask"]
