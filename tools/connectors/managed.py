@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Literal, Optional, 
 if TYPE_CHECKING:
     from tools.connectors.gateway.wire import ConnectorInitiator
 
+from tools.connector_access import AccessUnreadable, held
 from tools.connectors.contract import Actor, SettleReason, TargetState, allowed
 from tools.connectors.gateway.config import ensure_guest_identity, load_config
 from tools.connectors.live import operation_session_key
@@ -383,7 +384,15 @@ def _status_result(client: Any, connectors: list[str]) -> str:
                 entry["retired"] = True
             by_slug.setdefault(str(row.get("connector", "")).lower(), []).append(entry)
         items = [dict(i, accounts=by_slug.get(str(i.get("connector", "")).lower(), [])) for i in items]
+    try:
+        allows = held()
+    except AccessUnreadable:
+        logger.warning("The connector permissions could not be read; status shows none as allowed", exc_info=True)
+        def allows(_slug: str) -> bool:
+            return False
+    items = [dict(i, allowed=allows(str(i.get("connector", "")).lower())) for i in items]
     return json.dumps({"connectors": items, "hint": (
+        "allowed=false means the owner has not let you use that app yet: a call to it asks them with a card. "
         "connected=false means calls to that connector will return CONNECTION_REQUIRED. "
         "Use action 'connect' to start an authorization. 'accounts' lists each account by its name "
         "(alias) and the vendor's label; address an unnamed account by its label. A retired account was "

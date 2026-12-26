@@ -2007,6 +2007,7 @@ export interface ConnectorCatalogRow {
   multi_account?: boolean
   accounts?: ConnectionAccountRow[]
   sign_in?: 'gateway' | 'device'
+  allowed?: boolean | null
 }
 export type ConnectorCatalogStatus = 'connected' | 'needs_reconnect' | 'not_connected' | 'needs_setup'
 export interface SetupGuide {
@@ -7287,7 +7288,7 @@ export interface CanonicalPendingForm {
   kind: 'form'
   prompt_id: string
   execution_generation: number
-  form_kind: 'secret' | 'credential' | 'takeover' | 'connector'
+  form_kind: 'secret' | 'credential' | 'takeover' | 'connector' | 'permission'
   title: string
   purpose?: string | null
   site?: string | null
@@ -7295,8 +7296,12 @@ export interface CanonicalPendingForm {
   service?: string | null
   service_name?: string | null
   fields: FormFieldCard[]
-  expires_at: number
-  timeout_s: number
+  expires_at?: number | null
+  timeout_s?: number | null
+  capabilities?: string[] | null
+  connected?: boolean | null
+  created_at?: number | null
+  waiting?: FormWaitingWork[] | null
 }
 export interface FormFieldCard {
   id: string
@@ -7305,6 +7310,11 @@ export interface FormFieldCard {
   optional: boolean
   help?: string | null
   placeholder?: string | null
+}
+export interface FormWaitingWork {
+  origin: 'chat' | 'cron' | 'bot' | 'messaging'
+  name?: string | null
+  since: number
 }
 export interface CanonicalSnapshotInfo {
   provider?: string | null
@@ -7900,6 +7910,51 @@ export interface AuthSubmitOauthTokensParams {
 export interface AuthSubmitOauthTokensResult {
   ok: boolean
   reason?: string | null
+}
+export type ConnectorAccessBotsParams = Record<string, never>
+export interface ConnectorAccessBotsResult {
+  readable: boolean
+  bots: ConnectorAccessBotRow[]
+}
+export interface ConnectorAccessBotRow {
+  bot: string
+  name: string
+  all_apps: boolean
+  allowed_count: number
+  connected_count: number
+}
+export interface ConnectorAccessSetAllParams {
+  bot: string
+  all_apps: boolean
+}
+export interface ConnectorAccessGetParams {
+  connector: string
+}
+export interface ConnectorAccessGetResult {
+  readable: boolean
+  connector: string
+  name: string
+  connected: boolean
+  bots: ConnectorAccessGrantRow[]
+}
+export interface ConnectorAccessGrantRow {
+  bot: string
+  name: string
+  allowed: boolean
+  all_apps: boolean
+}
+export interface ConnectorAccessSetParams {
+  connector: string
+  bot: string
+  allowed: boolean
+}
+export interface ConnectorAccessAnswerParams {
+  session_id: string
+  prompt_id: string
+  decision: 'allow' | 'deny'
+}
+export interface ConnectorAccessAnswerResult {
+  status: 'allowed' | 'denied' | 'not_connected' | 'already_resolved'
 }
 export interface DeviceConnectorsListParams {
   device_id?: string | null
@@ -10191,6 +10246,16 @@ export interface CanonicalRpcMethods {
   'command.observe': { params: CommandObserveParams; result: CommandObserveResult }
   'config.get': { params: ConfigGetParams; result: CanonicalConfigGetResult }
   'config.set': { params: CanonicalConfigSetParams; result: ConfigSetResult }
+  /** The owner's answer to a permission card (form.request with form_kind permission). not_connected: nothing changed, the card stays and the app opens the setup steps; the card settles as allowed once the app is connected from that bot. form.settled carries status allowed or denied. */
+  'connectors.access.answer': { params: ConnectorAccessAnswerParams; result: ConnectorAccessAnswerResult }
+  /** Every bot with its all-apps switch, how many connected apps it may use and how many are connected. readable false: the permissions could not be read, so every bot is refused every app. */
+  'connectors.access.bots': { params: ConnectorAccessBotsParams; result: ConnectorAccessBotsResult }
+  /** Turn all apps on or off for one bot. On covers apps connected later. Off returns the bot to the apps allowed one by one before. */
+  'connectors.access.bots.set_all': { params: ConnectorAccessSetAllParams; result: ConnectorAccessBotRow }
+  /** Which bots may use one app. allowed is the effective answer; all_apps says it comes from the switch. */
+  'connectors.access.get': { params: ConnectorAccessGetParams; result: ConnectorAccessGetResult }
+  /** Allow or stop one app for one bot. Stopping an app for a bot with all apps on turns that switch off and keeps its other connected apps allowed. A waiting permission card of the bot settles by itself. */
+  'connectors.access.set': { params: ConnectorAccessSetParams; result: ConnectorAccessGetResult }
   /** The scoped member's hosted connector accounts, optionally filtered by connector slug. */
   'connectors.accounts': { params: ConnectorAccountsParams; result: ConnectorAccountsResult }
   /** Remove one hosted connector account owned by the scoped member. */
@@ -10519,6 +10584,11 @@ export const CANONICAL_RPC_METHODS = [
   'command.observe',
   'config.get',
   'config.set',
+  'connectors.access.answer',
+  'connectors.access.bots',
+  'connectors.access.bots.set_all',
+  'connectors.access.get',
+  'connectors.access.set',
   'connectors.accounts',
   'connectors.accounts.remove',
   'connectors.catalog',

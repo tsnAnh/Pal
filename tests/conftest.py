@@ -1804,3 +1804,10 @@ def real_bash() -> str:
             if candidate.exists():
                 return str(candidate)
     return found or "bash"
+
+
+@pytest.fixture
+def every_app_allowed(_hermetic_environment):
+    from tools.connector_access import grants, record
+
+    grants.set_all_apps(record.ROOT_BOT, True)

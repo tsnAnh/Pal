@@ -253,7 +253,7 @@ async def test_a_post_that_will_not_land_puts_the_details_on_the_card(owner, rec
         return receipt
 
     pushes, _ = _capture_notices(owner)
-    owner.monkeypatch.setattr(clarify_queue, '_bot_delivery', delivery)
+    owner.monkeypatch.setattr(clarify_queue, 'bot_delivery', delivery)
     await _ask(owner, _turn(DETAILS))
     card, = await _until_card(owner)
     assert card['question'].index(DETAILS) < card['question'].index('Go ahead with this?'), card
@@ -266,7 +266,7 @@ async def test_a_post_refused_for_the_moment_keeps_the_card_held(owner, reason):
     async def delivery(authority, params):
         raise AuthorityRefusal(reason)
 
-    owner.monkeypatch.setattr(clarify_queue, '_bot_delivery', delivery)
+    owner.monkeypatch.setattr(clarify_queue, 'bot_delivery', delivery)
     await _ask(owner, _turn(DETAILS))
     _later(owner, 10 * 86400)
     await _sweep(owner)

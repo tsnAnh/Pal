@@ -103,7 +103,8 @@ class CodexAppServerClient:
         if codex_home:
             spawn_env["CODEX_HOME"] = codex_home
 
-        cmd = [codex_bin, "app-server", *(extra_args or [])]
+        from agent.transports.codex_connector_access import disabled_server_args
+        cmd = [codex_bin, "app-server", *(extra_args or []), *disabled_server_args(codex_home)]
         from agent.delegation_context import (
             DELEGATED_CHILD_ENV_MARKER, KANBAN_ENV_KEYS,
             delegated_child_subprocess_env, is_dispatcher_owned_worker_context,

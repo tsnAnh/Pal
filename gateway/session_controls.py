@@ -10,6 +10,7 @@ import sqlite3
 import uuid
 
 from gateway.config import Platform
+from gateway.session_connector_access_controls import allow_connected
 from gateway.session_contract import (
     CANONICAL_GATEWAY_PROTOCOL, SUBSCRIPTION_REQUIRED, SessionActor, SessionRef, Submission,
 )
@@ -395,6 +396,8 @@ class AuthorityConnection:
         handlers['message.react'] = partial(react, self)
         from gateway.session_clarify_lock import clarify_lock
         handlers['clarify.lock'] = partial(clarify_lock, self)
+        from gateway.session_connector_access_controls import handlers as connector_access_handlers
+        handlers.update(connector_access_handlers(self))
         from gateway.session_secure_form_methods import handlers as secure_form_handlers
         handlers.update(secure_form_handlers(self))
         from gateway.session_connections import handlers as connection_handlers
@@ -528,6 +531,7 @@ class AuthorityConnection:
                         return result.start(self, rid, partial(check_result, contract))
             check_params_accepted(contract, original_params)
             check_result(contract, result)
+            await allow_connected(self, method, params, result)
             return {'jsonrpc': '2.0', 'id': rid, 'result': result}
         except AuthorityRefusal as exc:
             _log_refusal(getattr(self.actor, 'profile_id', None), method, exc)
@@ -734,7 +738,7 @@ class AuthorityConnection:
                 'authority_epoch': self.authority.epoch,
                 'capabilities': ['durable-admission-v1', 'event-replay-v1', 'local-cli-create-v1', 'acp-editor-policy-v1',
                                  'acp-session-mcp-v1', 'clarify-batch-v1', 'secure-form-v1', 'plugin-rpc-v1', 'session-client-v1', 'session-transcript-v1', 'session-timeline-v1', 'session-list-picker-v1',
-                                 'session-list-cursor-v1', 'reach-v1', 'connectors-account-source-v1', 'session-resume-omit-info-v1', 'device-host-profile-v1',
+                                 'session-list-cursor-v1', 'reach-v1', 'connectors-account-source-v1', 'connector-access-v1', 'session-resume-omit-info-v1', 'device-host-profile-v1',
                                  'client-identity-v1', 'client-activity-v1'],
                 'session_create': {'sources': sorted(SURFACES),
                                    'parameters': sorted(CREATE_FIELDS | {'title'})},

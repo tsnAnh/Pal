@@ -24,6 +24,7 @@ from typing import Any, Optional
 
 from tools.mcp.models import _parse_boolish
 from tools.mcp.models import _check_call_admission
+from tools.connector_access import server_refusal
 from tools.registry import tool_error
 
 logger = logging.getLogger("tools.mcp.client")
@@ -410,6 +411,8 @@ def _make_events_handler(op: str, label: str, rpc, *, needs_name: bool = True, v
         def _handler(args: dict, **kwargs) -> str:
             from tools.mcp import manager as _discovery  # health: allow PLC0415 -- avoid events<->manager cycle
             from tools.mcp import handlers as _handlers
+            if (refusal := server_refusal(server_name, label)) is not None:
+                return tool_error(refusal)
             server = _discovery._get_connected_server_for_call(server_name)
             if not server or not server.session:
                 return tool_error(f"MCP server '{server_name}' is not connected")

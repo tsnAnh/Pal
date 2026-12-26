@@ -14913,7 +14913,8 @@
               "secret",
               "credential",
               "takeover",
-              "connector"
+              "connector",
+              "permission"
             ],
             "title": "Form Kind",
             "type": "string"
@@ -14993,12 +14994,82 @@
             "type": "array"
           },
           "expires_at": {
-            "title": "Expires At",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expires At"
           },
           "timeout_s": {
-            "title": "Timeout S",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Timeout S"
+          },
+          "capabilities": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Capabilities"
+          },
+          "connected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Connected"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Created At"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FormWaitingWork"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Waiting"
           }
         },
         "required": [
@@ -15007,9 +15078,7 @@
           "execution_generation",
           "form_kind",
           "title",
-          "fields",
-          "expires_at",
-          "timeout_s"
+          "fields"
         ],
         "title": "CanonicalPendingForm",
         "type": "object"
@@ -23276,6 +23345,245 @@
         "title": "ConnectionWakeResult",
         "type": "object"
       },
+      "ConnectorAccessAnswerParams": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "minLength": 1,
+            "title": "Session Id",
+            "type": "string"
+          },
+          "prompt_id": {
+            "minLength": 1,
+            "title": "Prompt Id",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "allow",
+              "deny"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "prompt_id",
+          "decision"
+        ],
+        "title": "ConnectorAccessAnswerParams",
+        "type": "object"
+      },
+      "ConnectorAccessAnswerResult": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "allowed",
+              "denied",
+              "not_connected",
+              "already_resolved"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "ConnectorAccessAnswerResult",
+        "type": "object"
+      },
+      "ConnectorAccessBotRow": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "title": "Bot",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "all_apps": {
+            "title": "All Apps",
+            "type": "boolean"
+          },
+          "allowed_count": {
+            "title": "Allowed Count",
+            "type": "integer"
+          },
+          "connected_count": {
+            "title": "Connected Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bot",
+          "name",
+          "all_apps",
+          "allowed_count",
+          "connected_count"
+        ],
+        "title": "ConnectorAccessBotRow",
+        "type": "object"
+      },
+      "ConnectorAccessBotsParams": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "ConnectorAccessBotsParams",
+        "type": "object"
+      },
+      "ConnectorAccessBotsResult": {
+        "additionalProperties": false,
+        "properties": {
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "bots": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorAccessBotRow"
+            },
+            "title": "Bots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "readable",
+          "bots"
+        ],
+        "title": "ConnectorAccessBotsResult",
+        "type": "object"
+      },
+      "ConnectorAccessGetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "connector": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "title": "Connector",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connector"
+        ],
+        "title": "ConnectorAccessGetParams",
+        "type": "object"
+      },
+      "ConnectorAccessGetResult": {
+        "additionalProperties": false,
+        "properties": {
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "connector": {
+            "title": "Connector",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "bots": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorAccessGrantRow"
+            },
+            "title": "Bots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "readable",
+          "connector",
+          "name",
+          "connected",
+          "bots"
+        ],
+        "title": "ConnectorAccessGetResult",
+        "type": "object"
+      },
+      "ConnectorAccessGrantRow": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "title": "Bot",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "all_apps": {
+            "title": "All Apps",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bot",
+          "name",
+          "allowed",
+          "all_apps"
+        ],
+        "title": "ConnectorAccessGrantRow",
+        "type": "object"
+      },
+      "ConnectorAccessSetAllParams": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "title": "Bot",
+            "type": "string"
+          },
+          "all_apps": {
+            "title": "All Apps",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bot",
+          "all_apps"
+        ],
+        "title": "ConnectorAccessSetAllParams",
+        "type": "object"
+      },
+      "ConnectorAccessSetParams": {
+        "additionalProperties": false,
+        "properties": {
+          "connector": {
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+            "title": "Connector",
+            "type": "string"
+          },
+          "bot": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "title": "Bot",
+            "type": "string"
+          },
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connector",
+          "bot",
+          "allowed"
+        ],
+        "title": "ConnectorAccessSetParams",
+        "type": "object"
+      },
       "ConnectorAccountRow": {
         "additionalProperties": false,
         "properties": {
@@ -23656,6 +23964,18 @@
             ],
             "title": "Sign In",
             "type": "string"
+          },
+          "allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Allowed"
           }
         },
         "required": [
@@ -31052,6 +31372,43 @@
           "status"
         ],
         "title": "FormSubmitResult",
+        "type": "object"
+      },
+      "FormWaitingWork": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "enum": [
+              "chat",
+              "cron",
+              "bot",
+              "messaging"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Name"
+          },
+          "since": {
+            "title": "Since",
+            "type": "number"
+          }
+        },
+        "required": [
+          "origin",
+          "since"
+        ],
+        "title": "FormWaitingWork",
         "type": "object"
       },
       "FreeTierAckNoticeResult": {
@@ -71778,6 +72135,96 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/ConfigSetResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.access.answer",
+      "summary": "The owner's answer to a permission card (form.request with form_kind permission). not_connected: nothing changed, the card stays and the app opens the setup steps; the card settles as allowed once the app is connected from that bot. form.settled carries status allowed or denied.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ConnectorAccessAnswerParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorAccessAnswerResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.access.bots",
+      "summary": "Every bot with its all-apps switch, how many connected apps it may use and how many are connected. readable false: the permissions could not be read, so every bot is refused every app.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ConnectorAccessBotsParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorAccessBotsResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.access.bots.set_all",
+      "summary": "Turn all apps on or off for one bot. On covers apps connected later. Off returns the bot to the apps allowed one by one before.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ConnectorAccessSetAllParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorAccessBotRow"
+        }
+      }
+    },
+    {
+      "name": "connectors.access.get",
+      "summary": "Which bots may use one app. allowed is the effective answer; all_apps says it comes from the switch.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ConnectorAccessGetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorAccessGetResult"
+        }
+      }
+    },
+    {
+      "name": "connectors.access.set",
+      "summary": "Allow or stop one app for one bot. Stopping an app for a bot with all apps on turns that switch off and keeps its other connected apps allowed. A waiting permission card of the bot settles by itself.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/ConnectorAccessSetParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorAccessGetResult"
         }
       }
     },

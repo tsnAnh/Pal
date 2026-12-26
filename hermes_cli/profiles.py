@@ -1389,6 +1389,8 @@ def create_profile(
     if profile_dir.exists():
         raise _profile_exists_error(canon, profile_dir)
     source_dir = _resolve_clone_source(clone_from) if cloning else None
+    from tools.connector_access.grants import start_bot
+    start_bot(canon)
     if source_dir is not None and clone_channels:
         from hermes_cli.profile_channels import clone_channels_refusal
         refusal = clone_channels_refusal(source_dir, clone_from or get_active_profile_name() or "default")
@@ -1434,15 +1436,6 @@ def create_profile(
 def _notify_multiplexer(canon: str) -> None:
     from hermes_cli.gateway_multiplex_served import notify_multiplexer_profiles_changed
     notify_multiplexer_profiles_changed(canon)
-
-
-def _purge_identity(canon: str) -> bool:
-    """Settle a deleted profile's durable identity (``profile_identity.purge_profile_identity``).
-
-    False means the filesystem delete happened but the identity settlement did not — the caller
-    reports that as a pending settlement rather than a clean success."""
-    from hermes_cli.profile_identity import purge_profile_identity
-    return purge_profile_identity(canon)
 
 
 def _live_default_multiplexer() -> bool:
@@ -1732,7 +1725,8 @@ def delete_profile(name: str, yes: bool = False) -> Path:
     # operation below: an ordinary unserve must preserve identity, because a rename's old name
     # leaves the served set exactly like a deleted one does (#111926, delete side).
     _notify_multiplexer(canon)
-    identity_settled = _purge_identity(canon)
+    from hermes_cli.profile_identity import purge_profile_identity
+    identity_settled = purge_profile_identity(canon)
 
     # The main serve process survives this deletion. Stop only this profile's MCP
     # transports and release cached stderr handles, including completed probes.
@@ -1785,6 +1779,8 @@ def delete_profile(name: str, yes: bool = False) -> Path:
 
     if remove_error is None:
         from hermes_cli.shared_catalog_origins import reassign_owner
+        from tools.connector_access.grants import forget_bot
+        forget_bot(canon)
         if orphaned := reassign_owner(canon, None):
             print(f"✓ {len(orphaned)} shared skill(s) are now unowned and off for every bot until re-enabled")
     if remove_error is not None:
@@ -2171,6 +2167,8 @@ def import_profile(archive_path: str, name: Optional[str] = None) -> Path:
     import tempfile
     from hermes_cli.profile_provision import _create_lock
     from hermes_cli.profiles_initialization import prepare_imported_tree, publish_staging
+    from tools.connector_access.grants import start_bot
+    start_bot(canon)
     profile_dir.parent.mkdir(parents=True, exist_ok=True)
     # Hidden mkdtemp beside the target: 0700 until prepare_imported_tree tightens .env/config.yaml, and its cleanup
     # clears the read-only bits extraction re-applies, which a plain rmtree can't delete on Windows.
@@ -2277,6 +2275,8 @@ def rename_profile(old_name: str, new_name: str) -> Path:
 
     from hermes_cli.shared_catalog_origins import reassign_owner
     reassign_owner(old_canon, new_canon)
+    from tools.connector_access.grants import rename_bot
+    rename_bot(old_canon, new_canon)
 
     # 3. Let the profile's memory provider re-key what it stores under the old name.
     from hermes_cli.profile_memory_config import notify_memory_provider

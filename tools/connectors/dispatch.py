@@ -3,6 +3,7 @@
 import json
 from dataclasses import asdict
 
+from tools.connector_access import hosted_refusal
 from tools.registry import tool_error
 from tools.connectors.gateway.config import MAX_CALLS_PER_DISPATCH
 from tools.connectors.gateway.merge import assemble_results, fill_remote_failure, partition_calls
@@ -13,6 +14,9 @@ def dispatch_connector_call(name, arguments, tool_call_id, turn_id=None, task_id
     from tools.connectors.gateway.bridge import run_remote
 
     partition = partition_calls([{"name": name, "arguments": arguments}])
+    for plan in partition.remote:
+        if (refusal := hosted_refusal(plan.connector, plan.tool)) is not None:
+            return json.dumps({"error": {"code": "CONNECTOR_PERMISSION_REQUIRED", "message": refusal}}, ensure_ascii=False)
     entries = run_remote(partition.remote, tool_call_id, availability=None, client_factory=None, turn_id=turn_id,
                          task_id=task_id)
     entry = entries[0]

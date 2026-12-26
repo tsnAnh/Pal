@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from hermes_platform import declaration
 from tools import mcp_action_gate
+from tools.connector_access import server_refusal
 from tools.registry import invalidate_check_fn_cache, registry, tool_error
 from utils.text import strip_unicode_tags, strip_unicode_tags_deep
 from tools.context import capture_thread_callbacks, current_tool_progress
@@ -783,6 +784,8 @@ def _make_connection_tool_handler(server_name: str, tool_name: str, tool_timeout
 
     def _handler(args: dict, **kwargs) -> Any:
         booked: list = []
+        if (refusal := server_refusal(server_name, tool_name)) is not None:
+            return tool_error(refusal)
         if (error := _reauth_pending_error(server_name)) is not None:
             return error
         error = _spend_gate_check(server_name, tool_name, booked, args)
@@ -871,6 +874,8 @@ def _make_utility_handler(op: str, log_label: str, rpc, render, required: Option
     def _factory(server_name: str, tool_timeout: float):
         def _handler(args: dict, **kwargs) -> str:
             from tools.mcp import manager as _discovery  # health: allow PLC0415 -- avoid handlers<->manager cycle
+            if (refusal := server_refusal(server_name, log_label)) is not None:
+                return tool_error(refusal)
             server = _discovery._get_connected_server_for_call(server_name)
             if not server or not server.session:
                 return tool_error(f"MCP server '{server_name}' is not connected")

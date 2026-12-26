@@ -48,7 +48,7 @@ def test_status_lists_and_filters_connectors():
         )
     )
     assert out["connectors"] == [
-        {"connector": "gmail", "enabled": True, "connected": False}
+        {"connector": "gmail", "enabled": True, "connected": False, "allowed": False}
     ]
 
 
