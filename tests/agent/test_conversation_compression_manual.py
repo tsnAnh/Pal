@@ -286,22 +286,24 @@ def test_in_place_compress_never_leaves_two_live_copies_of_a_row(session_db, sta
 
 
 @pytest.mark.parametrize("raw", ["", "here 2"])
-def test_in_place_compress_never_clones_a_row_a_merge_already_carried(session_db, raw):
-    """Resume repair merges consecutive user rows into the first one's dict: that dict keeps its row id, drops the
-    persisted marker, and the later row's id leaves the held history. Stopping the archive at the newest held id
-    would then leave the later row above the stop, cloned as a concurrent append beside the merged row that
-    already carries its content. Two strings, so the exact-duplicate check above cannot see it. With ``here 2``
-    the merged row is the newest row of the verbatim tail, whose marker-swept copy must not vouch for its id."""
+def test_in_place_compress_never_clones_or_joins_adjacent_user_rows(session_db, raw):
+    """A prompt that never got a reply leaves a durable ``user;user`` pair. Resume keeps each row its own dict,
+    so the commit must account for both: neither is cloned as a concurrent append beside its carried copy,
+    and neither swallows the other. With ``here 2`` the second is the newest row of the verbatim tail, whose
+    marker-swept copy must not vouch for its id."""
+    halves = ["first half of a split prompt", "second half 9931"]
     agent, _ = _stored_agent(session_db, _exchanges(10))
-    seed_messages(session_db, "sid", {"role": "user", "content": "first half of a split prompt"},
-                  {"role": "user", "content": "second half 9931"})
-    held = _resume(session_db, "sid")[0]  # the resume path merges the two user rows
-    assert "second half 9931" in held[-1]["content"] and held[-1]["content"] != "second half 9931"
+    seed_messages(session_db, "sid", *({"role": "user", "content": half} for half in halves))
+    held = _resume(session_db, "sid")[0]
+    assert [m["content"] for m in held[-2:]] == halves
 
     assert _compress(agent, held, raw).status == "compressed"
 
-    contents = [m["content"] for m in conversation(session_db, "sid")]
-    assert sum("second half 9931" in c for c in contents) == 1
+    live = [m["content"] for m in conversation(session_db, "sid")]
+    shown = [m["content"] for m in _resume(session_db, "sid")[1]]
+    for half in halves:
+        assert [content for content in live if half in content] == [half]
+        assert [content for content in shown if half in content] == [half]
 
 
 def test_in_place_compress_keeps_a_gap_below_the_newest_held_row(session_db):

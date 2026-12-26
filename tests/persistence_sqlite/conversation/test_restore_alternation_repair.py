@@ -13,6 +13,7 @@ export consumers (trace upload, context guard) read the transcript as-is.
 
 import pytest
 
+from agent.agent_runtime_helpers import drop_thinking_only_and_merge_users
 from persistence.sqlite.conversation._store.messages import append_message, get_messages_as_conversation
 from persistence.sqlite.conversation._store.sessions import create_session
 
@@ -32,15 +33,14 @@ def _seed_wedged_session(holder, session_id="s1"):
     append_message(holder, session_id=session_id, role="assistant", content="next reply")
 
 
-def test_repair_alternation_merges_user_pair(holder):
+def test_repair_alternation_keeps_user_pair_apart_and_the_provider_copy_joins_it(holder):
     _seed_wedged_session(holder)
     messages = get_messages_as_conversation(holder, "s1", repair_alternation=True)
-    roles = [m["role"] for m in messages]
-    assert roles == ["user", "assistant", "user", "assistant"]
-    # Both user texts survive, merged in order: no user input is lost.
-    merged = messages[2]["content"]
-    assert "unanswered turn" in merged and "next turn" in merged
-    assert merged.index("unanswered turn") < merged.index("next turn")
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "user", "assistant"]
+    assert [m["content"] for m in messages[2:4]] == ["unanswered turn", "next turn"]
+    wire = drop_thinking_only_and_merge_users(messages)
+    assert [m["role"] for m in wire] == ["user", "assistant", "user", "assistant"]
+    assert wire[2]["content"] == "unanswered turn\n\nnext turn"
 
 
 def test_repaired_load_is_stable_under_prerequest_repair(holder):

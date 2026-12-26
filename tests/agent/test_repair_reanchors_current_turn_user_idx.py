@@ -1,5 +1,5 @@
-"""``prepare_iteration`` runs the alternation repair, which merges adjacent user rows in place
-(after a compaction the role=user summary sits next to the protected first user message). The
+"""``prepare_iteration`` runs the alternation repair, which shortens the list in place (adjacent
+assistant rows merge; adjacent user rows stay separate). The
 index recorded at turn start then points past this turn's user row; hosts that settle the
 transcript by that index (WebUI) write the current turn to the FRONT of the context. The
 iteration prep must hand back a re-anchored index and mirror it into the persist override."""
@@ -27,6 +27,7 @@ def test_prepare_iteration_reanchors_after_the_repair_merges_rows(tmp_path, monk
             {"role": "assistant", "content": "**Context snapshot**"},
             {"role": "user", "content": "compaction summary written as a user row"},
             {"role": "user", "content": "first protected user message"},
+            {"role": "assistant", "content": "looking"},
             {"role": "assistant", "content": "ok",
              "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}]},
             {"role": "tool", "tool_call_id": "c1", "content": "out"},
@@ -40,6 +41,8 @@ def test_prepare_iteration_reanchors_after_the_repair_merges_rows(tmp_path, monk
         assert prep.action == "fallthrough"
         assert len(prep.messages) < len(messages) + 1 and recorded_idx >= len(prep.messages)
         assert prep.messages[prep.current_turn_user_idx]["content"] == "NEW question"
+        assert [m["content"] for m in prep.messages[1:3]] == [
+            "compaction summary written as a user row", "first protected user message"]
         assert agent._persist_user_message_idx == prep.current_turn_user_idx
     finally:
         agent._session_db.close()

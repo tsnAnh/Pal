@@ -2,7 +2,7 @@
 
 Also the todo-snapshot block compaction folds into the trailing user row: it runs from
 ``TODO_INJECTION_HEADER`` to a line holding only ``TODO_INJECTION_FOOTER``. The footer lets a strip keep
-user text that came after the block: the pre-call repair (``_merge_consecutive_users``) can join the next
+user text that came after the block: the pre-call repair in earlier builds could join the next
 user turn onto a row that already carries a snapshot, and todo content may itself hold blank lines, so
 nothing else marks where the block ends (#137652).
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from agent.message_metadata import MERGED_TURN_PREFIX
 from tools.todo_tool import TODO_INJECTION_FOOTER, TODO_INJECTION_HEADER
 
 _SYNTHETIC_USER_PREFIXES = (
@@ -82,7 +81,7 @@ def pruned_skill_reload_notice(compressed: list) -> str:
 # A footer closes the block only on a line of its own, and ``close_todo_snapshot`` indents any such
 # line inside the block (multiline task text is rendered verbatim), so the first match is the real end.
 _TODO_FOOTER_LINE = re.compile(rf"^{re.escape(TODO_INJECTION_FOOTER)}$", re.MULTILINE)
-# What the fold (before the block) and ``_merge_consecutive_users`` (after it) put between texts.
+# What the fold (before the block) and an earlier build's user-row join (after it) put between texts.
 _TEXT_JOIN = "\n\n"
 
 
@@ -127,28 +126,6 @@ def _strip_stale_todo_snapshot(content: Any) -> Any:
                 cleaned.append({**part, "text": stripped})
         return cleaned
     return content
-
-
-def _strip_stale_todo_snapshot_from_row(message: dict) -> Any:
-    """``message`` content without its stale snapshot block, keeping user text merged after it.
-
-    A block folded before the footer existed has no end marker, but when the consecutive-user repair
-    merged a turn after it, ``MERGED_TURN_PREFIX`` records exactly where the merged text starts.
-    """
-    content, prefix = message.get("content"), message.get(MERGED_TURN_PREFIX)
-    if (
-        isinstance(content, str) and isinstance(prefix, str) and content.startswith(prefix)
-        and TODO_INJECTION_HEADER in prefix and not _TODO_FOOTER_LINE.search(prefix)
-    ):
-        return _join_kept_text(_strip_snapshot_text(prefix), content[len(prefix):])
-    return _strip_stale_todo_snapshot(content)
-
-
-def strip_stale_todo_snapshot_from_merge_prefix(message: dict) -> None:
-    """Strip the stale block from the row's recorded pre-merge content too, so the durable
-    current-turn override keeps the earlier unanswered user turn."""
-    if isinstance(prefix := message.get(MERGED_TURN_PREFIX), str):
-        message[MERGED_TURN_PREFIX] = _strip_stale_todo_snapshot(prefix)
 
 
 def _todo_snapshot_is_only_content(content: Any, stripped: Any) -> bool:

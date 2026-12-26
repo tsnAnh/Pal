@@ -23,6 +23,7 @@ from unittest.mock import patch
 import pytest
 
 
+from agent.agent_runtime_helpers import drop_thinking_only_and_merge_users
 from agent.context_compressor import (
     COMPRESSED_SUMMARY_METADATA_KEY,
     ContextCompressor,
@@ -583,7 +584,7 @@ class TestMicroCompaction:
 
         for _ in range(4):
             msgs = cc._micro_compact(msgs)
-            for a, b in itertools.pairwise(msgs):
+            for a, b in itertools.pairwise(drop_thinking_only_and_merge_users(msgs)):
                 ra, rb = a.get("role"), b.get("role")
                 assert not (ra == rb and ra in ("user", "assistant")), (
                     f"consecutive {ra} messages after micro-compaction"
@@ -785,56 +786,9 @@ class TestDefragFlushCursorInvalidation:
         assert cc._flush_scan_cursor_invalidated is False
 
 
-
-class TestMergeAdjacentUserTurnsPersistedMarker:
-    """Third pop site under the _DB_PERSISTED_MARKER contract: a supersede that
-    drops a stale micro marker can leave two persisted plain user dicts adjacent;
-    the merge rewrites the earlier one's content in place, so the stamp must be
-    popped and the flush-scan cursor invalidated or the merged text is
-    identity-skipped and never reaches state.db."""
-
-    def _spliced_merge(self):
-        from agent.context_compressor import (
-            _DB_PERSISTED_MARKER,
-            COMPRESSED_SUMMARY_METADATA_KEY,
-            MICRO_COMPACT_MARKER_KEY,
-        )
-
-        cc = _compressor()
-        cc._micro_compact_rolling_summary = "ROLLING"
-        u1 = {"role": "user", "content": "first", _DB_PERSISTED_MARKER: True}
-        stale_micro = {
-            "role": "assistant",
-            "content": "SUMMARY",
-            COMPRESSED_SUMMARY_METADATA_KEY: True,
-            MICRO_COMPACT_MARKER_KEY: True,
-            _DB_PERSISTED_MARKER: True,
-        }
-        u2 = {"role": "user", "content": "second", _DB_PERSISTED_MARKER: True}
-        exchange = [
-            {"role": "assistant", "content": "answer", _DB_PERSISTED_MARKER: True},
-            {"role": "user", "content": "third", _DB_PERSISTED_MARKER: True},
-        ]
-        messages = [u1, stale_micro, u2, *exchange]
-        # Dropping stale_micro leaves u1/u2 adjacent; the exchange is spliced out.
-        return cc, cc._splice_micro_compact_result(messages, 3, 5, supersede=True)
-
-    def test_merge_pops_persisted_marker_and_raises_flag(self):
-        from agent.context_compressor import _DB_PERSISTED_MARKER
-
-        cc, result = self._spliced_merge()
-
-        merged = [m for m in result if m.get("role") == "user"]
-        assert len(merged) == 1
-        assert merged[0]["content"] == "first\n\nsecond"
-        assert _DB_PERSISTED_MARKER not in merged[0]
-        assert cc._flush_scan_cursor_invalidated is True
-
-
 def test_superseding_marker_never_shows_a_user_input_twice_in_display_history(tmp_path):
-    """A supersede merges the adjacent user turns for the model; the originals stay in display
-    history as compacted rows, so no display projection (resume, REST page, legacy page, prompt
-    timeline) may also paint the merged row. The model view still holds each input exactly once."""
+    """A supersede leaves user turns adjacent; each stays its own row, joined only on the provider copy,
+    so every projection (resume, REST page, legacy page, prompt timeline) holds each input exactly once."""
     from agent.context_compressor import _DB_PERSISTED_MARKER
 
     db = open_persistence(profile_scope(home=tmp_path))
@@ -850,7 +804,9 @@ def test_superseding_marker_never_shows_a_user_input_twice_in_display_history(tm
     for _ in range(4):
         messages = cc._micro_compact(messages)
     assert len(_summary_markers(messages)) == 1
-    assert any("question 0\n\nquestion 1" in str(m.get("content")) for m in messages), "no supersede merge happened"
+    assert [m["content"] for m in messages if m.get("role") == "user"][:2] == ["question 0", "question 1"]
+    assert any("question 0\n\nquestion 1" in str(m.get("content"))
+               for m in drop_thinking_only_and_merge_users(messages)), "no supersede happened"
 
     def shown(msgs):
         return sorted(t for m in msgs if m.get("role") == "user" for t in str(m["content"]).split("\n\n"))

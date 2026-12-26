@@ -277,6 +277,9 @@ def main():
         # bound it by frames: the 330 chunks below exceed this.
         from tui_gateway.transport import FanoutTransport
         FanoutTransport._MAX_PENDING_FRAMES = 256
+    # Only a narrating surface streams a reply live; the probe needs those deltas on a native route.
+    from agent import interim_delivery
+    interim_delivery.NARRATING_SURFACES |= {'telegram'}
     peer.acks = queue.Queue()
     peer.command = 'printf owned-effect > ' + shlex.quote(str(target))
     threading.Thread(target=peer.serve_forever, daemon=True).start()

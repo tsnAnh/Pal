@@ -1,7 +1,7 @@
 """In-place compaction over a turn that was killed before it finished.
 
 A crash between turn start and the reply leaves a durable ``user;user`` pair. The alternation repair
-hands the compressor one dict for both rows, so the commit has to account for two originals behind it.
+hands the compressor each row as its own dict, so the commit keeps each one once.
 A turn killed later leaves a tool call with no result; the repair drops that row, and it is still
 behind the dict before it.
 """
@@ -28,12 +28,12 @@ def _call(call_id):
 
 
 _UNANSWERED = ("user", "U12x this prompt never got a reply", {})
-_MERGED = "\n\n".join([_UNANSWERED[1], "U13 please continue with the next step"])
+_ASKS = [_UNANSWERED[1]]
 _REPEATED = [("user", "U12x continue", {}), ("assistant", "U12x ok", {})] * 2
 # rows the killed turn left -> the live rows that mention them afterwards
 KILLED_TURN_LEFT = {
-    "prompt": ([_UNANSWERED], [_MERGED]),  # #125564: user;user, the unanswered prompt must not be sent twice
-    "tool_call": ([_UNANSWERED, _call("call_killed")], [_MERGED]),  # #129123: the dropped tool row is accounted for
+    "prompt": ([_UNANSWERED], _ASKS),  # #125564: user;user, the unanswered prompt must not be sent twice
+    "tool_call": ([_UNANSWERED, _call("call_killed")], _ASKS),  # #129123: the dropped tool row is accounted for
     # Identical durable rows on an id-less reload cannot be named: the watermark path, never a re-clone behind U15.
     "repeated": (_REPEATED, [c for _, c, _ in _REPEATED]),
     "benign": ([], []),  # plain alternating history: compaction is unchanged
@@ -68,7 +68,7 @@ def test_compaction_over_an_unanswered_prompt_keeps_one_copy_of_every_row(sessio
     assert getattr(agent, "_last_compaction_in_place", None) is True
     assert {f"A{n}" for n in range(1, 16)} <= _replies_displayed(db)
     live = [m["content"] for m in conversation(db, "sid") if isinstance(m.get("content"), str)]
-    # The rows the killed turn left are live exactly once (an unanswered prompt only as the merged carried copy).
+    # The rows the killed turn left are live exactly once (an unanswered prompt as its own carried row).
     assert [c for c in live if "U12x" in c] == expected
     with raw_holder(db)._read_ctx() as conn:
         recalled = [row["content"] for row in conn.execute(

@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from agent.agent_runtime_helpers import drop_thinking_only_and_merge_users
 from persistence.conversation.messages import CONTENT_JSON_PREFIX
 from run_agent import AIAgent
 from tests.fixtures.storage_holder import raw_holder
@@ -47,7 +48,7 @@ def test_drop_scaffolding_keeps_executed_tool_pair():
 
 # ── _repair_message_sequence ───────────────────────────────────────────────
 
-def test_repair_merges_consecutive_user_messages():
+def test_repair_keeps_consecutive_user_messages_apart_and_the_provider_copy_joins_them():
     agent = _bare_agent()
     messages = [
         {"role": "user", "content": "first"},
@@ -56,10 +57,9 @@ def test_repair_merges_consecutive_user_messages():
 
     repairs = AIAgent._repair_message_sequence(agent, messages)
 
-    assert repairs == 1
-    assert len(messages) == 1
-    assert messages[0]["role"] == "user"
-    assert messages[0]["content"] == "first\n\nsecond"
+    assert repairs == 0
+    assert drop_thinking_only_and_merge_users(messages) == [{"role": "user", "content": "first\n\nsecond"}]
+    assert [m["content"] for m in messages] == ["first", "second"]
 
 
 def test_repair_preserves_user_content_when_one_side_empty():
@@ -71,7 +71,8 @@ def test_repair_preserves_user_content_when_one_side_empty():
 
     AIAgent._repair_message_sequence(agent, messages)
 
-    assert messages == [{"role": "user", "content": "real message"}]
+    assert drop_thinking_only_and_merge_users(messages) == [{"role": "user", "content": "real message"}]
+    assert [m["content"] for m in messages] == ["", "real message"]
 
 
 @pytest.mark.parametrize("marker_first", [True, False], ids=["marker-then-plain", "plain-then-marker"])
@@ -447,8 +448,8 @@ def test_cursor_clamped_when_compaction_shrinks_below_cursor():
     turn-end flush doesn't skip the assistant/tool chain (#44837)."""
     agent = _bare_agent()
     messages = [
-        {"role": "user", "content": "first"},
-        {"role": "user", "content": "second"},
+        {"role": "assistant", "content": "first"},
+        {"role": "assistant", "content": "second"},
     ]
     agent._last_flushed_db_idx = 2  # both rows already flushed
 
@@ -464,20 +465,20 @@ def test_cursor_rewinds_when_compaction_happens_before_cursor():
     rewind it by the number removed, or unflushed rows get skipped.
     A plain min() clamp does NOT catch this case."""
     agent = _bare_agent()
-    flushed_a = {"role": "user", "content": "first"}
-    flushed_b = {"role": "user", "content": "second"}  # merged into flushed_a
-    unflushed_assistant = {"role": "assistant", "content": "answer"}
-    messages = [flushed_a, flushed_b, unflushed_assistant]
-    agent._last_flushed_db_idx = 2  # the two user rows are flushed
+    flushed_a = {"role": "assistant", "content": "first"}
+    flushed_b = {"role": "assistant", "content": "second"}  # merged into flushed_a
+    unflushed_user = {"role": "user", "content": "next"}
+    messages = [flushed_a, flushed_b, unflushed_user]
+    agent._last_flushed_db_idx = 2  # the two assistant rows are flushed
 
     repairs = repair_message_sequence_with_cursor(agent, messages)
 
     assert repairs == 1
     assert len(messages) == 2
-    # Cursor must now point at the assistant (index 1), not stay at 2 —
+    # Cursor must now point at the user row (index 1), not stay at 2 —
     # min(2, len=2) would leave it at 2 and the flush would skip it.
     assert agent._last_flushed_db_idx == 1
-    assert messages[agent._last_flushed_db_idx] is unflushed_assistant
+    assert messages[agent._last_flushed_db_idx] is unflushed_user
 
 
 def test_flush_guard_clamps_overshooting_cursor():
@@ -1169,10 +1170,8 @@ def test_repair_drops_turn_when_pruned_calls_were_only_payload():
 
     assert repairs >= 2
     assert all(m.get("role") != "assistant" for m in messages)
-    # The two user turns merge (Pass 3); nothing was lost.
-    users = [m for m in messages if m.get("role") == "user"]
-    assert len(users) == 1
-    assert "do it" in users[0]["content"] and "redirected" in users[0]["content"]
+    assert [m["content"] for m in messages] == ["do it", "redirected"]
+    assert drop_thinking_only_and_merge_users(messages) == [{"role": "user", "content": "do it\n\nredirected"}]
 
 
 def test_repair_keeps_calls_answered_within_following_run():
@@ -1467,22 +1466,6 @@ def test_sanitize_drops_bridged_result_whose_call_frame_was_pruned():
 from agent.context_compressor import _DB_PERSISTED_MARKER
 
 
-def test_repair_user_merge_pops_persist_marker_on_stamped_survivor():
-    """Two adjacent stamped user rows (an interrupted turn's flushed prompt plus
-    the next turn's prompt) merge in place; the survivor must lose its marker so
-    the merged text reaches session.db instead of the pre-merge row."""
-    agent = _bare_agent()
-    stamped = {"role": "user", "content": "first", _DB_PERSISTED_MARKER: True}
-    messages = [stamped, {"role": "user", "content": "second"}]
-
-    repairs = AIAgent._repair_message_sequence(agent, messages)
-
-    assert repairs == 1
-    assert len(messages) == 1
-    assert messages[0]["content"] == "first\n\nsecond"
-    assert _DB_PERSISTED_MARKER not in messages[0]
-
-
 def test_repair_assistant_merge_pops_persist_marker_on_content_rewrite():
     agent = _bare_agent()
     stamped = {"role": "assistant", "content": "first reply", _DB_PERSISTED_MARKER: True}
@@ -1530,8 +1513,8 @@ def test_repair_cursor_invalidates_scan_prefix_when_stamped_dict_dirtied():
     """``repair_message_sequence_with_cursor`` must clear the bounded flush-scan
     snapshot when a repair popped a marker inside it, per the marker contract."""
     agent = _bare_agent()
-    stamped = {"role": "user", "content": "first", _DB_PERSISTED_MARKER: True}
-    messages = [stamped, {"role": "user", "content": "second"}]
+    stamped = {"role": "assistant", "content": "first", _DB_PERSISTED_MARKER: True}
+    messages = [stamped, {"role": "assistant", "content": "second"}]
     agent._last_flushed_db_idx = 2
     agent._db_flush_scan_prefix = messages[:]
 
