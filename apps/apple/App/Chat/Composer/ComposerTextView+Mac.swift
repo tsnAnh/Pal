@@ -5,10 +5,11 @@ import PalChat
 import PalDesign
 import SwiftUI
 
-final class ComposerNSTextView: NSTextView, ComposerNativeText {
+final class ComposerNSTextView: NSTextView, ComposerNativeText, ComposerFocusTarget {
     var keyHandler: ComposerKeyHandler = { _ in false }
     var openReference: (String) -> Void = { _ in }
     var focusChanged: (Bool) -> Void = { _ in }
+    var windowChanged: () -> Void = {}
     var appearanceChanged: () -> Void = {}
     var missingPaths: Set<String> = []
     var composerBotSpecs: [String: BotAvatarSpec] = [:]
@@ -16,8 +17,11 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
 
     var composerStorage: NSTextStorage { textStorage ?? NSTextStorage() } // perf-lint: ok
     var composerHasMarkedText: Bool { hasMarkedText() }
+    var isComposerInWindow: Bool { window != nil }
+    var isComposerFocused: Bool { window?.firstResponder === self }
     var appearanceKey: String { effectiveAppearance.name.rawValue }
 
+    func moveComposerFocus(_ focused: Bool) { window?.makeFirstResponder(focused ? self : nil) }
     func composerSelection() -> NSRange { selectedRange() }
     func setComposerSelection(_ range: NSRange) { setSelectedRange(range) }
     func composerRedraw() { needsDisplay = true }
@@ -81,6 +85,11 @@ final class ComposerNSTextView: NSTextView, ComposerNativeText {
             focusChanged(false)
         }
         return resigned
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowChanged()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -211,6 +220,7 @@ struct ComposerTextRepresentable: NSViewRepresentable {
 @MainActor
 final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
     private var core: ComposerTextCore?
+    private var focus: ComposerFocus?
     private var parent: ComposerTextRepresentable?
     private weak var view: ComposerNSTextView?
     private weak var scroll: NSScrollView?
@@ -224,9 +234,10 @@ final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
         self.core = core
         view.keyHandler = { [weak self] press in self?.parent?.onKey(press) ?? false }
         view.openReference = { [weak self] path in self?.parent?.open(path) }
-        view.focusChanged = { [weak self] focused in
-            DispatchQueue.main.async { if self?.parent?.isFocused != focused { self?.parent?.isFocused = focused } }
-        }
+        let focus = ComposerFocus(target: view, binding: parent.$isFocused)
+        self.focus = focus
+        view.focusChanged = { [weak focus] _ in focus?.responderChanged() }
+        view.windowChanged = { [weak focus] in focus?.windowChanged() }
         view.appearanceChanged = { [weak self] in self?.core?.rerender() }
     }
 
@@ -245,7 +256,7 @@ final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
             view.needsDisplay = true
         }
         core.update(missing: new.missing, bots: new.bots)
-        syncFocus(new.isFocused)
+        focus?.update(new.$isFocused)
     }
 
     func size(forWidth width: CGFloat, lineLimit: ClosedRange<Int>) -> CGSize {
@@ -267,14 +278,6 @@ final class ComposerTextCoordinator: NSObject, NSTextViewDelegate {
 
     func textViewDidChangeSelection(_ notification: Notification) {
         core?.selectionChanged()
-    }
-
-    private func syncFocus(_ wanted: Bool) {
-        guard let view, let window = view.window else { return }
-        guard wanted != (window.firstResponder === view) else { return }
-        DispatchQueue.main.async {
-            if wanted { window.makeFirstResponder(view) } else if window.firstResponder === view { window.makeFirstResponder(nil) }
-        }
     }
 }
 #endif

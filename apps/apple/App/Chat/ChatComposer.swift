@@ -131,6 +131,9 @@ struct ChatComposer: View {
             }
         }
         .onChange(of: slashTrigger != nil) { _, isOpen in if isOpen { refreshSlashItems() } }
+        .onChange(of: focused.wrappedValue, initial: true) { _, wanted in
+            if wanted { nativeFocus = true }
+        }
         .onChange(of: nativeFocus) { _, isFocused in
             guard !isFocused, !isAttachmentSheetPresented else { return }
             dismissedDraft = draft
