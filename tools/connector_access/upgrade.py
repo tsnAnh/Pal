@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import hermes_yaml as yaml
-from hermes_cli.shared_catalog import root_home
+from hermes_cli.shared_catalog import root_entries, root_home
 from tools.connector_access import record
 from tools.connector_access.catalog import is_gated, slug_of
 from tools.connector_access.record import ROOT_BOT, AccessUnreadable, BotAccess, Bots
@@ -33,16 +33,18 @@ def _connected_in(home: Path) -> frozenset[str]:
     from hermes_cli.config_backend import read_config_doc_readonly  # health: allow PLC0415 -- pulls the config stack
     from hermes_cli.shared_catalog import effective_mcp_servers  # health: allow PLC0415 -- read under the bound scope
 
+    try:
+        own = read_config_doc_readonly(home / "config.yaml").get("mcp_servers")
+    except FileNotFoundError:
+        own = {}
+    except (ValueError, yaml.YAMLError):
+        if home == root_home():
+            raise
+        logger.warning("Bot %s has an unreadable config; it keeps the shared connectors only", home.name)
+        own = {}
+    if not own and not root_entries():
+        return frozenset()
     with bind_profile_scope(home, hydrate_secrets=False):
-        try:
-            own = read_config_doc_readonly(home / "config.yaml").get("mcp_servers")
-        except FileNotFoundError:
-            own = {}
-        except (ValueError, yaml.YAMLError):
-            if home == root_home():
-                raise
-            logger.warning("Bot %s has an unreadable config; it keeps the shared connectors only", home.name)
-            own = {}
         servers = effective_mcp_servers(own)
         return frozenset(slug_of(name) for name, config in servers.items()
                          if is_gated(name) and _was_connected(name, config, servers))

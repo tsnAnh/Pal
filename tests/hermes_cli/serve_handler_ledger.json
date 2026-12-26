@@ -5,7 +5,7 @@
    "undecided": 263
   },
   "rpc": {
-   "authority": 255,
+   "authority": 260,
    "keep-host-wide": 1,
    "undecided": 193
   },
@@ -396,6 +396,11 @@
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "config.set", "kind": "rpc", "ref": ""},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "config.show", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority (session-owned); account-owned: legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connection.respond", "kind": "rpc", "ref": "D3"},
+  {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "connectors.access.answer", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "connectors.access.bots", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "connectors.access.bots.set_all", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "connectors.access.get", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "connectors.access.set", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "connectors.accounts", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "connectors.accounts.remove", "kind": "rpc", "ref": ""},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.accounts.rename", "kind": "rpc", "ref": "D3"},

@@ -4,6 +4,7 @@ import logging
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
+from agent.safe_worker_policy import worker_config_snapshot
 from session_rules.turns import flatten_message_text
 from tools.owner_decisions.capture import on_owner_surface
 
@@ -58,7 +59,7 @@ def _last_note(messages: Any) -> str | None:
 
 def stage_connected_services_note(agent: Any, messages: Any) -> bool:
     if (getattr(agent, "provider", None) == "moa" or getattr(agent, "api_mode", None) == "codex_app_server"
-            or getattr(agent, "_delegate_depth", 0) > 0 or not on_owner_surface()):
+            or getattr(agent, "_delegate_depth", 0) > 0 or worker_config_snapshot() is not None or not on_owner_surface()):
         return False
     try:
         from tools.connector_access import listing
