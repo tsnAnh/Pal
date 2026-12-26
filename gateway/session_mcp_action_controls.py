@@ -7,7 +7,7 @@ from functools import partial
 from persistence.core.errors import AuthorityRefusal as RuntimeStoreError
 
 
-def _chat_kind(authority, session_id):
+def chat_kind(authority, session_id):
     from gateway.config import Platform
     from gateway.session_iphone_toolset import SessionKind, session_kind
     from gateway.session_persistence import authority_persistence
@@ -48,7 +48,7 @@ async def _attached_chat(connection, ref):
 
 async def _eligible_connection(connection, ref, params):
     from gateway.session_iphone_toolset import OWNER_APP_KINDS
-    kind = await asyncio.to_thread(_chat_kind, connection.authority, ref.session_id)
+    kind = await asyncio.to_thread(chat_kind, connection.authority, ref.session_id)
     if kind not in OWNER_APP_KINDS:
         return None
     return await asyncio.to_thread(_gated_connection, params['server'], params.get('account'))

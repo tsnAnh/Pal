@@ -17,7 +17,7 @@ import threading
 from types import SimpleNamespace
 import uuid
 
-from gateway import clarify_queue
+from gateway import clarify_queue, connector_requests
 from gateway.keyed_turn import keyed_turn
 from gateway.session_authority_backfill import backfill_compression_created_sources, backfill_legacy_session_owners
 from gateway.session_contract import (
@@ -240,6 +240,7 @@ class SessionAuthority:
         # session id -> end_reason of a last-viewer close still waiting for an idle FIFO
         # (gateway/session_viewer_close); a viewer attaching again cancels it.
         self.pending_closes = {}
+        self.connector_request_revision = 0
         self.orphan_closes = {}  # session id -> grace timer of a session left with no viewer, never closed
         self.queued_closes = collections.deque()
         self.close_worker = None
@@ -436,13 +437,13 @@ class SessionAuthority:
             # A delete or eviction can land during the awaits: it answers not_found, never a KeyError.
             self.authorize(actor, ref, 'session:read')
             live = self.sessions[ref.session_id]
-            fence = live.event_stream.durable_watermark()
+            fence, requests_seen = live.event_stream.durable_watermark(), self.connector_request_revision
             facts = await authority_persistence(self).aio.call(self._read_attach, ref, live, history, prepared)
             if self.sessions.get(ref.session_id) is not live:
                 continue
             self.authorize(actor, ref, 'session:read')  # re-check serving/permissions after awaits (in-memory)
             with live.event_stream.lock:
-                if live.event_stream.durable_watermark() == fence:
+                if (live.event_stream.durable_watermark(), self.connector_request_revision) == (fence, requests_seen):
                     snapshot = self._join_viewer(actor, ref, live, replay_from, *facts)
                     break
         else:
@@ -454,19 +455,20 @@ class SessionAuthority:
         return snapshot
 
     def _read_attach(self, ref, live, history, prepared):
-        """Worker: ``(handle, pending, history, transcript_target)`` of *ref* for ``attach``: storage
+        """Worker: ``(handle, pending, history, transcript_target, connector_cards)`` of *ref* for ``attach``: storage
         reads only, with no lock (``attach`` checks the durable fence before it uses them)."""
         from gateway.session_local_recovery import local_history, stored_transcript_target
         from gateway.session_queued_controls import pending_rows
         handle = self._handle(ref)  # a delete committed since ``authorize`` is not_found
         pending = tuple(self._pending_receipt(row) for row in pending_rows(self, ref))
         target = self.unless_deleted(ref, lambda: stored_transcript_target(self, ref, live))
+        cards = connector_requests.cards(self, ref.session_id, handle.execution_generation)
         if not history:
-            return handle, pending, (), target
+            return handle, pending, (), target, cards
         rows = self.unless_deleted(ref, lambda: tuple(local_history(self, ref, prepared, target=target)))
-        return handle, pending, rows, None
+        return handle, pending, rows, None, cards
 
-    def _join_viewer(self, actor, ref, live, replay_from, handle, pending, history, target):
+    def _join_viewer(self, actor, ref, live, replay_from, handle, pending, history, target, connector_cards):
         """``attach``'s join, on the loop under the stream lock: in-memory state only."""
         subscription = next((key for key, member in live.subscribers.items()
                              if member == actor), None) or uuid.uuid4().hex
@@ -487,7 +489,8 @@ class SessionAuthority:
         active_generation = handle.execution_generation if handle.execution_state == "running" else None
         prompts = (*live.controls.snapshot(ref.session_id, active_generation),
                    *live.controls.forms.snapshot(ref.session_id, active_generation),
-                   *clarify_queue.cards(self, ref.session_id, handle.execution_generation))
+                   *clarify_queue.cards(self, ref.session_id, handle.execution_generation),
+                   *connector_cards)
         epoch, sequence = live.event_stream.watermark()
         return SubscriptionSnapshot(subscription, handle, epoch, sequence, history, pending, prompts,
                                     transcript_target=target)

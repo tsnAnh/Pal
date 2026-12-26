@@ -22,6 +22,8 @@ from tools.deferral import (
 )
 from tools.deferral import normalize_tool_call_entries
 
+pytestmark = pytest.mark.usefixtures("every_app_allowed")
+
 
 def _tool_search_description(tool_defs, monkeypatch):
     # Deferral needs a registered tool outside the eager set; these two are registered for the

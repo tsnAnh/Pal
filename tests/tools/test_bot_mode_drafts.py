@@ -7,6 +7,8 @@ import hermes_cli.config as hc
 from approval import gate as approval
 from approval import context as approval_context
 from tools.bot_mode_drafts import NOT_SENT_NOBODY_TO_ASK, classify_outbound, review_outbound
+from tools.connector_access import grants
+from tools.connector_access.record import ROOT_BOT
 
 SESSION = "bot-chat-session"
 EMAIL = "connectors__gmail__SEND_EMAIL"
@@ -39,6 +41,7 @@ def bot_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_EXEC_ASK", "1")
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
     monkeypatch.setattr("tools.terminal_tool._get_approval_callback", lambda: None, raising=False)
+    grants.set_all_apps(ROOT_BOT, True)
     tokens = [approval_context.set_current_session_key(SESSION),
               approval_context.set_current_observability_context(turn_id="turn-1")]
     yield home

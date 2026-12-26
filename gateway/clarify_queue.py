@@ -105,19 +105,19 @@ def _home(authority) -> Path:
     return authority_persistence(authority).scope.profile_dir
 
 
-def _bot_chat(authority):
+def bot_chat(authority):
     store = authority_persistence(authority)
     row = store.sessions.get_by_title(BOT_CHAT_TITLE)
     return None if row is None else store.sessions.get(store.lineage.tip(row.session_id))
 
 
-def _in_chat(authority, chat, session_id: str) -> bool:
+def in_chat(authority, chat, session_id: str) -> bool:
     return authority_persistence(authority).lineage.tip(session_id) == chat.session_id
 
 
 def _owner(home):
     bound = owner_for_home(home)
-    return None if bound is None or _bot_chat(bound[0]) is None else bound
+    return None if bound is None or bot_chat(bound[0]) is None else bound
 
 
 def available(home) -> bool:
@@ -230,19 +230,19 @@ def cards(authority, session_id: str, generation: int | None) -> tuple[dict, ...
     home = _home(authority)
     if not _root(home).is_dir() or not (pending := _shown(home)):
         return ()
-    chat = _bot_chat(authority)
-    if chat is None or not _in_chat(authority, chat, session_id):
+    chat = bot_chat(authority)
+    if chat is None or not in_chat(authority, chat, session_id):
         return ()
     name, now = bot_identity(authority)[1], time.time()
     return tuple(_card(record, name, generation or 0, now) for record in pending if not record.expired(now))
 
 
 def _publish(authority, event_type: str, payload) -> None:
-    chat = _bot_chat(authority)
+    chat = bot_chat(authority)
     if chat is None:
         return
     for session_id, live in list(authority.sessions.items()):
-        if not _in_chat(authority, chat, session_id):
+        if not in_chat(authority, chat, session_id):
             continue
         handle = authority._handle(SessionRef(authority.profile_id, session_id))
         with live.event_stream.lock:
@@ -258,7 +258,7 @@ def _announce(authority, records: list[Question]) -> None:
         name, now = bot_identity(authority)[1], time.time()
         for record in records:
             _publish(authority, "clarify.request", partial(_card, record, name, now=now))
-        chat = _bot_chat(authority)
+        chat = bot_chat(authority)
         if chat is not None:
             waiting_on_user(authority, chat.session_id, records[0].batch_id, Kind.CLARIFY, records[0].question,
                             len(records) - 1)
@@ -289,7 +289,7 @@ async def _details_settled(authority, record: Question) -> bool:
                        record.batch_id)
         return True
     try:
-        receipt = await _bot_delivery(authority, {
+        receipt = await bot_delivery(authority, {
             "id": _details_key(record), "message": record.details["text"], "cron_delivery": record.details})
     except AuthorityRefusal as exc:
         logger.debug("Details of queued batch %s wait for a retry (%s)", record.batch_id, exc.reason)
@@ -352,8 +352,8 @@ def answer(authority, session_id: str, prompt_id: str, response) -> dict:
     if (not isinstance(response, dict) or set(response) != {"answer"} or not isinstance(response["answer"], str)
             or len(response["answer"]) > ANSWER_LIMIT):
         raise AuthorityRefusal("invalid_params")
-    chat = _bot_chat(authority)
-    if chat is None or not _in_chat(authority, chat, session_id):
+    chat = bot_chat(authority)
+    if chat is None or not in_chat(authority, chat, session_id):
         raise AuthorityRefusal("permission_denied")
     settled = _resolve(_home(authority), prompt_id, response["answer"])
     if settled is None:
@@ -367,9 +367,9 @@ def answer(authority, session_id: str, prompt_id: str, response) -> dict:
     return {"status": "already_resolved" if expired else "resolved", "prompt_id": prompt_id}
 
 
-async def _bot_delivery(authority, params: dict) -> dict:
+async def bot_delivery(authority, params: dict) -> dict:
     from gateway.session_bot import deliver
-    chat = _bot_chat(authority)
+    chat = bot_chat(authority)
     actor = SessionActor((chat and chat.user_id) or host_owner_subject(), authority.profile_id,
                          frozenset({"session:create", "session:read", "session:submit"}), "clarify-queue")
     return await deliver(SimpleNamespace(authority=authority, actor=actor),
@@ -377,7 +377,7 @@ async def _bot_delivery(authority, params: dict) -> dict:
 
 
 async def _deliver(authority, record: Question) -> None:
-    receipt = await _bot_delivery(authority, {
+    receipt = await bot_delivery(authority, {
         "id": hashlib.sha256(record.prompt_id.encode()).hexdigest(), "message": record.message})
     if receipt.get("refused") is True:
         logger.warning("Owner answer %s was refused for good (%s)", record.prompt_id, receipt.get("reason"))
@@ -400,7 +400,7 @@ async def _remind(authority, home: Path, now: float) -> None:
     for record in _shown(home):
         if record.remind_at is not None and record.remind_at <= now:
             due.setdefault(record.batch_id, []).append(record)
-    chat = _bot_chat(authority)
+    chat = bot_chat(authority)
     if not due or chat is None:
         return
     name = bot_identity(authority)[1]

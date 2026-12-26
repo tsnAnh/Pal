@@ -15,6 +15,8 @@ from tools.connectors.gateway.bridge import connector_describe, run_remote
 from tools.connectors.gateway.client import ConnectorClient
 from tools.connectors.gateway.merge import partition_calls
 
+pytestmark = pytest.mark.usefixtures("every_app_allowed")
+
 GATEWAY = "https://tool-gateway.test"
 UPLOAD_URL = "https://region-2.storage.example.test/put?X-Amz-Signature=abc"
 DOWNLOAD_URL = "https://region-2.storage.example.test/get?X-Amz-Signature=def"

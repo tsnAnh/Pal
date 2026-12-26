@@ -269,6 +269,7 @@ class ConnectorCatalogRow(Result):
     multi_account: bool = False
     accounts: list[ConnectionAccountRow] = []
     sign_in: Literal["gateway", "device"] = "gateway"
+    allowed: bool | None = None
 
 
 class ConnectorsCatalogResult(Result):

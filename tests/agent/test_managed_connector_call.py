@@ -22,6 +22,8 @@ from tools.mcp_tool_rpc_gate import InFlightCalls, RpcGate
 from tools.mcp.models import _server_key, get_runtime_store
 from tools.registry import registry, session_tool_scope
 
+pytestmark = pytest.mark.usefixtures("every_app_allowed")
+
 _NAME = "mcp__upwork__send_message"
 _SESSION = "connector-parity"
 _PARAMETERS = {"type": "object", "properties": {"message": {"type": "string"}},

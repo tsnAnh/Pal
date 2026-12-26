@@ -66,7 +66,8 @@ CREDENTIAL_STORE_DIRS = (
 # user may ask to edit them.
 HERMES_PROTECTED_SUBPATHS = (
     "state.db", "sessions", "browser-profile", "webapp", "bot_mode/send_rules.json",
-    "bot_mode/owner_decisions.json", *CREDENTIAL_STORE_DIRS)
+    "bot_mode/owner_decisions.json", "bot_mode/connector_access.json", "bot_mode/connector_access.seeded",
+    "runtime/connector_requests", *CREDENTIAL_STORE_DIRS)
 # Hermes' own agent state, which a skill's required_credential_files may never mount into a sandbox:
 # skill metadata can be authored inside a remote sandbox and synced back, so honouring it would copy
 # history, config and memories out. A ``terminal.credential_files`` entry (operator config) still can.

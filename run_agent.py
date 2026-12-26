@@ -105,6 +105,8 @@ from tools.schemas import get_toolset_for_tool
 from terminal_backends.lifecycle import cleanup_vm, get_active_env
 from tools.context import set_interrupt as _set_interrupt
 from browser.session_lifecycle import cleanup_browser
+from agent.memory_context import fence_recalled_context
+from tools.connector_access import round_text
 from tools.connectors.turn import agent_connection_surface, scoped_connection_surface
 
 from agent.memory_provider import is_trivial_prompt
@@ -211,6 +213,13 @@ class _StreamErrorEvent(Exception):
         self.message, self.code, self.param, self.status_code = message, code, param, status_code
         # OpenAI SDK-shaped body so _extract_api_error_context / _summarize_api_error / classify_api_error pick it up.
         self.body: dict[str, Any] = {"error": {"message": message, "code": code, "param": param, "type": "error"}}
+
+
+def _spoken_text(agent, assistant_message) -> str:
+    content = getattr(assistant_message, "content", None)
+    if not isinstance(content, str) or not content:
+        return ""
+    return fence_recalled_context(agent._strip_think_blocks(content).strip())
 
 
 class AIAgent(
@@ -1370,7 +1379,7 @@ class AIAgent(
         args = (assistant_message, messages, effective_task_id, api_call_count)
         self._executing_tools = True  # allow _vprint during tool execution even with stream consumers
         try:
-            with scoped_connection_surface(agent_connection_surface(self)):
+            with scoped_connection_surface(agent_connection_surface(self)), round_text(_spoken_text(self, assistant_message)):
                 if len(tool_calls) <= 1:
                     self._execute_tool_calls_sequential(*args)
                 else:
