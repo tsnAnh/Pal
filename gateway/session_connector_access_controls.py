@@ -19,7 +19,6 @@ _CONNECTS = {
     "connectors.oauth_client.connect": lambda params: [params["slug"]],
     "connectors.discord.save": lambda params: ["discord"],
     "connectors.google_ads.save": lambda params: ["google-ads"],
-    "connectors.connect": lambda params: params["connectors"] if params["owner"]["type"] == "account" else [],
     "auth.submit_oauth_tokens": lambda params: [params["service"].split(":")[1]],
 }
 
@@ -58,7 +57,8 @@ def _permissions():
 
 
 def _connected() -> frozenset[str]:
-    from tools.connector_access import catalog
+    from tools.connector_access import catalog, hosted
+    hosted.connected(wait=hosted.LIST_TIMEOUT_SECONDS, fresh=True)
     return frozenset(connector.slug for connector in catalog.universe() if connector.connected)
 
 
@@ -75,14 +75,12 @@ def _bot_rows() -> dict:
 
 def _connector_rows(slug: str) -> dict:
     from tools.connector_access import BotAccess, catalog
-    if not catalog.is_gated(slug):
-        raise AuthorityRefusal("invalid_params", field="connector")
-    found, connector = _permissions(), catalog.find(slug)
+    found, connected = _permissions(), _connected()
     rows = []
     for bot, (name, _home) in _roster().items():
         access = (found or {}).get(bot, BotAccess())
         rows.append({"bot": bot, "name": name, "allowed": access.allows(slug), "all_apps": access.all_apps})
-    return {"readable": found is not None, "connector": slug, "name": connector.name, "connected": connector.connected,
+    return {"readable": found is not None, "connector": slug, "name": catalog.title(slug), "connected": slug in connected,
             "bots": rows}
 
 
@@ -101,23 +99,31 @@ def _set_all(bot: str, on: bool) -> dict:
     return next(row for row in _bot_rows()["bots"] if row["bot"] == bot)
 
 
-def _allow(bot: str, home: Path, slug: str) -> None:
-    from tools.connector_access import grants, requests
-    grants.set_allowed(bot, slug, True)
-    if requests.folder(home).is_dir():
-        with requests.locked(home):
-            requests.forget_denied(home, slug)
+def _known_connector(slug: str, bots: dict | None) -> None:
+    from tools.connector_access import known
+    if not known(slug, bots or {}):
+        raise AuthorityRefusal("invalid_params", field="connector")
+
+
+def _get_one(slug: str) -> dict:
+    rows = _connector_rows(slug)
+    _known_connector(slug, _permissions())
+    return rows
 
 
 def _set_one(slug: str, bot: str, allowed: bool) -> dict:
-    from tools.connector_access import catalog, grants
-    home = _known_bot(bot)
-    if not catalog.is_gated(slug):
-        raise AuthorityRefusal("invalid_params", field="connector")
+    from agent.runtime_scope import bind_profile_scope
+    from tools.connector_access import grants, owner_connected, upgrade
+    home, connected = _known_bot(bot), _connected()
+    found = _permissions()
+    _known_connector(slug, found)
     if allowed:
-        _allow(bot, home, slug)
+        owner_connected(home, slug)
     else:
-        grants.set_allowed(bot, slug, False, connected=_connected())
+        if bot in (found or {}) and found[bot].hosted_pending:
+            with bind_profile_scope(home):
+                upgrade.settle_hosted(bot)
+        grants.set_allowed(bot, slug, False, connected=connected)
     logger.info("The owner turned %s %s for bot %s", slug, "on" if allowed else "off", bot)
     return _connector_rows(slug)
 
@@ -134,7 +140,7 @@ async def set_all(connection, _ref, params):
 
 async def get(connection, _ref, params):
     _settings(connection)
-    return await asyncio.to_thread(_connector_rows, params["connector"])
+    return await asyncio.to_thread(_get_one, params["connector"])
 
 
 async def set_(connection, _ref, params):
@@ -165,12 +171,12 @@ async def allow_connected(connection, method, params, result) -> None:
     names = _CONNECTS.get(method)
     if names is None or result.get("ok") is False:
         return
-    from tools.connector_access import catalog, record
+    from tools.connector_access import AccessUnreadable, catalog, owner_connected
     home = Path(connection.authority.profile_id)
     for slug in names(params):
         try:
-            await asyncio.to_thread(_allow, record.bot_of(home), home, catalog.slug_of(slug.lower()))
-        except (record.AccessUnreadable, OSError):
+            await asyncio.to_thread(owner_connected, home, catalog.slug_of(slug.lower()))
+        except (AccessUnreadable, OSError):
             logger.warning("Connecting %s could not be recorded as allowed for its bot", slug, exc_info=True)
 
 

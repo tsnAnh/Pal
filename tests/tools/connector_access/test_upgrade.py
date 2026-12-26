@@ -6,7 +6,7 @@ import pytest
 
 from hermes_cli.profiles import create_profile, delete_profile, rename_profile
 from tests.tools.connector_access.world import GITHUB, LINEAR, install
-from tools.connector_access import grants, record, server_refusal, upgrade
+from tools.connector_access import grants, hosted, record, server_refusal, upgrade
 from tools.connector_access.record import BotAccess
 
 
@@ -92,10 +92,10 @@ def test_an_unreadable_old_config_refuses_and_leaves_the_upgrade_to_be_done_agai
 def test_hosted_apps_connected_before_the_upgrade_stay_allowed_and_later_ones_are_asked_for(old, monkeypatch):
     from tools.connector_access import hosted_refusal
 
-    monkeypatch.setattr(upgrade, "connected_hosted_apps", lambda: frozenset({"gmail"}))
+    monkeypatch.setattr(hosted, "read_connected", lambda: frozenset({"gmail"}))
     with old.acting_as(old.bot):
         assert hosted_refusal("gmail", "send") is None
-        monkeypatch.setattr(upgrade, "connected_hosted_apps", lambda: frozenset({"gmail", "drive"}))
+        monkeypatch.setattr(hosted, "read_connected", lambda: frozenset({"gmail", "drive"}))
         assert hosted_refusal("drive", "read") is not None
 
 

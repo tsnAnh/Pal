@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -8,13 +9,15 @@ import pytest
 from gateway import connector_requests
 from gateway.connector_requests import Answered, Decision
 from gateway.session_authority import LiveSession, SessionAuthority
-from gateway.session_connector_access_controls import allow_connected, answer, bots, set_
+from gateway.session_connector_access_controls import allow_connected, answer, bots, get, set_, set_all
 from gateway.session_contract import SessionActor, SessionRef
 from persistence.core.errors import AuthorityRefusal
 from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import storage_handle
 from tests.tools.connector_access.world import GITHUB, install
-from tools.connector_access import BotAccess, Standing, ask, grants, record, requests
+from tools.connector_access import (
+    BotAccess, Standing, State, ask, grants, hosted, hosted_refusal, listing, record, requests)
+from tools.secure_form_tool import secure_form_tool
 
 pytestmark = pytest.mark.asyncio
 CAPABILITIES = ("session:read", "session:respond", "session:control")
@@ -77,7 +80,6 @@ async def test_an_app_that_is_not_connected_offers_connect_and_the_work_continue
 async def test_connecting_from_one_bots_page_allows_that_bot_only(desk):
     await allow_connected(desk.connection, "mcp.servers.oauth.start", {"name": "linear"}, {"ok": True})
     await allow_connected(desk.connection, "mcp.servers.oauth.start", {"name": "notion"}, {"ok": False})
-    await allow_connected(desk.connection, "connectors.connect", {"owner": {"type": "session"}, "connectors": ["gmail"]}, {})
     found = grants.bots()
     assert found["default"].allowed == {"linear"} and not found["helper"].allowed
 
@@ -120,3 +122,54 @@ async def test_a_denied_card_says_so_once_and_answers_do_not_repeat(desk):
     await connector_requests.sweep(desk.connection.authority)
     assert len([text for text in desk.sent if "Answer: denied" in text]) >= 1
     assert not grants.bots()["default"].allowed
+
+
+@pytest.fixture
+def gmail_connected(monkeypatch):
+    monkeypatch.setattr(hosted, "connected", lambda **_: frozenset({"gmail"}))
+    monkeypatch.setattr(hosted, "read_connected", lambda: frozenset({"gmail", "slack"}))
+
+
+async def test_the_owner_sees_a_hosted_app_and_turning_it_off_refuses_the_next_call(desk, gmail_connected):
+    asked = {"connector": "gmail", "bot": "default"}
+    row = await set_(desk.connection, None, {**asked, "allowed": True})
+    assert (row["name"], row["connected"], row["bots"][0]["allowed"]) == ("Gmail", True, True)
+    assert hosted_refusal("gmail", "send_email") is None
+    default = (await bots(desk.connection, None, {}))["bots"][0]
+    assert (default["allowed_count"], default["connected_count"]) == (1, 2)
+
+    row = await set_(desk.connection, None, {**asked, "allowed": False})
+    assert row["bots"][0]["allowed"] is False
+    assert "not allowed for you yet" in hosted_refusal("gmail", "send_email")
+    assert {app.slug: state for app, state in listing()}["gmail"] is State.NEEDS_PERMISSION
+
+
+async def test_a_hosted_app_that_is_no_longer_connected_can_still_be_turned_off(desk):
+    desk.permissions(default=BotAccess(allowed=frozenset({"gmail"})))
+    assert (await get(desk.connection, None, {"connector": "gmail"}))["bots"][0]["allowed"] is True
+    assert {app.slug: state for app, state in listing()}["gmail"] is State.NOT_CONNECTED
+    await set_(desk.connection, None, {"connector": "gmail", "bot": "default", "allowed": False})
+    assert not grants.bots()["default"].allowed
+    with pytest.raises(AuthorityRefusal, match="invalid_params"):
+        await get(desk.connection, None, {"connector": "gmail"})
+
+
+async def test_an_app_turned_off_right_after_the_upgrade_does_not_come_back(desk, gmail_connected):
+    desk.permissions(default=BotAccess(hosted_pending=True))
+    await set_(desk.connection, None, {"connector": "gmail", "bot": "default", "allowed": False})
+    assert hosted_refusal("slack", "post") is None
+    assert "not allowed for you yet" in hosted_refusal("gmail", "send_email")
+
+
+async def test_a_bot_can_ask_for_a_hosted_app_and_the_all_apps_switch_covers_it(desk, gmail_connected):
+    await set_all(desk.connection, None, {"bot": "default", "all_apps": True})
+    assert hosted_refusal("gmail", "send_email") is None
+    await set_all(desk.connection, None, {"bot": "default", "all_apps": False})
+
+    asked = json.loads(secure_form_tool({"kind": "permission", "service": "gmail", "purpose": "To send the report."}))
+    assert asked["status"] == Standing.WAITING
+    card = await shown_card(desk)
+    assert (card["service"], card["connected"], card["purpose"]) == ("gmail", True, "To send the report.")
+    await desk.connection.authority.attach(desk.actor, desk.ref)
+    assert await reply(desk, card, "allow") == {"status": "allowed"}
+    assert hosted_refusal("gmail", "send_email") is None

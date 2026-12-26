@@ -90,12 +90,12 @@ def _ask_permission(args: dict) -> str:
         apps = listing()
     except AccessUnreadable:
         apps = []
-    if not isinstance(service, str) or not is_gated(service.strip()):
+    if not isinstance(service, str) or not (is_gated(service.strip()) or service.strip() in {app.slug for app, _found in apps}):
         known = {state.value: [app.slug for app, found in apps if found is state] for state in State}
         return tool_error("service must be the id of one app from this list.", apps=known)
     if not isinstance(purpose, str) or not purpose.strip():
         return tool_error("purpose is required: one sentence on why you need this app")
-    verdict = ask(service.strip(), purpose, asked_directly=True)
+    verdict = ask(service.strip(), purpose, asked_directly=True, on_hosted=not is_gated(service.strip()))
     message = verdict.message or "You may already use this app. Nothing was asked."
     return _result(verdict.standing.value, "", {}, message)
 

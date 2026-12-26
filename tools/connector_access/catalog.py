@@ -7,6 +7,7 @@ from enum import StrEnum
 
 from hermes_cli.pal_connectors import ConnectionMethod, PalConnector, load_pal_connectors
 from hermes_cli.shared_catalog import is_root_owned, root_entries
+from tools.connector_access import hosted
 from tools.mcp.models import mcp_server_enabled
 from tools.mcp_accounts import registration_name
 
@@ -59,7 +60,7 @@ def _connected_slugs() -> frozenset[str]:
     services = frozenset(service.slug for service in service_connections())
     custom = {name for name, entry in root_entries().items()
               if name not in shared_entries() and isinstance(entry, dict) and mcp_server_enabled(entry)}
-    return services & shared_entries().keys() | custom
+    return services & shared_entries().keys() | custom | hosted.connected()
 
 
 def universe() -> tuple[Connector, ...]:

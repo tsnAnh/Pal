@@ -7,13 +7,11 @@ from pathlib import Path
 
 import hermes_yaml as yaml
 from hermes_cli.shared_catalog import root_entries, root_home
-from tools.connector_access import record
+from tools.connector_access import hosted, record
 from tools.connector_access.catalog import is_gated, slug_of
 from tools.connector_access.record import ROOT_BOT, AccessUnreadable, BotAccess, Bots
 
 logger = logging.getLogger(__name__)
-
-HOSTED_LIST_TIMEOUT_SECONDS = 5.0
 
 
 def _was_connected(name: str, config: object, servers: Mapping) -> bool:
@@ -74,25 +72,11 @@ def ensure() -> None:
         marker.touch(mode=0o600)
 
 
-def connected_hosted_apps() -> frozenset[str]:
-    from tools.connectors.gateway.errors import ToolGatewayError  # health: allow PLC0415 -- the hosted stack loads on first use
-    from tools.connectors.managed import managed_client  # health: allow PLC0415 -- the hosted stack loads on first use
-    from tools.managed_tool_gateway import peek_nous_access_token  # health: allow PLC0415 -- the hosted stack loads on first use
-
-    if not peek_nous_access_token():
-        return frozenset()
-    try:
-        items = managed_client(creates_guest=False).list_connectors(timeout=HOSTED_LIST_TIMEOUT_SECONDS)
-    except (ToolGatewayError, OSError) as exc:
-        raise AccessUnreadable("the hosted connections could not be read") from exc
-    return frozenset(str(item["connector"]).lower() for item in items if item.get("connected") and item.get("enabled", True))
-
-
 def settle_hosted(bot: str) -> BotAccess:
     access = record.access_of(record.read(), bot)
     if not access.hosted_pending:
         return access
-    apps = connected_hosted_apps()
+    apps = hosted.read_connected()
 
     def change(bots: Bots) -> None:
         current = record.access_of(bots, bot)
