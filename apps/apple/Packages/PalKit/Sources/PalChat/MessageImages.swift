@@ -67,7 +67,9 @@ public enum MessageImages {
     }
 
     private static func extractFromUser(_ source: String) -> MessageContent {
-        let (text, noted) = peelVisionNotes(source)
+        let (peeled, noted) = peelVisionNotes(source)
+        let scrub = scrubInlineData(peeled)
+        let text = scrub?.text ?? peeled
         var kept: [Substring] = []
         var images = noted
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -78,6 +80,7 @@ public enum MessageImages {
                 kept.append(line)
             }
         }
+        images += scrub?.unmatched(by: unique(images).count) ?? []
         guard !images.isEmpty else { return MessageContent(text: source, images: []) }
         let body = kept.filter { $0.trimmingCharacters(in: .whitespaces) != "[screenshot]" }
         return MessageContent(text: tidy(body.joined(separator: "\n")), images: unique(images))
@@ -153,6 +156,8 @@ public enum MessageImages {
                 search = cursor..<body.endIndex
             }
         }
+        let scrub = scrubInlineData(body)
+        body = scrub?.text ?? body
         var kept: [Substring] = []
         for line in body.split(separator: "\n", omittingEmptySubsequences: false) {
             if let inline = inlineReference(in: line.trimmingCharacters(in: .whitespaces)) {
@@ -161,6 +166,7 @@ public enum MessageImages {
                 kept.append(line)
             }
         }
+        images += scrub?.unmatched(by: unique(images).count) ?? []
         guard !images.isEmpty || !videos.isEmpty else { return MessageContent(text: split.text, images: [], files: split.files) }
         let videoLines = videos.map(\.absoluteString).joined(separator: "\n\n")
         let remaining = tidy(kept.joined(separator: "\n"))
@@ -213,6 +219,96 @@ public enum MessageImages {
         let payload = String(line[marker.upperBound...])
         guard let data = Data(base64Encoded: payload), !data.isEmpty else { return nil }
         return ImageReference(source: .inline(data))
+    }
+
+    private struct ScrubbedData {
+        var text: String
+        var blobs: [ImageReference]
+
+        func unmatched(by named: Int) -> [ImageReference] {
+            Array(blobs.dropFirst(named))
+        }
+    }
+
+    private static let inlineMarker = Array("data:image/".utf8)
+    private static let base64Marker = Array(";base64,".utf8)
+    private static let minHiddenPayload = 256
+    private static let newline = UInt8(ascii: "\n")
+
+    private static func scrubInlineData(_ source: String) -> ScrubbedData? {
+        var contiguous = source
+        let offset = { source.utf8.index(source.utf8.startIndex, offsetBy: $0) }
+        return contiguous.withUTF8 { bytes -> ScrubbedData? in
+            var kept = ""
+            var copied = 0
+            var blobs: [ImageReference] = []
+            var cursor = 0
+            while let hit = find(inlineMarker, in: bytes, from: cursor) {
+                guard let payload = hiddenPayload(in: bytes, markerAt: hit) else {
+                    cursor = hit + inlineMarker.count
+                    continue
+                }
+                var lineStart = hit
+                while lineStart > 0, bytes[lineStart - 1] != newline { lineStart -= 1 }
+                var lineEnd = payload.upperBound
+                while lineEnd < bytes.count, bytes[lineEnd] != newline { lineEnd += 1 }
+                let startsLine = bytes[lineStart..<hit].allSatisfy(isBlank)
+                let endsLine = bytes[payload.upperBound..<lineEnd].allSatisfy(isBlank)
+                let chars = UnsafeBufferPointer(rebasing: bytes[payload])
+                let data = startsLine && endsLine ? Data(base64Encoded: Data(chars)) : nil
+                blobs.append(ImageReference(source: .inline(data.flatMap { $0.isEmpty ? nil : $0 } ?? fingerprint(of: chars))))
+                var cut = startsLine ? lineStart : hit
+                while !startsLine, cut > lineStart, isBlank(bytes[cut - 1]) { cut -= 1 }
+                kept += source[offset(copied)..<offset(cut)]
+                copied = startsLine && lineEnd < bytes.count ? lineEnd + 1 : lineEnd
+                cursor = copied
+            }
+            guard !blobs.isEmpty else { return nil }
+            kept += source[offset(copied)...]
+            return ScrubbedData(text: kept, blobs: blobs)
+        }
+    }
+
+    private static func hiddenPayload(in bytes: UnsafeBufferPointer<UInt8>, markerAt hit: Int) -> Range<Int>? {
+        let subtypeStart = hit + inlineMarker.count
+        var cursor = subtypeStart
+        while cursor < bytes.count, cursor - subtypeStart < 32, isSubtypeByte(bytes[cursor]) { cursor += 1 }
+        guard cursor > subtypeStart, matches(base64Marker, in: bytes, at: cursor) else { return nil }
+        let start = cursor + base64Marker.count
+        var end = start
+        while end < bytes.count, isBase64Byte(bytes[end]) { end += 1 }
+        return end - start >= minHiddenPayload ? start..<end : nil
+    }
+
+    private static func fingerprint(of payload: UnsafeBufferPointer<UInt8>) -> Data {
+        var data = Data(payload.prefix(64))
+        data.append(contentsOf: payload.suffix(64))
+        data.append(contentsOf: String(payload.count).utf8)
+        return data
+    }
+
+    private static func find(_ needle: [UInt8], in bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        guard start < bytes.count, let base = bytes.baseAddress,
+              let found = memmem(base + start, bytes.count - start, needle, needle.count)
+        else { return nil }
+        return base.distance(to: found.assumingMemoryBound(to: UInt8.self))
+    }
+
+    private static func matches(_ needle: [UInt8], in bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Bool {
+        index + needle.count <= bytes.count && needle.indices.allSatisfy { bytes[index + $0] == needle[$0] }
+    }
+
+    private static func isSubtypeByte(_ byte: UInt8) -> Bool {
+        (byte >= 0x61 && byte <= 0x7A) || (byte >= 0x30 && byte <= 0x39) || byte == 0x2B || byte == 0x2D || byte == 0x2E
+    }
+
+    private static func isBase64Byte(_ byte: UInt8) -> Bool {
+        (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A) || (byte >= 0x30 && byte <= 0x39)
+            || byte == 0x2B || byte == 0x2F || byte == 0x3D
+    }
+
+    private static func isBlank(_ byte: UInt8) -> Bool {
+        byte == 0x20 || byte == 0x09 || byte == 0x0D
     }
 
     private static func unquote(_ value: String) -> String {
