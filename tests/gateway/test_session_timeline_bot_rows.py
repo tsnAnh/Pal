@@ -141,3 +141,40 @@ def test_a_row_already_joined_in_the_store_is_split_again_on_the_next_open(db, h
         assert [row['content'] for row in _replay(reopened)] == model_bytes
     finally:
         reopened.close()
+
+
+def test_a_join_carried_behind_answered_turns_is_split_in_place(db, home):
+    bot = _bot('beta', FIRST, 'ping')
+    turns = [row for n in range(1, 11)
+             for row in ({'role': 'user', 'content': f'ask {n}'}, {'role': 'assistant', 'content': f'answer {n}'})]
+    stored = [{**row, 'message_uid': f'uid-{index}', 'timestamp': 100.0 + index}
+              for index, row in enumerate([*turns, NOTICE, bot, REPLY])]
+    reply = stored.pop()
+    seed_messages(db, 's1', *stored)
+    _ledger(home, [bot])
+    live = _replay(db)
+    notice_row, bot_row = live[-2:]
+    joined = {**notice_row, 'content': f"{NOTICE['content']}\n\n{bot['content']}",
+              '_absorbed_message_uids': [bot_row['message_uid']], '_absorbed_row_ids': [bot_row['_row_id']],
+              MERGED_DURABLE_ROWS: 2}
+    tail = [*live[-8:-2], joined]
+    _compact(db, [{'role': 'user', 'content': 'summary', 'display_kind': 'hidden', 'message_uid': 'uid-summary'},
+                  *tail], carried_tail_count=len(tail))
+    seed_messages(db, 's1', reply)
+    model = [row['content'] for row in _replay(db)]
+    db.close()
+    _as_stored_by_an_earlier_build(home)
+    reopened = open_persistence(profile_scope(home=home))
+    try:
+        wanted = [row['content'] for row in [*stored, reply]]
+        assert [entry['text'] for entry in load_timeline('owned', reopened.messages, 's1', None).entries
+                if entry['text'] != 'summary'] == wanted
+        history = reopened.messages.read_resume_conversations('s1').display
+        assert [m.as_openai_message()['content'] for m in history
+                if m.as_openai_message()['content'] != 'summary'] == wanted
+        [link] = project_links(authority_session_db(SimpleNamespace(persistence=reopened)), home, ['s1'])
+        assert (link.anchor_uid, reply['message_uid'] in [row.uid for row in link.covered]) == (
+            bot_row['message_uid'], True)
+        assert [row['content'] for row in _replay(reopened)] == model
+    finally:
+        reopened.close()
