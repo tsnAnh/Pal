@@ -367,23 +367,29 @@ def test_a_typed_login_stays_in_the_pal_vault_when_1password_will_not_take_it(op
     assert [m.origin for m in _local_items()] == [SITE, "https://other.example.com"]
 
 
-@pytest.mark.parametrize("read_only", [False, True])
-def test_the_apps_sign_in_form_saves_the_login_the_same_way(op, allowed, read_only):
+@pytest.mark.parametrize("mode, read_only, saved_in, says", [
+    ("auto", False, "1Password", "saved in 1Password"), ("ask", False, "1Password", "saved in 1Password"),
+    ("ask", True, "Pal vault", "can only read"), ("off", False, "Pal vault", "")])
+def test_the_owners_submit_of_the_apps_sign_in_form_is_the_approval(op, allowed, mode, read_only, saved_in, says):
     from gateway.secure_form_vault import commit, plan_writes
     from tools.secure_form_spec import parse_spec
 
     op.set(read_only=["family", "pal"] if read_only else [])
     _connect(op)
+    onepassword_connection.change_modes(save_mode=mode)
+    asked, consent = _consent("decline")
     spec = parse_spec({"kind": "credential", "title": "Shop", "site": SITE + "/login", "fields": [
         {"id": "email", "label": "Email", "secret": False, "role": "email"},
         {"id": "pw", "label": "Password", "role": "password"}, {"id": "pin", "label": "PIN"}]})
-    done = commit(plan_writes(spec, {"email": "new@example.com", "pw": TYPED_PASSWORD, "pin": "4821-made-up"}))
+    with consent:
+        done = commit(plan_writes(spec, {"email": "new@example.com", "pw": TYPED_PASSWORD, "pin": "4821-made-up"}))
     kinds = {m.id: m.kind for m in _local_items()}
     assert kinds[done.handles["pin"]] == "api_key"
-    if read_only:
-        assert kinds[done.handles["pw"]] == "login" and "can only read" in done.note
-    else:
-        assert done.handles["pw"] == done.handles["email"] == "op:newpal" and done.note == ""
+    assert done.handles["pw"] == done.handles["email"]
+    assert (kinds.get(done.handles["pw"]) == "login") is (saved_in == "Pal vault")
+    assert (done.handles["pw"] == "op:newpal") is (saved_in == "1Password")
+    assert asked == [] and "not approved" not in done.note
+    assert says in done.note if says else done.note == ""
     assert TYPED_PASSWORD not in repr(done)
 
 

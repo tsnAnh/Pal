@@ -101,8 +101,9 @@ def commit(writes: list[VaultWrite]) -> Committed:
         store = get_vault_store()
         for write in sorted(writes, key=lambda w: w.kind == "login"):
             if write.kind == "login":
-                saved = save_login(write.label, write.secret, write.origin or "")
-                meta, note = saved.meta, saved.note
+                # No approval card can open while the bot's turn waits on this form: the owner's submit is the yes.
+                saved = save_login(write.label, write.secret, write.origin or "", confirm=lambda _manager: True)
+                meta, note = saved.meta, saved.note or saved.place_note
             else:
                 meta = store.add_item(write.kind, write.label, write.secret, write.origin)
                 created.append(meta.id)

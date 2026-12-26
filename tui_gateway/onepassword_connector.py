@@ -19,8 +19,8 @@ MANAGE_URL = "https://start.1password.com/developer-tools/active"
 MODES = ("auto", "ask", "off")
 MISSING_CLI = ("Your Pal server needs the 1Password command line tool (op) first. Install it on the server, then paste the "
                "token again.")
-READ_ONLY = ("This token can only read. Bots can sign in with your logins, but new accounts are saved in the Pal vault. To "
-             "save them in 1Password, create a service account with read and write access.")
+READ_ONLY = ("This token can only read, so new accounts are saved in the Pal vault. To save them in 1Password, create a "
+             "service account with read and write access.")
 REJECTED = "1Password no longer accepts the saved token. Create a new one and paste it here."
 DISCONNECTED = ("Pal deleted the token here. Delete the service account in 1Password too, so the token stops working "
                 "everywhere.")
