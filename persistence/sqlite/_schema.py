@@ -1074,9 +1074,7 @@ def _init_schema(holder: StoreHolder):
     # the lease duration. Per-chunk renewal would shrink that, but adds complexity to the migration
     # loops for a rare failure mode.
     report_startup_progress(600.0, phase="state_db_init_schema")
-    from persistence.sqlite.conversation._store.legacy_refusal import (
-        LEGACY_REFUSAL_REPAIR_DONE, advance_legacy_refusal_repair,
-    )
+    from persistence.sqlite.conversation._store import joined_rows, legacy_refusal
     conn = holder._conn
     if conn is None:
         raise sqlite3.ProgrammingError(f"SessionDB for {holder.db_path} is closed")
@@ -1154,7 +1152,7 @@ def _init_schema(holder: StoreHolder):
             "INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, ?)",
             [("store_instance_id", str(uuid.uuid4())), ("store_created_at_utc", now_iso),
              (_MESSAGE_UID_BACKFILL_DONE, "1"),  # a fresh store has no legacy rows to backfill
-             (LEGACY_REFUSAL_REPAIR_DONE, "1")],
+             (legacy_refusal.LEGACY_REFUSAL_REPAIR_DONE, "1")],
         )
     else:
         _run_data_migrations(holder, cursor, row[0], fts5_available)
@@ -1165,7 +1163,8 @@ def _init_schema(holder: StoreHolder):
         _stamp_settled_fts_layout(holder, cursor)
     conn.commit()
     # After the commit: the repair takes its own write transaction, and only once per store.
-    advance_legacy_refusal_repair(holder, conn)
+    legacy_refusal.advance_legacy_refusal_repair(holder, conn)
+    joined_rows.advance_joined_rows_repair(holder, conn)
 
 
 def _stamp_settled_fts_layout(holder: StoreHolder, cursor: sqlite3.Cursor) -> None:

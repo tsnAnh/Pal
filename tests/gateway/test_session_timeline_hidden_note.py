@@ -13,7 +13,7 @@ import pytest
 from gateway.session_timeline import load_timeline
 from persistence.conversation.messages import ConversationRequest, NewMessage
 from persistence_assembly import open_persistence, profile_scope
-from session_rules.turns import _merge_consecutive_users
+from session_rules.turns import repair_message_sequence
 from tests.fixtures.storage_read import conversation
 from tests.fixtures.storage_seed import seed_messages, seed_session
 
@@ -40,8 +40,8 @@ def _entries(db):
 
 def _compact_in_place(db):
     live = conversation(db, 's1', ConversationRequest(include_row_ids=True))
-    repaired, _ = _merge_consecutive_users(live)
-    db.messages.compact('s1', [NewMessage.from_live(message) for message in repaired],
+    repair_message_sequence(None, live)
+    db.messages.compact('s1', [NewMessage.from_live(message) for message in live],
                         watermark=db.messages.active_watermark('s1'))
 
 

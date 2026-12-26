@@ -4,7 +4,7 @@ The engine-facing surfaces are ``compress()`` (the live list), ``post_llm_call``
 ``conversation_history`` (the same live dicts after the turn flush) and ``on_turn_complete``
 (structural clones). The id must reach all three after a cold restore that never asked for
 ``_row_id``, survive the persist override and an in-place compaction commit, and never reach the
-provider. A consecutive-user merge keeps the first constituent's uid and records the absorbed ones.
+provider. Adjacent user rows stay separate, each under its own uid.
 """
 
 from __future__ import annotations
@@ -190,31 +190,14 @@ def test_persist_override_keeps_the_uid(db):
     assert (row[0], row[1]) == ("what the user typed", uid)
 
 
-def test_consecutive_user_merge_keeps_the_first_uid_and_records_the_absorbed_ones():
-    from session_rules.turns import _merge_consecutive_users
-
-    a = {"role": "user", "content": "first", "message_uid": "a" * UID_LEN}
-    b = {"role": "user", "content": "second", "message_uid": "b" * UID_LEN}
-    c = {"role": "user", "content": "third", "message_uid": "c" * UID_LEN}
-
-    merged, repairs = _merge_consecutive_users([a, b, c])
-
-    assert repairs == 2 and merged == [a]
-    assert a["content"] == "first\n\nsecond\n\nthird"
-    assert a["message_uid"] == "a" * UID_LEN
-    assert a["_absorbed_message_uids"] == ["b" * UID_LEN, "c" * UID_LEN]
-    # A restored (no ``_row_id``) absorbed dict still leaves its uid on the survivor.
-    assert "_absorbed_row_ids" not in a
-
-
-def test_restart_after_a_merge_still_sees_the_composites_constituents(db):
-    """A dangling user row, a restart, the next prompt merged into it, a turn flush, another restart: the
-    restored survivor names the absorbed row by uid instead of leaving the engine to parse ``\\n\\n``."""
+def test_restart_keeps_an_unanswered_row_and_the_next_prompt_under_their_own_uids(db):
+    """A dangling user row, a restart, the next prompt, a turn flush, another restart: both rows come back
+    as themselves, so the engine never has to parse ``\\n\\n``."""
     sid = "20260928_120300_witness"
     seed_session(db, sid, "cli", model="test/model")
     seed_messages(db, sid, {"role": "user", "content": "unanswered before the crash"})
     dangling_uid = conversation(db, sid)[0]["message_uid"]
-    # Restart: the ACP/gateway restore shape, then the next prompt lands and the pre-request repair merges.
+    # Restart: the ACP/gateway restore shape, then the next prompt lands and the pre-request repair runs.
     history = conversation(db, sid, ConversationRequest(repair_alternation=True, include_row_ids=True))
     agent = _make_agent(db, sid)
     agent._session_db_created = True
@@ -224,15 +207,15 @@ def test_restart_after_a_merge_still_sees_the_composites_constituents(db):
     agent._persist_session(messages, conversation_history=history)  # the turn-start flush of the prompt
     from session_rules.turns import repair_message_sequence
     repair_message_sequence(agent, messages)
-    assert len(messages) == 1 and messages[0]["message_uid"] == dangling_uid
-    assert messages[0]["_absorbed_message_uids"] == [prompt["message_uid"]]
+    assert [m["message_uid"] for m in messages] == [dangling_uid, prompt["message_uid"]]
+    assert not any("_absorbed_message_uids" in m for m in messages)
     messages.append({"role": "assistant", "content": "reply"})
     agent._persist_session(messages, conversation_history=None)
     # Second restart.
     again = conversation(db, sid, ConversationRequest(repair_alternation=True))
-    survivor = next(m for m in again if m["message_uid"] == dangling_uid)
-    assert survivor["content"].startswith("unanswered before the crash")
-    assert prompt["message_uid"] in survivor["_absorbed_message_uids"]
+    assert [(m["message_uid"], m["content"]) for m in again[:2]] == [
+        (dangling_uid, "unanswered before the crash"), (prompt["message_uid"], "next prompt")]
+    assert not any("_absorbed_message_uids" in m for m in again)
 
 
 def test_tool_result_flushed_after_its_call_pairs_through_the_live_list(db):
@@ -462,20 +445,6 @@ def test_the_real_user_anchor_folded_into_scaffolding_keeps_the_anchors_uid():
     assert _insert_real_user_anchor(compressed, dict(anchor, _absorbed_message_uids=[])) == "merged"
     assert compressed[-1]["message_uid"] == "a" * UID_LEN
     assert "_absorbed_message_uids" not in compressed[-1]
-
-
-def test_micro_compactions_adjacent_user_merge_records_the_witness():
-    from types import SimpleNamespace
-
-    from agent.micro_compaction import MicroCompactionMixin
-
-    first = {"role": "user", "content": "one", "message_uid": "1" * UID_LEN}
-    second = {"role": "user", "content": "two", "message_uid": "2" * UID_LEN}
-    merged = MicroCompactionMixin._merge_adjacent_user_turns(SimpleNamespace(), [first, second])
-
-    assert merged == [first] and first["content"] == "one\n\ntwo"
-    assert first["message_uid"] == "1" * UID_LEN
-    assert first["_absorbed_message_uids"] == ["2" * UID_LEN]
 
 
 def test_an_assistant_merge_rewrite_persists_the_unioned_tool_call_uids(db):

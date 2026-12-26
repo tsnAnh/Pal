@@ -669,10 +669,10 @@ def test_prompt_submit_consecutive_rewinds_with_returned_survivor_row_ids(
         server._sessions.pop(sid, None)
 
 
-def test_prompt_submit_rebind_map_clears_active_row_hidden_by_sequence_repair(
+def test_prompt_submit_rebind_map_keeps_both_rows_of_an_unanswered_pair(
     monkeypatch, tmp_path
 ):
-    """The bounded map classifies physical active IDs before user;user repair."""
+    """The bounded map rebinds each row of a user;user pair on its own."""
     db = storage_handle(tmp_path / "rowid-repaired-wedge")
     session_key = "real-db-rowid-repaired-wedge"
     seed_session(db, session_key, "cli")
@@ -688,11 +688,7 @@ def test_prompt_submit_rebind_map_clears_active_row_hidden_by_sequence_repair(
     repaired = conversation(
         db, session_key, ConversationRequest(repair_alternation=True, include_row_ids=True)
     )
-    # Provider repair merges the wedge and necessarily drops the second
-    # physical user's row identity from the replay view.
-    assert physical_ids[1] not in {
-        server._message_row_id(message) for message in repaired
-    }
+    assert [server._message_row_id(message) for message in repaired] == physical_ids
 
     sess = _session(
         history=[dict(message) for message in repaired], session_key=session_key
@@ -719,7 +715,10 @@ def test_prompt_submit_rebind_map_clears_active_row_hidden_by_sequence_repair(
         )
         assert response.get("error") is None, response
         row_id_map = response["result"]["survivor_row_id_map"]
-        assert row_id_map[str(physical_ids[1])] is None
+        rows = conversation(db, session_key, ConversationRequest(include_row_ids=True))
+        assert [row["content"] for row in rows[:2]] == ["first fragment", "second fragment"]
+        assert [row_id_map[str(row_id)] for row_id in physical_ids[:2]] == [
+            server._message_row_id(row) for row in rows[:2]]
         assert "999999" not in row_id_map
     finally:
         server._sessions.pop(sid, None)
