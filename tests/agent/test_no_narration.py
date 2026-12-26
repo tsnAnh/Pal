@@ -64,7 +64,7 @@ def test_an_empty_final_after_real_work_ends_with_the_last_line_written(tmp_path
 
 def test_the_text_beside_a_question_card_is_shown_stored_and_replayed(tmp_path, store):
     shown = []
-    script = [ToolCall("todo_list", {}, text=LINES[0]), ToolCall("clarify", {"question": "Which one?"}, text=CONTEXT),
+    script = [ToolCall("todo_list", {}, text=LINES[0]), ToolCall("clarify", {"questions": [{"question": "Which one?"}]}, text=CONTEXT),
               Text(FINAL)]
     with FakeLLMServer(script) as server:
         write_hermes_home(tmp_path, server.base_url)
@@ -75,6 +75,21 @@ def test_the_text_beside_a_question_card_is_shown_stored_and_replayed(tmp_path, 
     stored = conversation(store, "s")
     assert shown == [CONTEXT]
     assert _narration_in(stored) == [] and CONTEXT in str(stored) and CONTEXT in str(requests[-1])
+
+
+def test_a_queued_question_with_no_text_of_its_own_keeps_the_dropped_line_as_its_context(tmp_path, store):
+    queued = []
+    script = [ToolCall("todo_list", {}, text=CONTEXT), ToolCall("clarify", {"questions": [{"question": "Which one?"}]}),
+              ToolCall("clarify", {"questions": [{"question": "And when?"}]}), Text(FINAL)]
+    with FakeLLMServer(script) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        agent = _agent(store, server, platform="cron", enabled_toolsets=["todo", "clarify"])
+        agent.clarify_queue = lambda questions, details: queued.append(details)
+        agent.run_conversation("pick one")
+        requests = [body["messages"] for body in server.main_requests()]
+
+    assert queued == [CONTEXT, ""]
+    assert CONTEXT not in str(conversation(store, "s")) and CONTEXT not in str(requests)
 
 
 def test_the_text_beside_an_approval_is_shown_and_stored_before_the_card(tmp_path, store, monkeypatch):

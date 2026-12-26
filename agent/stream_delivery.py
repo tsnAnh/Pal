@@ -148,6 +148,7 @@ class StreamDeliveryMixin:
 
     interim_policy = InterimPolicy.ALL
     _last_dropped_text: str | None = None
+    _last_dropped_row: dict[str, Any] | None = None
     _dropped_beside_calls: tuple[dict[str, Any], str, list[dict[str, Any]]] | None = None
 
     @staticmethod

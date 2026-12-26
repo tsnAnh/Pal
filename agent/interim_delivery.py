@@ -146,7 +146,7 @@ def drop_narration(agent: Any, assistant_msg: dict[str, Any], messages: list[dic
     text = _visible_text(agent, assistant_msg)
     _drop_text(assistant_msg)
     if text and not _carries_silence_marker(text):
-        agent._last_dropped_text = text
+        agent._last_dropped_text, agent._last_dropped_row = text, assistant_msg
         agent._dropped_beside_calls = (assistant_msg, text, messages)
 
 

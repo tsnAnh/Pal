@@ -271,7 +271,8 @@ def _text_beside_ask(agent, ctx: InlineToolContext) -> str:
         if index < asking and any((call.get("function") or {}).get("name") == "clarify"
                                   for call in turn.get("tool_calls") or ()):
             return ""
-        if text := fence_recalled_context(agent._strip_think_blocks(turn.get("content")).strip()):
+        written = agent._last_dropped_text if turn is agent._last_dropped_row else turn.get("content")
+        if text := fence_recalled_context(agent._strip_think_blocks(written).strip()):
             return text
     return ""
 
