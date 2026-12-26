@@ -6,6 +6,7 @@ Failure cases this file pins:
 - the person's own message is joined with one and stops showing;
 - a store that already holds such a joined row still shows the reply with no message before it.
 """
+import json
 import sqlite3
 from contextlib import closing
 from types import SimpleNamespace
@@ -143,8 +144,8 @@ def test_a_row_already_joined_in_the_store_is_split_again_on_the_next_open(db, h
         reopened.close()
 
 
-def _compact_again(db, round_):
-    carried = _replay(db)[-8:]
+def _compact_again(db, round_, keep=8):
+    carried = _replay(db)[-keep:]
     _compact(db, [{'role': 'user', 'content': 'summary', 'display_kind': 'hidden', 'message_uid': f'uid-summary-{round_}'},
                   *carried], carried_tail_count=len(carried))
 
@@ -195,6 +196,63 @@ def test_a_join_carried_behind_answered_turns_is_split_in_place(db, home, compac
         for round_ in range(10, 13):
             _compact_again(reopened, round_)
             _assert_split_in_place(reopened, home, wanted, bot_uid, reply_uid, model)
+    finally:
+        reopened.close()
+
+
+def _a_stored_bot_message_and_a_live_one_to_the_same_bot(db, home):
+    sent, call_id, process_id = 'c' * 64, 'call-1', 'proc_1'
+    call = {'id': call_id, 'type': 'function', 'function': {'name': 'message_agent', 'arguments': '{}'}}
+    stored = [
+        {'role': 'user', 'content': 'how are the sets going'},
+        {'role': 'assistant', 'content': 'two sets are planned'},
+        ASK,
+        {'role': 'user', 'content': 'Message from Designer (@designer): brief received',
+         'display_kind': 'internal_notification'},
+        {'role': 'assistant', 'content': 'the images are in production'},
+        {'role': 'user', 'content': 'send the final brief', 'display_kind': 'hidden'},
+        {'role': 'assistant', 'content': '', 'tool_calls': [call]},
+        {'role': 'tool', 'tool_call_id': call_id, 'tool_name': 'message_agent',
+         'content': json.dumps({'status': 'queued', 'delivery_id': sent, 'process_id': process_id})},
+        {'role': 'assistant', 'content': 'Message sent.'},
+        {'role': 'user', 'content': f'[IMPORTANT: Background process {process_id} completed normally (exit code 0).\n]',
+         'display_kind': 'process_complete'},
+        {'role': 'assistant', 'content': 'brief received, generating'},
+    ]
+    seed_messages(db, 's1', *[{**row, 'message_uid': f'uid-{n}', 'timestamp': 100.0 + n}
+                              for n, row in enumerate(stored)])
+    key = ledger.ExchangeKey.of(ledger.Direction.outbound, sent)
+    designer = identity.CounterpartRef(
+        lane=identity.Lane.local, origin='', profile='designer', handle='designer', display_name='Designer')
+    ledger.record_message(home, key, designer, 'final brief', status=ledger.Status.delivered, anchor_session_id='s1')
+    ledger.record_outcome(home, key, ledger.Outcome(ledger.Status.answered, reply='brief received'))
+
+
+def test_two_real_exchanges_with_one_bot_stay_two_rows_after_three_compactions_and_the_repair(db, home):
+    _a_stored_bot_message_and_a_live_one_to_the_same_bot(db, home)
+    *earlier, ask, notice, rest_1, rest_2, rest_3, rest_4, rest_5, rest_6, rest_7 = _replay(db)
+    rest = [rest_1, rest_2, rest_3, rest_4, rest_5, rest_6, rest_7]
+    joined = {**ask, 'content': f"{ask['content']}\n\n{notice['content']}",
+              '_absorbed_message_uids': [notice['message_uid']], '_absorbed_row_ids': [notice['_row_id']],
+              MERGED_DURABLE_ROWS: 2}
+    _compact(db, [{'role': 'user', 'content': 'summary', 'display_kind': 'hidden', 'message_uid': 'uid-summary'},
+                  *earlier, joined, *rest], carried_tail_count=len(earlier) + 1 + len(rest))
+    for round_ in range(1, 3):
+        _compact_again(db, round_, keep=10)
+    db.close()
+    _as_stored_by_an_earlier_build(home)
+    reopened = open_persistence(profile_scope(home=home))
+    try:
+        painted = [(entry['id'], entry['text'].split('\n')[0])
+                   for entry in load_timeline('owned', reopened.messages, 's1', None).entries
+                   if entry['role'] == 'user' and entry['text'] != 'summary']
+        assert painted == [
+            ('uid-0', 'how are the sets going'), ('uid-2', 'please book slot 4'),
+            ('uid-3', 'Message from Designer (@designer): brief received'),
+            ('uid-9', '[IMPORTANT: Background process proc_1 completed normally (exit code 0).')]
+        links = project_links(authority_session_db(SimpleNamespace(persistence=reopened)), home, ['s1'])
+        assert [(link.counterpart.handle, link.count, link.anchor_uid, [row.uid for row in link.covered])
+                for link in links] == [('designer', 2, 'uid-7', ['uid-6', 'uid-7', 'uid-9'])]
     finally:
         reopened.close()
 
