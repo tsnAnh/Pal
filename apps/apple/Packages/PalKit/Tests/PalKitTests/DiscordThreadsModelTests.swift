@@ -8,12 +8,12 @@ private let owner = "100000000000000001"
 private let release = ChatDiscordThreadWire(
     threadId: "500000000000000001", parentId: "600000000000000001", guildId: "222", name: "release-chat", parentName: "general",
     replies: true, requireMention: true, audience: .owner,
-    outputs: ChatDiscordThreadOutputsWire(toolProgress: false, interim: false, status: false, warnings: true)
+    outputs: ChatDiscordThreadOutputsWire(toolProgress: false, status: false, warnings: true)
 )
 private let design = ChatDiscordThreadWire(
     threadId: "500000000000000002", parentId: "600000000000000002", guildId: "222", name: "design", parentName: "",
     replies: true, requireMention: false, audience: .allowed,
-    outputs: ChatDiscordThreadOutputsWire(toolProgress: true, interim: false, status: true, warnings: true)
+    outputs: ChatDiscordThreadOutputsWire(toolProgress: true, status: true, warnings: true)
 )
 
 private actor FakeDiscordThreads: ChatMemberClient, ChatInstallClient {
@@ -118,7 +118,7 @@ struct DiscordThreadsModelTests {
         """
         let threads = try JSONDecoder().decode([ChatDiscordThreadWire].self, from: Data(json.utf8))
         #expect(threads.map(\.audience) == [.everyone, .unknown])
-        #expect(threads[0].outputs.interim && !threads[0].replies)
+        #expect(!threads[0].outputs.warnings && !threads[0].replies)
     }
 
     @Test func aBotThatIsNotOnDiscordHasNoThreadList() async {

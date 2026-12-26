@@ -16,12 +16,12 @@ actor ScriptedDiscordAudience {
         ChatDiscordThreadWire(
             threadId: "500000000000000001", parentId: "200000000000000003", guildId: "222", name: "release-chat", parentName: "general",
             replies: true, requireMention: true, audience: .owner,
-            outputs: ChatDiscordThreadOutputsWire(toolProgress: false, interim: false, status: false, warnings: true)
+            outputs: ChatDiscordThreadOutputsWire(toolProgress: false, status: false, warnings: true)
         ),
         ChatDiscordThreadWire(
             threadId: "500000000000000002", parentId: "200000000000000004", guildId: "222", name: "design-review", parentName: "",
             replies: true, requireMention: false, audience: .allowed,
-            outputs: ChatDiscordThreadOutputsWire(toolProgress: true, interim: false, status: true, warnings: true)
+            outputs: ChatDiscordThreadOutputsWire(toolProgress: true, status: true, warnings: true)
         ),
     ]
 
