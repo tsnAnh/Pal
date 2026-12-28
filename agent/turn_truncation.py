@@ -453,8 +453,7 @@ def _retry_truncated_tool_call(st: _Trunc, api_kwargs: Any) -> TruncationVerdict
     agent._flush_status_buffer()
     if st.is_stub:
         _final_response, _failure = _dropped_call_failure(st)
-        _line = ("Server kept closing the stream" if getattr(st.response, "_clean_eof", False)
-                 else "Stream kept dropping")
+        _line = "Server kept closing the stream" if _failure == "truncated" else "Stream kept dropping"
         agent._vprint(
             f"{agent.log_prefix}⚠️  {_line} mid tool-call after 4 retries — the action was not executed.",
             force=True, diagnostic=True,
