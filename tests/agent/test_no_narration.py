@@ -7,9 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from agent.transports.anthropic import AnthropicTransport
+from agent.turn_failure_copy import site_copy
 from persistence_assembly import open_persistence, profile_scope
 from run_agent import AIAgent
-from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall, write_hermes_home
+from tests.fakes.fake_llm_provider import DropMidStream, FakeLLMServer, Text, ToolCall, write_hermes_home
 from tests.fixtures.storage_read import conversation
 
 LINES = ["I will look at the list first.", "Now looking once more at it.", "One last look at the list."]
@@ -80,6 +81,47 @@ def test_a_reply_that_cannot_be_followed_by_a_call_streams_from_its_first_words(
 
     texts = [text for text in deltas if text]
     assert len(texts) > 2 and "".join(texts) == result["final_response"]
+
+
+def _dropped_call(abort):
+    return DropMidStream(text=LINES[0], after_chars=len(LINES[0]), tool="todo_list", abort=abort)
+
+
+@pytest.mark.parametrize("abort", [False, True], ids=["clean-eof", "broken-transport"])
+def test_a_stream_dropped_inside_a_call_is_retried_without_the_text_beside_it(tmp_path, store, abort):
+    deltas, drops = [], 3 if abort else 1  # a broken transport is first retried twice under one API call
+    with FakeLLMServer([*(_dropped_call(abort) for _ in range(drops)), Text(FINAL)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        result = _agent(store, server, stream_delta_callback=deltas.append).run_conversation("check the list")
+        requests = [body["messages"] for body in server.main_requests()]
+
+    assert result["final_response"] == FINAL
+    assert len(requests) == drops + 1 and requests[-1][-1] != requests[0][-1]
+    assert _narration_in([requests, deltas, conversation(store, "s")]) == []
+    assert [text for text in deltas if text] == [FINAL]
+
+
+@pytest.mark.parametrize("abort", [False, True], ids=["clean-eof", "broken-transport"])
+def test_a_call_that_drops_on_every_attempt_ends_with_the_failure_copy(tmp_path, store, abort):
+    deltas = []
+    with FakeLLMServer(lambda _: _dropped_call(abort)) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        result = _agent(store, server, stream_delta_callback=deltas.append).run_conversation("check the list")
+        requests = [body["messages"] for body in server.main_requests()]
+        stored = conversation(store, "s")
+
+    code = "stream_dropped_tool_call" if abort else "stream_closed_tool_call"
+    assert result["final_response"] == site_copy(code, label="custom")
+    assert len(requests) == (12 if abort else 4) and result["partial"]
+    assert _narration_in([requests, deltas, stored, result["messages"]]) == []
+
+
+def test_a_dropped_text_only_stream_is_still_stitched_into_the_reply(tmp_path, store):
+    with FakeLLMServer([DropMidStream(text=LINES[0], after_chars=len(LINES[0])), Text(FINAL)]) as server:
+        write_hermes_home(tmp_path, server.base_url)
+        result = _agent(store, server).run_conversation("check the list")
+
+    assert result["final_response"] == f"{LINES[0]}\n{FINAL}"
 
 
 def _stop_after(agent, chars):
