@@ -1,5 +1,6 @@
 import Foundation
 import PalProtocol
+import Synchronization
 import Testing
 
 @testable import PalReport
@@ -29,6 +30,40 @@ struct ReportOutboxStatusTests {
             try await box.enqueue(report())
             let signal: Void? = await iterator.next()
             #expect(signal != nil)
+        }
+    }
+
+    @Test func aRefreshThatArrivesDuringAPollWaitsAndThenReadsTheNewStatus() async throws {
+        try await withDirectory { directory in
+            let asked = AsyncStream.makeStream(of: Void.self)
+            let answer = AsyncStream.makeStream(of: Void.self)
+            let polls = Mutex(0)
+            let box = ReportOutbox(directory: directory, accountID: "account-one") { method, _ in
+                if method == OutgoingReport.sendMethod { return ["report": 7] }
+                let poll = polls.withLock { count in
+                    count += 1
+                    return count
+                }
+                if poll == 1 {
+                    asked.continuation.yield()
+                    for await _ in answer.stream { break }
+                }
+                return ["report": 7, "state": .string(poll == 1 ? "fixing" : "new_build"), "joined": 0, "received_at": 1_800_000_000]
+            }
+            try await box.enqueue(report())
+            await box.flush()
+
+            let first = Task { await box.refreshStatuses() }
+            for await _ in asked.stream { break }
+            let second = Task {
+                await box.refreshStatuses()
+                return await box.reports().first?.status?.state
+            }
+            try await Task.sleep(for: .milliseconds(50))
+            answer.continuation.yield()
+
+            #expect(await second.value == .newBuild)
+            await first.value
         }
     }
 
