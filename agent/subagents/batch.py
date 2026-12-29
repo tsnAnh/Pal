@@ -27,7 +27,7 @@ from agent.subagents.live_log import show_transcript_paths
 from agent.subagents.progress import (
     SUBAGENT_FAILURE_STATUSES, _print_completion_line, _quiet, describe_subagent_failure, format_batch_tag,
 )
-from agent.subagents.registry import _capture_gateway_steer_authority
+from agent.subagents.registry import _capture_gateway_steer_authority, live_jobs
 from agent.subagents.results import _finalize_child_results
 from agent.subagents.waiting import LinePlace, WaitingUnit, release_unstarted_child
 from hermes_constants import hermes_home_key
@@ -665,6 +665,7 @@ def _dispatch_background(batch: _Batch) -> str:
                                                        record=unit.unit_id not in unwithdrawn))
             break
     payload = _dispatched_payload(batch, dispatched)
+    payload["jobs"] = live_jobs(parent_agent)
     if inline_results:
         payload["inline_results"] = inline_results
     return json.dumps(payload, ensure_ascii=False)

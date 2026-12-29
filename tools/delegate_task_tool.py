@@ -54,24 +54,27 @@ _DESCRIPTION_DELIVERY = (
     "Otherwise runs in the background: dispatch returns live transcript paths and results re-enter "
     "as a new message when subagents finish{delivery}. Background results are delivered only "
     "BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never "
-    "wait or poll on transcripts, artifact files, or CI for a child.\n\n"
+    "wait or poll on transcripts, artifact files, or CI for a child. A follow-up goes to the child that has the work: "
+    "action='steer' while it runs or waits, action='continue' once its result has arrived.\n\n"
 )
 _ONESHOT_DESCRIPTION_DELIVERY = "Parallel children are joined and their results return in this tool call.\n\n"
 _DESCRIPTION_HEAD = (
     "Spawn isolated subagents. Each gets its own conversation, terminal session, and toolset, and only its final "
     "summary returns to you.\n\n"
     + _DESCRIPTION_DELIVERY +
-    "USE FOR: reasoning-heavy subtasks, work that would flood your context, or independent parallel workstreams.\n"
+    "USE FOR: reasoning-heavy work (browsing, research, reviews, builds, multi-step changes), work that would flood "
+    "your context, or independent parallel workstreams. One request is one subagent; split only independent parts "
+    "that are each long.\n"
     "DO NOT USE FOR (use these instead):\n"
-    "- Mechanical multi-step work with no reasoning needed -> execute_code\n"
-    "- A single tool call -> call the tool directly\n"
-    "- Tasks needing user interaction -> subagents cannot ask questions\n"
+    "- One or two short lookups or edits -> call the tools directly\n"
+    "- A short mechanical loop with no reasoning needed -> execute_code\n"
+    "- A question only a person can answer -> ask it yourself; a subagent cannot ask, so it ends with its question\n"
     "- Durable work that must survive this session -> cronjob or terminal(background=True, notify=True, "
     "persist_on_release=True); /stop, /new, or process exit halts running subagents (whole tree); each returns an "
     "'interrupted' completion with partial output.\n\n"
     "RULES:\n"
-    "- Children know nothing of this conversation: pass everything needed via 'context', including any required "
-    "output language, tone, or style (e.g. \"respond in Chinese\").\n"
+    "- Children know nothing of this conversation: put in 'context' the request in the person's own words, the "
+    "decisions already made, the limits, and the required output language, tone, or style.\n"
     "- Trust a child's finished work: never redo or re-test it. Results list the checks it ran, recorded by "
     "Hermes; run only what is missing, failed or stale. Exception: external side effects (uploads, remote "
     "writes, publishing) need a verifiable handle (URL, ID, absolute path) that you confirm before reporting "
@@ -144,8 +147,9 @@ DELEGATE_TASK_SCHEMA: dict[str, Any] = {
                         ),
                         "context": _p(
                             "string",
-                            "Background THIS child needs: file paths, error messages, constraints. Each child "
-                            "sees only its own context — repeat shared background in every task that needs it.",
+                            "Background THIS child needs: the request in the person's own words, decisions made, "
+                            "answer language, limits, file paths, errors. Each child sees only its own context — "
+                            "repeat shared background in every task that needs it.",
                         ),
                         "output_schema": _p(
                             "object",

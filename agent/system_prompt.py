@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from agent.delegation_context import owned_kanban_task
 from agent.oneshot_footprint import agent_is_oneshot, agent_is_wake, wake_skills_line
 from agent.prompt_cache_scope import conversation_id
+from agent.subagents.guidance import delegation_guidance
 from agent.model_guidance.follow_through import (
     FOLLOW_THROUGH_GUIDANCE, FOLLOW_THROUGH_MODELS, UNATTENDED_FOLLOW_THROUGH_GUIDANCE,
 )
@@ -700,6 +701,7 @@ def _guidance_parts(agent: Any) -> list[str]:
             ) if getattr(agent, flag, True)
         ]
     parts.append(_tool_guidance_block(agent))  # None/empty entries are dropped by _join_tier
+    parts.append(delegation_guidance(agent))
     if not agent.valid_tool_names:
         return parts
     # Steering only lands inside tool results, so only reachable with tools. A one-shot or wake has nobody to

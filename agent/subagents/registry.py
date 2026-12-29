@@ -6,6 +6,7 @@ import logging
 import json
 import threading
 import time
+from dataclasses import replace
 from typing import Any, Dict, Iterator, List, Optional
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents.live_log import show_transcript_paths
@@ -383,6 +384,32 @@ def _waiting_in_line(parent_agent: Any) -> dict[str, tuple[str, dict[str, Any]]]
                     "waiting_seconds": round(time.time() - record["dispatched_at"], 1), "accepting_steer": True})
     return found
 
+_JOB_GOAL_CHARS = 200
+
+def _goal_key(goal: Any) -> str:
+    return " ".join(str(goal or "").split()).casefold().rstrip(".!?")
+
+def live_jobs(parent_agent: Any) -> list[dict[str, Any]]:
+    own_id = getattr(parent_agent, "_subagent_id", None)
+    return [{"subagent_id": e["subagent_id"], "goal": str(e.get("goal") or "")[:_JOB_GOAL_CHARS],
+             "status": e["status"], **({"place_in_line": e["place_in_line"]} if e.get("place_in_line") else {})}
+            for e in _list_payload(parent_agent)["subagents"]
+            if not isinstance(e.get("parent_id"), str) or e["parent_id"] == own_id]
+
+def refuse_live_duplicates(task_list: list[dict[str, Any]], routes: list[Any], parent_agent: Any) -> list[Any]:
+    live = {_goal_key(e.get("goal")): e for e in _list_payload(parent_agent)["subagents"]
+            if e["status"] != "waiting_to_resume"}
+    live.pop("", None)
+    out = list(routes)
+    for i, task in enumerate(task_list):
+        hit = live.get(_goal_key(task.get("goal")))
+        if hit and not out[i].error:
+            sid = hit["subagent_id"]
+            out[i] = replace(out[i], error=(
+                f"Not dispatched: subagent {sid} already has this goal and is {hit['status']}. Add to it with "
+                f"delegate_task(action='steer', subagent_id='{sid}', message=...), or stop it first."))
+    return out
+
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
     from agent.subagents.browser_turn import waits_for_browser  # health: allow PLC0415 -- it imports ancestors from here
     with _active_subagents_lock:
@@ -453,10 +480,11 @@ def _handle_control_action(action: str, subagent_id: Optional[str], message: Opt
         if record is None and dismissed == "unavailable":
             return tool_error("Could not confirm Stop in the session store. The child may still run.")
     if record is None or not _owns_subagent_record(record, parent_agent):
+        follow_up = " For a follow-up on finished work use action='continue'." if action == "steer" else ""
         return tool_error(
             f"No live subagent '{sid}' in this conversation's spawn tree. It "
             "may have already finished (its result arrives as a normal "
-            "completion message). Use action='list' to see live children."
+            f"completion message). Use action='list' to see live children.{follow_up}"
         )
     if action == "steer" and not (message or "").strip():
         return tool_error("action='steer' requires a non-empty 'message' describing the course correction.")

@@ -85,7 +85,7 @@ def test_every_deferred_tool_is_found_described_and_callable(services, session):
 
 def test_deferred_names_are_listed_in_the_description_without_schemas(services):
     description = _description(SESSIONS["bot_chat"][0])
-    for name in ("kanban_show", "slack_post_message", "browser_vault", "delegate_task", "cronjob_manage",
+    for name in ("kanban_show", "slack_post_message", "browser_vault", "cronjob_manage",
                  "manage_connections", "todo_list", "skill_manage"):
         assert name in description, name
     assert "\"properties\"" not in description

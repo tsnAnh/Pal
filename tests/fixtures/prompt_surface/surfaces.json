@@ -2,13 +2,14 @@
   "cli-code.claude": {
     "prompt_tokens": {
       "context": 134,
-      "stable": 3124,
+      "stable": 3450,
       "volatile": 1256
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -28,13 +29,14 @@
   "cli.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2513,
+      "stable": 2839,
       "volatile": 1256
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -54,13 +56,14 @@
   "cli.gemini": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2728,
+      "stable": 3055,
       "volatile": 1255
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -80,13 +83,14 @@
   "cli.gpt": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2513,
+      "stable": 2839,
       "volatile": 1252
     },
-    "tool_tokens": 6659,
+    "tool_tokens": 8012,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -106,13 +110,14 @@
   "cli.hermes": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2111,
+      "stable": 2437,
       "volatile": 1256
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -135,10 +140,11 @@
       "stable": 1718,
       "volatile": 1256
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -158,13 +164,14 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2749,
+      "stable": 3075,
       "volatile": 1257
     },
-    "tool_tokens": 6584,
+    "tool_tokens": 7937,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -184,13 +191,14 @@
   "discord.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2654,
+      "stable": 2911,
       "volatile": 1257
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",
@@ -210,13 +218,14 @@
   "telegram.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2741,
+      "stable": 2997,
       "volatile": 1257
     },
-    "tool_tokens": 6579,
+    "tool_tokens": 7932,
     "tools": [
       "browser_exec",
       "clarify",
+      "delegate_task",
       "execute_code",
       "memory",
       "patch",

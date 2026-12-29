@@ -160,6 +160,7 @@ def fast_children(monkeypatch):
         return child
 
     def run_child(task_index, goal, child=None, parent_agent=None, **kw):
+        dt._forget_queued_subagent(child._subagent_id, child)
         return {"task_index": task_index, "status": "completed", "summary": f"done: {goal}",
                 "api_calls": 1, "duration_seconds": 0.1, "model": "m", "exit_reason": "completed"}
 

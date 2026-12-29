@@ -33,7 +33,7 @@ _LEGACY_PROTOCOL_RE = re.compile(r"\n*" + re.escape(_PROTOCOL_HEADING) + r"[ \t]
 # v8: replies follow the bot's reply mode (profile.yaml ``reply_mode``, default Short) and may be a bare reaction.
 # v10: existing Bot Chats adopt the shorter, action-first default on their next turn.
 # v11: identify the agent by its chat name as well as its routing handle.
-_BOT_MODE_PROTOCOL_VERSION = 11
+_BOT_MODE_PROTOCOL_VERSION = 12
 # Leads a notify-only DM's body (after the attribution colon, so every sender-card parser keeps it).
 NO_REPLY_MARKER = "[no reply needed]"
 
