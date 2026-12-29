@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from hermes_cli.config_migrations_browser import migrate_to_52
+from hermes_cli.config_version_stamp import PAL_STAMP_KEY, pal_steps_pending, pal_version_of, upstream_version_of
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,7 @@ class ConfigMigrationPlan:
     failed_step: Optional[int]
     stamp_to: Optional[int]
     refused_reason: Optional[str] = None
+    pal_stamp_to: Optional[int] = None
 
 
 def _apply_clear_env(effect: ClearEnv) -> None:
@@ -255,15 +257,22 @@ def finish_migration_effects(effects: Iterable[QueuedEffect], results: dict[str,
 
 
 def commit_migration(config: dict[str, Any], original: dict[str, Any],
-                     stamp_to: Optional[int], current_ver: int, refused: bool) -> bool:
+                     stamp_to: Optional[int], current_ver: int, refused: bool,
+                     pal_stamp_to: Optional[int] = None) -> bool:
     """Stamp and write the migrated document once when it changed; no-op when refused or unchanged.
 
     Callers hold ``_CONFIG_LOCK`` across the read -> ladder -> write pass so in-process saves
     cannot land in the gap; cross-process CAS/locking belongs to ConfigStore (Lane C Step 6)."""
     if refused:
         return False
-    if stamp_to is not None and current_ver < stamp_to:
-        config["_config_version"] = stamp_to
+    advanced = stamp_to is not None and current_ver < stamp_to
+    if config == original and not advanced and pal_stamp_to == pal_version_of(original):
+        return False
+    reached = stamp_to if advanced else upstream_version_of(original)
+    if reached is not None:
+        config["_config_version"] = reached
+        if pal_stamp_to is not None:
+            config[PAL_STAMP_KEY] = pal_stamp_to
     if config == original:
         return False
     _cfg()._persist_migration(config)
@@ -1085,9 +1094,37 @@ def _migrate_to_59(config: dict[str, Any], results: dict[str, Any], quiet: bool)
     if live.get("model") != "gpt-live-1":
         return
     del live["model"]
-    _record(results, quiet, "removed voice.gpt_live.model=gpt-live-1 (now gpt-live-1.1)",
-            "  ✓ GPT-Live now uses gpt-live-1.1 (voice.gpt_live.model was the old default gpt-live-1, "
-            "which OpenAI deprecated). Set voice.gpt_live.model: gpt-live-1 to pin the old model.")
+    _record(results, quiet, "removed voice.gpt_live.model=gpt-live-1 (now per credential)",
+            "  ✓ GPT-Live left the deprecated gpt-live-1 (the old default): it now uses gpt-live-1.2 on "
+            "Nous credits and gpt-live-1.1 on an OpenAI key. Set voice.gpt_live.model: gpt-live-1 to pin the "
+            "old model.")
+
+
+def _migrate_to_61(config: dict[str, Any], results: dict[str, Any], quiet: bool) -> None:
+    # 60 → 61: voice.gpt_live.model defaults to unset (gpt-live-1.2 on Nous credits, gpt-live-1.1 on
+    # an OpenAI key). A saved "gpt-live-1.1" is the old default full-config saves wrote, so it is
+    # dropped and the call follows the credential's default; any other pick is the user's.
+    live = _dict_at(_dict_at(config, "voice"), "gpt_live")
+    if live.get("model") != "gpt-live-1.1":
+        return
+    del live["model"]
+    _record(results, quiet, "removed voice.gpt_live.model=gpt-live-1.1 (now per credential)",
+            "  ✓ GPT-Live on Nous credits now uses gpt-live-1.2 (an OpenAI key keeps gpt-live-1.1). "
+            "Set voice.gpt_live.model: gpt-live-1.1 to pin the older model everywhere.")
+
+
+_LSP_DEFAULTS = (
+    ("enabled", True, False, "disabled automatic language servers",
+     "  ✓ Background language servers are off. To opt back in: hermes config set lsp.enabled true"),
+    ("install_strategy", "auto", "manual", "changed lsp.install_strategy to manual",
+     "  ✓ Language server downloads are manual. To restore: hermes config set lsp.install_strategy auto"),
+)
+
+
+def pending_lsp_defaults(doc: dict[str, Any]) -> dict[str, Any]:
+    """The v60 resets owed by a never-stamped home, including on its first ordinary save."""
+    lsp = _dict_at(doc, "lsp")
+    return {key: new for key, old, new, *_ in _LSP_DEFAULTS if lsp.get(key) == old}
 
 
 MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], dict[str, Any], bool], None]], ...] = (
@@ -1252,9 +1289,17 @@ MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], dict[str, Any], bool], No
     (58, _migrate_to_58),
     # 58 → 59: a saved deprecated GPT-Live default model follows gpt-live-1.1 (see _migrate_to_59).
     (59, _migrate_to_59),
-    # 59 -> 60: clarify questions no longer time out by default. 90 is the value step 53 wrote into
+    # Older writers persisted both defaults. Reset once, including deliberate old opt-ins:
+    # manual installation alone still launches binaries already on disk.
+    (60, functools.partial(_rewrite_stale_defaults, section="lsp", rows=_LSP_DEFAULTS)),
+    # 60 → 61: a saved GPT-Live default model follows the credential's default (see _migrate_to_61).
+    (61, _migrate_to_61),
+)
+
+PAL_MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], dict[str, Any], bool], None]], ...] = (
+    # clarify questions no longer time out by default. 90 is the value step 53 wrote into
     # every config, so it reads as the old default; any other explicit value is kept.
-    (60, _rewrite_stale_default(
+    (1, _rewrite_stale_default(
         section="agent", key="clarify_timeout", old=90, new=0,
         added="agent.clarify_timeout=0",
         message="  ✓ Set agent.clarify_timeout to 0 (unlimited): clarify questions wait for an answer instead of skipping after 90 seconds. Set a number of seconds to bound it again.")),
@@ -1271,7 +1316,8 @@ MIGRATIONS: tuple[tuple[int, Callable[[dict[str, Any], dict[str, Any], bool], No
 #: provenance the config stamp says nothing about. v56 is in: a retired model id is dead whoever
 #: wrote it. v58 is in: an unset voice_chat_mode in an existing file was chained voice, and keeping
 #: it is the side that never starts billing a live engine (fresh installs are stamped 58 already).
-LEGACY_KEY_STEPS = frozenset({12, 14, 16, 17, 29, 33, 38, 39, 42, 43, 46, 50, 51, 52, 56, 58})
+#: v60 resets LSP once even on unstamped installs with the previous defaults written out.
+LEGACY_KEY_STEPS = frozenset({12, 14, 16, 17, 29, 33, 38, 39, 42, 43, 46, 50, 51, 52, 56, 58, 60})
 
 #: Legacy-key steps that run on every migration pass whatever the stamp says, because a stamp at
 #: or past their version does not prove they ran: unreleased builds of the gateway-runtime branch
@@ -1286,15 +1332,17 @@ STAMP_INDEPENDENT_STEPS = frozenset({46, 50})
 
 def migration_due_for_doc(raw: dict[str, Any], current_ver: int, latest_ver: int) -> bool:
     """Pure in-memory check: whether *raw* has migration work at *current_ver* -> *latest_ver*."""
-    if current_ver != latest_ver:
-        return current_ver < latest_ver
+    if current_ver < latest_ver or pal_steps_pending(raw):
+        return True
+    if current_ver > latest_ver:
+        return False
     return plan_migrations(raw, MIGRATIONS[-1][0], config_only=True, check_mcp=False).doc_changed
 
 
 def migration_due(current_ver: int, latest_ver: int) -> bool:
     """Whether a migration pass has work on the on-disk config (#150362)."""
-    if current_ver != latest_ver:
-        return current_ver < latest_ver
+    if current_ver < latest_ver:
+        return True
     return migration_due_for_doc(_cfg().read_raw_config_readonly(), current_ver, latest_ver)
 
 
@@ -1334,7 +1382,7 @@ def _execute_migration_pass(
     has_explicit_version: bool, results: dict[str, Any], effects: list[QueuedEffect],
     quiet: bool, read_error: Optional[str] = None, config_only: bool = False,
     check_mcp: bool = True, inputs: Optional[MigrationInputs] = None,
-) -> tuple[dict[str, Any], Optional[int], Optional[str]]:
+) -> tuple[dict[str, Any], Optional[int], Optional[int], Optional[str]]:
     """Shared pass engine for :func:`plan_migrations` and ``migrate_config``."""
     from hermes_cli.config_version_stamp import newer_stamp_message
 
@@ -1343,6 +1391,7 @@ def _execute_migration_pass(
     newer = has_explicit_version and current_ver > latest_ver
     config = copy.deepcopy(original)
     refused_reason: Optional[str] = None
+    pal_stamp_to: Optional[int] = None
 
     inputs_token = _PLAN_INPUTS.set(inputs)
     try:
@@ -1365,12 +1414,43 @@ def _execute_migration_pass(
                 current_ver, latest_ver, has_explicit_version=has_explicit_version,
                 failed_step=results.get("failed_step"))
 
+        if not (floor_refused or unreadable):
+            config, pal_stamp_to = _run_pal_ladder(
+                config, latest_ver, has_explicit_version=has_explicit_version, results=results,
+                effects=effects, quiet=quiet, config_only=config_only)
+
         if check_mcp and not (newer or unreadable):
             disable_suspicious_mcp_servers(config, results, quiet, effects=effects)
     finally:
         _PLAN_INPUTS.reset(inputs_token)
 
-    return config, stamp_to, refused_reason
+    return config, stamp_to, pal_stamp_to, refused_reason
+
+
+def _run_pal_ladder(
+    config: dict[str, Any], latest_ver: int, *, has_explicit_version: bool,
+    results: dict[str, Any], effects: list[QueuedEffect], quiet: bool, config_only: bool,
+) -> tuple[dict[str, Any], Optional[int]]:
+    upstream_failed = results.get("failed_step") is not None
+    pal_ver = pal_version_of(config) or 0
+    if not has_explicit_version:
+        return config, None if upstream_failed else max(pal_ver, PAL_MIGRATIONS[-1][0])
+    capped = latest_ver < MIGRATIONS[-1][0]
+    if upstream_failed or capped:
+        return config, pal_ver
+    token = _CONFIG_ONLY.set(config_only)
+    try:
+        for target_ver, migration_fn in PAL_MIGRATIONS:
+            if target_ver <= pal_ver:
+                continue
+            config, succeeded = _apply_step(
+                config, migration_fn, f"Pal step {target_ver}", latest_ver, results, effects, quiet)
+            if not succeeded:
+                break
+            pal_ver = target_ver
+    finally:
+        _CONFIG_ONLY.reset(token)
+    return config, pal_ver
 
 
 def plan_migrations(
@@ -1382,7 +1462,7 @@ def plan_migrations(
     target_latest = MIGRATIONS[-1][0] if target_ver is None else target_ver
     results: dict[str, Any] = {"env_added": [], "config_added": [], "warnings": []}
     effects: list[QueuedEffect] = []
-    migrated, stamp_to, refused_reason = _execute_migration_pass(
+    migrated, stamp_to, pal_stamp_to, refused_reason = _execute_migration_pass(
         doc, current_ver, target_latest, has_explicit_version=not unversioned,
         results=results, effects=effects, quiet=quiet, config_only=config_only,
         check_mcp=check_mcp, inputs=MigrationInputs() if inputs is None else inputs)
@@ -1393,10 +1473,11 @@ def plan_migrations(
     doc_changed = migrated != doc
     return ConfigMigrationPlan(
         document=migrated, doc_changed=doc_changed,
-        needs_write=doc_changed or (stamp_to is not None and current_ver < stamp_to),
+        needs_write=(doc_changed or (stamp_to is not None and current_ver < stamp_to)
+                     or (pal_stamp_to is not None and pal_version_of(doc) != pal_stamp_to)),
         effects=plain_effects, config_added=tuple(results["config_added"]),
         warnings=tuple(results["warnings"]), failed_step=results.get("failed_step"),
-        stamp_to=stamp_to, refused_reason=refused_reason)
+        stamp_to=stamp_to, refused_reason=refused_reason, pal_stamp_to=pal_stamp_to)
 
 
 def _bind_step_effects(step_effects: list[QueuedEffect], results: dict[str, Any]) -> list[QueuedEffect]:
@@ -1404,6 +1485,48 @@ def _bind_step_effects(step_effects: list[QueuedEffect], results: dict[str, Any]
         BoundMigrationEffect(eff, results) if isinstance(eff, MigrationEffect) else eff
         for eff in step_effects
     ]
+
+
+def _apply_step(
+    working: dict[str, Any], migration_fn: Callable[[dict[str, Any], dict[str, Any], bool], None],
+    label: str, failed_step: int, results: dict[str, Any], effects: list[QueuedEffect], quiet: bool,
+) -> tuple[dict[str, Any], bool]:
+    candidate = copy.deepcopy(working)
+    before_results = copy.deepcopy(results)
+    step_effects: list[QueuedEffect] = []
+    effect_token = _EFFECTS.set(step_effects)
+    kept: list[bool] = []
+    kept_token = _KEPT.set(kept)
+    try:
+        migration_fn(candidate, results, quiet)
+        if not kept:
+            candidate = working
+        elif candidate != working and (cfg := _cfg()).supports_file_tooling():
+            # The file save's normalization; an in-memory backend applies the document as is.
+            candidate = cfg._strip_default_values(
+                cfg._canonicalize_config(candidate), cfg.DEFAULT_CONFIG,
+                preserve_keys=cfg._explicit_config_paths(working))
+    except Exception as exc:
+        results.clear()
+        results.update(before_results)
+        warning = (f"config migration to {label} failed: {exc}. It and the steps after "
+                   "it run again on the next start (`hermes doctor` shows it)")
+        results.setdefault("warnings", []).append(warning)
+        logger.warning("%s", warning, exc_info=True)
+        if not quiet:
+            step_effects.clear()
+            _print(f"  ⚠ {warning}")
+            effects.extend(_bind_step_effects(step_effects, results))
+        if "failed_step" not in results:
+            results["failed_step"] = failed_step
+            results["failed_warning"] = warning
+        return working, False
+    else:
+        effects.extend(_bind_step_effects(step_effects, results))
+        return candidate, True
+    finally:
+        _KEPT.reset(kept_token)
+        _EFFECTS.reset(effect_token)
 
 
 def run_migrations(
@@ -1427,43 +1550,10 @@ def run_migrations(
             due = current_ver < target_ver or target_ver in STAMP_INDEPENDENT_STEPS
             if not due or (unversioned and target_ver not in LEGACY_KEY_STEPS):
                 continue
-            candidate = copy.deepcopy(working)
-            before_results = copy.deepcopy(results)
-            step_effects: list[QueuedEffect] = []
-            effect_token = _EFFECTS.set(step_effects)
-            kept: list[bool] = []
-            kept_token = _KEPT.set(kept)
-            try:
-                migration_fn(candidate, results, quiet)
-                if not kept:
-                    candidate = working
-                elif candidate != working and (cfg := _cfg()).supports_file_tooling():
-                    # The file save's normalization; an in-memory backend applies the document as is.
-                    candidate = cfg._strip_default_values(
-                        cfg._canonicalize_config(candidate), cfg.DEFAULT_CONFIG,
-                        preserve_keys=cfg._explicit_config_paths(working))
-            except Exception as exc:
-                results.clear()
-                results.update(before_results)
-                warning = (f"config migration to v{target_ver} failed: {exc}. It and the steps after "
-                           "it run again on the next start (`hermes doctor` shows it)")
-                results.setdefault("warnings", []).append(warning)
-                logger.warning("%s", warning, exc_info=True)
-                if not quiet:
-                    step_effects.clear()
-                    _print(f"  ⚠ {warning}")
-                    effects.extend(_bind_step_effects(step_effects, results))
-                if "failed_step" not in results:
-                    results["failed_step"] = target_ver
-                    results["failed_warning"] = warning
-                if stop_at_failure:
-                    break
-            else:
-                working = candidate
-                effects.extend(_bind_step_effects(step_effects, results))
-            finally:
-                _KEPT.reset(kept_token)
-                _EFFECTS.reset(effect_token)
+            working, succeeded = _apply_step(
+                working, migration_fn, f"v{target_ver}", target_ver, results, effects, quiet)
+            if not succeeded and stop_at_failure:
+                break
         return working
     finally:
         _CONFIG_ONLY.reset(token)

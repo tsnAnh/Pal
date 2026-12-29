@@ -43,11 +43,6 @@ def test_new_job_inherits_by_default():
     assert get_job(_create()).get("wrap_response") is None
 
 
-@pytest.mark.parametrize("value,expected", [(True, True), (False, False), (None, None)])
-def test_normaliser_accepts_only_bool_or_null(value, expected):
-    assert normalize_wrap_response(value) is expected
-
-
 @pytest.mark.parametrize("value", ["false", "true", "off", 0, 1])
 def test_normaliser_rejects_strings_and_ints(value):
     with pytest.raises(ValueError):

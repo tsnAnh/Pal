@@ -126,7 +126,9 @@ def _payload_for(event_type: str, payload: Any) -> dict | None:
 
 
 class _Relay:
-    def __init__(self, sid: str, session: dict, key: str, home: Path, endpoint, text: str, emit, turn_context: str = ""):
+    def __init__(self, sid: str, session: dict, key: str, home: Path, endpoint, text: str, emit,
+                 turn_context: str = "", goal_resume: str | None = None):
+        self.goal_resume = goal_resume
         self.sid, self.session, self.key, self.home, self.text, self.emit = sid, session, key, home, text, emit
         self.turn_context = turn_context
         self.endpoint, self.listed = endpoint, None
@@ -167,7 +169,8 @@ class _Relay:
         try:
             return await client.rpc("prompt.submit", session_id=target, text=self.text,
                                     submission_id=self.request_id,
-                                    **({"turn_context": self.turn_context} if self.turn_context else {}))
+                                    **({"turn_context": self.turn_context} if self.turn_context else {}),
+                                    **({"goal_resume": self.goal_resume} if self.goal_resume else {}))
         except Exception as exc:
             # The owner names its refusal in ``data.reason``; ``message`` may be a display string.
             reason = exc.data.get("reason", str(exc)) if isinstance(exc, GatewayRPCError) else None
@@ -214,6 +217,14 @@ class _Relay:
                     payload = _payload_for(event_type, params.get("payload"))
                     if payload is None:
                         continue
+                    if event_type == "message.start":
+                        for key in ("user_text", "user_attachment_refs", "user_submission_id", "user_prompt_deferred"):
+                            payload.pop(key, None)
+                    elif event_type == "message.complete" and isinstance(payload.get("persisted_turn"), dict):
+                        if payload["persisted_turn"].get("submission_id") == self.request_id:
+                            payload["persisted_turn"] = {
+                                k: v for k, v in payload["persisted_turn"].items() if k != "submission_id"
+                            }
                     self.emit(event_type, self.sid, payload)
                     settled = event_type == "message.complete"
         finally:
@@ -221,6 +232,10 @@ class _Relay:
                 # Lost the owner mid-relay: the work is durable and still runs there. An empty
                 # completion settles the bubble; the client re-reads the stored transcript.
                 self.emit("message.complete", self.sid, {"text": ""})
+
+
+#: Calls that wait on another machine (an SSH machine is connected and its Hermes started first).
+_MACHINE_CALL_TIMEOUT_S = {"groups.peer.seat": 240.0, "groups.peer.reachable": 90.0}
 
 
 def forward_rpc(home: Path, endpoint, method: str, params: dict) -> Any:
@@ -233,12 +248,12 @@ def forward_rpc(home: Path, endpoint, method: str, params: dict) -> Any:
 
     async def call():
         async with connect_owner(home, endpoint, scope="host", max_size=frame) as client:
-            return await client.rpc(method, **params)
+            return await client.rpc(method, _timeout=_MACHINE_CALL_TIMEOUT_S.get(method), **params)
     return asyncio.run(call())
 
 
 def forward_prompt(sid: str, session: dict, text: str, *, emit=None, home: Path | None = None,
-                   turn_context: str = "") -> dict:
+                   turn_context: str = "", goal_resume: str | None = None) -> dict:
     """Admit ``text`` (with the client's hidden ``turn_context``, model input only) into the owner's FIFO
     for this session; the owner's receipt.
 
@@ -250,7 +265,7 @@ def forward_prompt(sid: str, session: dict, text: str, *, emit=None, home: Path 
     if not key:
         raise OwnerUnavailable("the chat has no stored session yet")
     home = Path(home or session.get("profile_home") or server._hermes_home).resolve()
-    relay = _Relay(sid, session, key, home, discover_owner(home), text, emit or server._emit, turn_context)
+    relay = _Relay(sid, session, key, home, discover_owner(home), text, emit or server._emit, turn_context, goal_resume)
     from agent.memory_provider import spawn_context_thread
     spawn_context_thread(relay.run, name=f"owner-forward-{key[:24]}").start()
     try:

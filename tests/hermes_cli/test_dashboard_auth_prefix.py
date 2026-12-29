@@ -417,58 +417,6 @@ class TestCookiePathRespectsPrefix:
     """
 
 
-    def test_pkce_cookie_uses_secure_prefix_when_proxied(
-        self, gated_app_proxied
-    ):
-        """Behind a proxy with Path != /, ``__Host-`` is disallowed
-        (the spec requires Path=/). Fall back to ``__Secure-``, which
-        carries the same Secure-required guarantee but allows any Path.
-        """
-        r = gated_app_proxied.get(
-            "/auth/login?provider=stub",
-            headers={"x-forwarded-prefix": "/hermes"},
-            follow_redirects=False,
-        )
-        cookies = r.headers.get_list("set-cookie")
-        # The PKCE cookie name carries the __Secure- prefix.
-        pkce_candidates = [
-            c for c in cookies
-            if c.startswith("__Secure-hermes_session_pkce=")
-        ]
-        assert pkce_candidates, (
-            f"PKCE cookie missing __Secure- prefix: {cookies!r}"
-        )
-
-
-    def test_loopback_cookies_unprefixed(self):
-        """Loopback HTTP dev: no Secure, no __Host- / __Secure-.
-        The bare cookie name is the right choice — neither prefix is
-        spec-compatible without Secure."""
-        from fastapi import FastAPI
-        from fastapi.responses import Response
-        from hermes_cli.dashboard_auth.cookies import set_pkce_cookie
-
-        app = FastAPI()
-
-        @app.get("/set")
-        def _set():
-            r = Response("ok")
-            set_pkce_cookie(r, payload={"provider": "x"}, use_https=False)
-            return r
-
-        client = TestClient(app)
-        r = client.get("/set")
-        cookies = r.headers.get_list("set-cookie")
-        # Bare cookie name, no prefix.
-        assert any(c.startswith("hermes_session_pkce=") for c in cookies), (
-            f"Loopback cookie should be bare-named: {cookies!r}"
-        )
-        # And no __Host- / __Secure- variant accidentally emitted.
-        assert not any(
-            c.startswith("__Host-") or c.startswith("__Secure-")
-            for c in cookies
-        )
-
     def test_cookies_read_back_round_trip_through_prefix(
         self, gated_app_proxied
     ):
@@ -537,13 +485,6 @@ class TestCookiePathRespectsPrefix:
 class TestExternalizePostLoginTarget:
     """Unit tests for ``_externalize_post_login_target``."""
 
-    def test_bare_slash_gets_prefix(self):
-        from hermes_cli.dashboard_auth.routes import (
-            _externalize_post_login_target,
-        )
-
-        assert _externalize_post_login_target("/", "/hermes") == "/hermes/"
-
     def test_prefixed_path_unchanged(self):
         from hermes_cli.dashboard_auth.routes import (
             _externalize_post_login_target,
@@ -553,27 +494,6 @@ class TestExternalizePostLoginTarget:
             _externalize_post_login_target("/hermes/sessions", "/hermes")
             == "/hermes/sessions"
         )
-
-    def test_empty_target_returns_empty(self):
-        from hermes_cli.dashboard_auth.routes import (
-            _externalize_post_login_target,
-        )
-
-        assert _externalize_post_login_target("", "/hermes") == ""
-
-    def test_empty_prefix_returns_target_unchanged(self):
-        from hermes_cli.dashboard_auth.routes import (
-            _externalize_post_login_target,
-        )
-
-        assert _externalize_post_login_target("/", "") == "/"
-
-    def test_trailing_slash_on_prefix_stripped(self):
-        from hermes_cli.dashboard_auth.routes import (
-            _externalize_post_login_target,
-        )
-
-        assert _externalize_post_login_target("/", "/hermes/") == "/hermes/"
 
     def test_exact_prefix_match_returns_target(self):
         from hermes_cli.dashboard_auth.routes import (

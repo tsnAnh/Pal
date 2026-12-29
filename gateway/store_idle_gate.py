@@ -50,7 +50,7 @@ class StoreIdleGate:
             from persistence_assembly import profile_scope, store_location
             try:
                 location = store_location(profile_scope(home=profile_home))
-                self._store_paths[profile_home] = None if location is None else str(location)
+                self._store_paths[profile_home] = None if location is None else os.path.realpath(location)
             except (OSError, ValueError):
                 self._store_paths[profile_home] = None
         return self._store_paths[profile_home]

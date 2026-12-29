@@ -1,8 +1,5 @@
-from pathlib import Path
-from types import SimpleNamespace
 
-from gateway.config import GatewayConfig, load_gateway_config
-from gateway.run import GatewayRunner
+from gateway.config import GatewayConfig
 
 
 def test_stt_echo_transcripts_defaults_to_unset_so_the_surface_decides():

@@ -11,7 +11,7 @@ from gateway.config import Platform
 from gateway.session_managed_worker import managed_policy
 from gateway.session_persistence import authority_persistence
 from gateway.session_queued_controls import (
-    _deliver, _latch, _receiving_agent, _register, _unregister, steer_blocker,
+    _deliver_and_notify, _latch, _receiving_agent, _register, _unregister, runs_alone, steer_blocker,
 )
 from persistence.authority.vocabulary import STEERING
 from persistence.core.errors import AuthorityRefusal
@@ -27,7 +27,8 @@ Outcome = Literal['absorbed', 'idle', 'no_agent', 'missed']
 @dataclass(frozen=True)
 class Transfer:
     outcome: Outcome
-    committed: Optional[dict] = None
+    committed: Any = None
+    fresh: bool = False
 
 
 def _admission(authority, admission_id) -> Optional[dict]:
@@ -70,20 +71,19 @@ def request_move(runner: Any, session_key: str) -> Optional[str]:
     return None
 
 
-async def absorb_into_running_turn(authority, ref, admission_id, *, reason: Optional[YieldReason],
-                                   latch: bool = False) -> Transfer:
+async def absorb_into_running_turn(authority, ref, admission_id, text, *, reason: Optional[YieldReason],
+                                   latch: bool = False, generation: Optional[int] = None, connection=None,
+                                   yield_goal: bool = False) -> Transfer:
     handle = authority._handle(ref)
-    if handle.execution_state != 'running':
+    if handle.execution_state != 'running' or generation not in (None, handle.execution_generation):
         return Transfer('idle')
     session_id, generation = ref.session_id, handle.execution_generation
-    text = _admission(authority, admission_id)['payload']['text']
     live = authority.sessions[session_id]
     with live.event_stream.lock:
         agent = _receiving_agent(authority, session_id, generation)
         if agent is None and not (latch and _awaiting_agent(authority, ref, generation)):
             return Transfer('no_agent')
         _register(authority, session_id, generation, admission_id)
-    from gateway.session_authority import admission_row
     from gateway.session_runtime_workers import tracked_write
     admissions = authority_persistence(authority).admissions
     try:
@@ -93,11 +93,13 @@ async def absorb_into_running_turn(authority, ref, admission_id, *, reason: Opti
         with live.event_stream.lock:
             _unregister(authority, session_id, generation, admission_id)
         raise
+    newly_delivered = False
     if fresh:
         with live.event_stream.lock:
             agent = agent or _receiving_agent(authority, session_id, generation)
             if agent is not None:
-                delivered = _deliver(authority, session_id, generation, agent, admission_id, text, reason)
+                delivered, newly_delivered = _deliver_and_notify(
+                    authority, ref, generation, agent, admission_id, text, connection, yield_goal, reason)
             else:
                 delivered = _awaiting_agent(authority, ref, generation)
                 if delivered:
@@ -111,7 +113,7 @@ async def absorb_into_running_turn(authority, ref, admission_id, *, reason: Opti
             authority._schedule(ref)
             return Transfer('missed')
         authority._publish_pending(ref)
-    return Transfer('absorbed', admission_row(committed))
+    return Transfer('absorbed', committed, newly_delivered)
 
 
 def _awaiting_agent(authority, ref, generation) -> bool:
@@ -149,9 +151,11 @@ async def _absorb_owner_input(authority, ref, admission_id, payload) -> tuple[Op
             return 'turn', 'moving'
     if (blocker := steer_blocker(authority, row, any_source=True)) is not None:
         return 'queued', f'not_steerable:{blocker}'
+    if runs_alone(row['payload']):
+        return 'queued', 'runs_alone'
     try:
-        transfer = await absorb_into_running_turn(authority, ref, admission_id, reason=YieldReason.OWNER_MESSAGE,
-                                                  latch=True)
+        transfer = await absorb_into_running_turn(authority, ref, admission_id, row['payload']['text'],
+                                                  reason=YieldReason.OWNER_MESSAGE, latch=True)
     except AuthorityRefusal as refusal:
         return 'queued', refusal.reason
     return ('steered' if transfer.outcome == 'absorbed' else 'queued'), transfer.outcome

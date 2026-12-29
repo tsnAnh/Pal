@@ -6,7 +6,8 @@ import time
 from contextvars import copy_context
 from dataclasses import dataclass
 
-from agent.completion_notices.rendering import heartbeat_output_tail
+from agent.completion_notices.rendering import HEARTBEAT_OUTPUT_CHARS
+from terminal_backends.process_registry_results import raw_output_tail
 
 logger = logging.getLogger(__name__)
 
@@ -74,11 +75,12 @@ class ProcessTimerMixin:
         session._heartbeat_last = now
         with session._lock:
             delta = session.total_output_chars - session._heartbeat_total_at_last
-            output = session.output_buffer[-delta:] if delta > 0 else ""
+            new = min(delta, len(session.output_buffer))
+            output = raw_output_tail(session, min(new, HEARTBEAT_OUTPUT_CHARS)) if new > 0 else ""
             session._heartbeat_total_at_last = session.total_output_chars
         if not output:
             return
-        output, omitted = heartbeat_output_tail(output)
+        omitted = new - len(output)
         session._heartbeat_seq += 1
         notification = {
             **self._watch_event_base(session),

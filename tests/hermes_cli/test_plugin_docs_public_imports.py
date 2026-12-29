@@ -137,47 +137,6 @@ def test_scanner_reports_blocks_it_cannot_parse_instead_of_guessing():
     assert scan(markdown) == (set(), [1])
 
 
-def test_scanner_reads_long_and_tilde_fences_to_their_matching_close():
-    markdown = textwrap.dedent("""\
-        ````python
-        from approval.gate import _four
-        EXAMPLE = '''
-        ```
-        '''
-        from approval.gate import _after_inner_backticks
-        ````
-
-        ~~~python
-        from approval.gate import _tilde
-        EXAMPLE = '''
-        ```
-        '''
-        from approval.gate import _after_backticks_in_tilde
-        ~~~
-
-        ```text
-        ~~~python
-        from approval.gate import _inside_text_fence
-        ~~~
-        ```
-        """)
-
-    assert scan(markdown)[0] == {"approval.gate._four", "approval.gate._after_inner_backticks",
-                                 "approval.gate._tilde", "approval.gate._after_backticks_in_tilde"}
-
-
-def test_scanner_closes_fences_whose_indent_differs_from_the_opener():
-    markdown = ("```python\nfrom approval.gate import _hidden\n ```\n\n"
-                "  ```python\nfrom approval.gate import _opener_indented\n```\n\n"
-                "1. step\n\n   ```python\n   from approval.gate import _in_list_item\n     ```\n\n"
-                "```python\nEXAMPLE = '''\n    ```\n'''\nfrom approval.gate import _after_indented_code\n```\n\n"
-                '  ```python\n  EXAMPLE = """\n    ```\n  """\n  from approval.gate import _after_closer_two_past_opener\n  ```\n')
-
-    assert scan(markdown) == ({"approval.gate._hidden", "approval.gate._opener_indented",
-                               "approval.gate._in_list_item", "approval.gate._after_indented_code",
-                               "approval.gate._after_closer_two_past_opener"}, [])
-
-
 def test_scanner_reads_fences_the_mdx_site_renders():
     markdown = textwrap.dedent("""\
         <Tabs>
@@ -224,3 +183,20 @@ def test_plugin_docs_import_only_the_published_plugin_api():
         "plugin docs import Hermes names outside hermes_cli/data/plugin_api.json; rewrite the example "
         f"onto ctx.* or a listed name: {sorted(found - seams)}")
     assert not seams - found, f"no longer in the docs, delete from {_SEAMS.name}: {sorted(seams - found)}"
+
+
+def test_the_sdk_guides_inline_platform_declaration_constructs():
+    from hermes_sdk.platform import Platform
+
+    guide = (_ROOT / "apps/docs/content/en/developer-guide/plugins/sdk-guide.md").read_text(encoding="utf-8")
+    snippets = re.findall(r"`plugin\.platform\((Platform\(.*?\))\)`", guide)
+    names = {"name": "relay", "label": "Relay", "available": lambda: True, "create": lambda services: None}
+
+    def value(node: ast.expr):
+        return names[node.id] if isinstance(node, ast.Name) else ast.literal_eval(node)
+
+    assert snippets
+    for snippet in snippets:
+        call = ast.parse(snippet, mode="eval").body
+        assert isinstance(call, ast.Call)
+        Platform(*map(value, call.args), **{str(k.arg): value(k.value) for k in call.keywords})

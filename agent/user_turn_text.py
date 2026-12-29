@@ -20,7 +20,7 @@ def typed_user_texts(conversation_history: Optional[list[Any]]) -> Iterator[str]
     yields ``""``. A multimodal turn's injected context sits in its parts, so its ask is read from the
     ``TYPED_ASK`` stamp; an older row without one has only the memory fence stripped."""
     from agent.context_compressor import user_originated_turn_view
-    from agent.conversation_compression_scaffolding import has_scaffolding_flag, is_user_role_scaffolding
+    from agent.compaction._scaffolding import has_scaffolding_flag, is_user_role_scaffolding
     from agent.prompt_builder import STEER_MARKER_OPEN
     from gateway.message_timestamps import strip_leading_message_timestamps
 

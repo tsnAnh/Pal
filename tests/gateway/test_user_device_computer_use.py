@@ -70,8 +70,6 @@ async def test_computer_use_capture_and_click_run_on_the_users_computer(device_c
     from tui_gateway.connection_capabilities import apply_client_capabilities
     apply_client_capabilities(client, {"device": descriptor})
     token = user_device_bridge.bind_turn(_turn(chat))
-    from approval.gate import disable_session_yolo, enable_session_yolo
-    enable_session_yolo(f"agent:main:local:{chat.session_id}")  # the click's Hermes approval: nobody here to answer
     try:
         cap = await asyncio.to_thread(_call, chat, "computer_use", {"action": "capture", "mode": "som",
                                                                       "app": "Xmessage", "device": "user"})
@@ -109,5 +107,4 @@ async def test_computer_use_capture_and_click_run_on_the_users_computer(device_c
         assert any("cua-driver stop --socket" in r["params"]["command"] for r in client.requests("device.exec"))
     finally:
         user_device_bridge.release_turn(token)
-        disable_session_yolo(f"agent:main:local:{chat.session_id}")
         await _close(chat)

@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
+from agent.model_guidance.follow_through import FOLLOW_THROUGH_GUIDANCE
 from agent.prompt_builder import (
-    OPENAI_MODEL_EXECUTION_GUIDANCE,
     OWNER_PROACTIVE_GUIDANCE,
     TASK_COMPLETION_GUIDANCE,
 )
@@ -121,7 +121,7 @@ def test_block_shares_no_sentence_with_the_other_guidance():
     block = _sentences(OWNER_PROACTIVE_GUIDANCE)
     assert block
     assert not block & _sentences(TASK_COMPLETION_GUIDANCE)
-    assert not block & _sentences(OPENAI_MODEL_EXECUTION_GUIDANCE)
+    assert not block & _sentences(FOLLOW_THROUGH_GUIDANCE)
 
 
 @pytest.mark.parametrize("path_hint", [".env", "auth.json", "credentials", ".ssh", ".config/gh", "keychain", "~/."])

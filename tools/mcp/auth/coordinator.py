@@ -20,6 +20,8 @@ from urllib.parse import parse_qsl, unquote, urlencode, urljoin, urlsplit, urlun
 
 import anyio
 
+from agent.redaction.cut import hidden_head
+from hermes_cli.version_info import hermes_user_agent
 from tools.mcp.auth import flows as _auth_flows
 from tools.mcp.auth import storage as _auth_storage
 from tools.mcp.auth.flows import OAuthNonInteractiveError, _is_interactive, force_interactive_oauth
@@ -93,11 +95,14 @@ def interactive_login() -> Generator[None, None, None]:
 def _default_auth_request_user_agent() -> str:
     """``Hermes-Agent/<version>`` for SDK-built OAuth requests that would otherwise carry no User-Agent at
     all; versioned so an operator debugging a WAF block can tell which client they are looking at."""
-    from hermes_cli.version_info import get_version_info
-    return f"Hermes-Agent/{get_version_info().base_version}"
+    return hermes_user_agent("Hermes-Agent")
 
 
-DEFAULT_AUTH_REQUEST_USER_AGENT = _default_auth_request_user_agent()
+def __getattr__(name: str) -> str:
+    """``DEFAULT_AUTH_REQUEST_USER_AGENT``, resolved when read: a source checkout asks git for the version."""
+    if name == "DEFAULT_AUTH_REQUEST_USER_AGENT":
+        return _default_auth_request_user_agent()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def stamp_default_user_agent(request):
@@ -111,7 +116,7 @@ def stamp_default_user_agent(request):
     user sees ``Registration failed: 404`` (#113771). Only an absent header is filled, so a
     configured ``oauth.user_agent`` (token requests) still wins."""
     if "user-agent" not in request.headers:
-        request.headers["User-Agent"] = DEFAULT_AUTH_REQUEST_USER_AGENT
+        request.headers["User-Agent"] = _default_auth_request_user_agent()
     return request
 
 
@@ -428,7 +433,7 @@ def enforce_refresh_token_issuer(context: Any) -> None:
 def prepare_oauth_config(server_name: str, server_url: str, oauth_config: dict | None) -> tuple[dict, HermesTokenStorage]:
     cfg = dict(oauth_config or {})
     _auth_flows.apply_oauth_provider_defaults(cfg, server_name=server_name, server_url=server_url)
-    return cfg, _auth_flows.HermesTokenStorage(server_name)
+    return cfg, _auth_flows.HermesTokenStorage(server_name, server_url=server_url)
 
 
 def build_provider_kwargs(cfg: dict, storage: HermesTokenStorage, *, ssh_proxy_hint: bool) -> dict[str, Any]:
@@ -1069,8 +1074,8 @@ class HermesMCPOAuthProvider(_SDKOAuthClientProvider):
         HTML "Request blocked" page vs the issuer's ``invalid_grant`` JSON (#115329) — so a short,
         tag-stripped, redacted excerpt rides along with the status."""
         if not (200 <= response.status_code < 300):
-            excerpt = " ".join(re.sub(r"<[^>]+>", " ", response.text).split())[:200]
-            raise OAuthTokenError(f"Token exchange failed ({response.status_code}): {_sanitize_error(excerpt)}".rstrip(": "))
+            excerpt = hidden_head(" ".join(re.sub(r"<[^>]+>", " ", response.text).split()), 200, _sanitize_error)
+            raise OAuthTokenError(f"Token exchange failed ({response.status_code}): {excerpt}".rstrip(": "))
         try:
             token_response = await handle_token_response_scopes(response)
         except (HTTPError, OAuthTokenError):

@@ -27,4 +27,4 @@ def settings_from(cfg) -> Settings:
 
 def load_settings(home) -> Settings:
     from hermes_cli.config_effective import load_user_config_effective
-    return settings_from(load_user_config_effective(Path(home) / "config.yaml", shared=True))
+    return settings_from(load_user_config_effective(Path(home) / "config.yaml", want_deepcopy=False))

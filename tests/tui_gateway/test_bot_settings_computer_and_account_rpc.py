@@ -144,7 +144,7 @@ def webapp_home(tmp_path, monkeypatch) -> Path:
 
 def _gated_request(home: Path):
     state = SimpleNamespace(ui_surface="webapp", auth_required=True, webapp_home=home)
-    return SimpleNamespace(app=SimpleNamespace(state=state))
+    return SimpleNamespace(app=SimpleNamespace(state=state), state=SimpleNamespace())
 
 
 def _signed_in(home: Path):

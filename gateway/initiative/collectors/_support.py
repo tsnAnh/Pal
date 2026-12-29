@@ -120,7 +120,7 @@ _TRANSPORT_KEYS = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_
 def profile_config(home: Path) -> Mapping[str, Any]:
     from hermes_cli.config_effective import load_user_config_effective
 
-    return load_user_config_effective(Path(home) / "config.yaml", shared=True)
+    return load_user_config_effective(Path(home) / "config.yaml", want_deepcopy=False)
 
 
 def proactive_setting(home: Path, *path: str, default: Any = None) -> Any:

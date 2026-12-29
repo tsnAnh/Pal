@@ -13,14 +13,19 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .change_notice_log import ChangeNoticeLog
 from .method_ctx import HandlerRegistry, bind_module
+from .transport import post_frame
 
 if TYPE_CHECKING:
     _served_profile_homes: set[Path]
+    _live_transports: set[Any]
+    _live_transports_lock: threading.Lock
+    _stdio_is_rpc_channel: bool
 
+    def _active_config_path() -> Path: ...
     def profile_name_for_home(home: Path) -> str | None: ...
     def _launch_home() -> Path: ...
     def _event_frame(event_type: str, session_id: str, payload: dict) -> dict: ...
@@ -154,7 +159,7 @@ def _db_mtime_ns(db_path) -> int | None:
     memo = _pass_db_mtimes
     if memo is not None and key in memo:
         return memo[key]
-    mtime = _newest_mtime_ns((key, f"{key}-wal"))
+    mtime = _newest_mtime_ns((key, f"{os.path.realpath(key) if os.path.islink(key) else key}-wal"))  # SQLite keeps the WAL beside the real file
     if memo is not None:
         memo[key] = mtime
     return mtime
@@ -184,7 +189,7 @@ def _skin_sig() -> tuple[str, float | None]:
 
     cfg: dict = {}
     with contextlib.suppress(Exception):
-        cfg = load_user_config_effective(_active_config_path(), shared=True)
+        cfg = load_user_config_effective(_active_config_path(), want_deepcopy=False)
     name = configured_skin_name(cfg)
     try:
         return name, (_watcher_home() / "skins" / f"{name}.yaml").stat().st_mtime
@@ -277,7 +282,7 @@ def _write_skin_frame(peers: list, payload: dict) -> None:
         frame = _event_frame("skin.changed", "", payload)
         for peer in peers:
             with contextlib.suppress(Exception):
-                peer.write(frame)
+                post_frame(peer, frame)
 
 
 def _deliver_skin(home: Path, payload: dict, transports: tuple[dict[str, list], list], launch: Path) -> None:
@@ -426,6 +431,37 @@ _sessions_db_sig_cache: dict[str, tuple[object, tuple | None, bool]] = {}
 
 
 _MTIME_FALLBACK = "mtime-fallback"
+# All profiles share one watcher thread. Opening the reader can hit a lock before the first query.
+_WATCH_READ_TIMEOUT_S = 0.05
+
+# watched home -> (its ``(st_dev, st_ino)``, the store scope built then)
+_watched_scopes: dict[str, tuple[tuple[int, int], Any]] = {}
+
+
+def _watched_store(root: Path) -> Path | None:
+    """The file holding ``root``'s session store, or None for a provider without one. Building the scope walks every
+    component of the path for links, and two watches ask for every served home twice a second: the scope is reused
+    while ``root`` still leads to the folder it was built for and the folder it names is still that one."""
+    from persistence_assembly import profile_scope, store_location
+    key = str(root)
+    try:
+        st = os.stat(root)
+    except OSError:
+        _watched_scopes.pop(key, None)
+        return store_location(profile_scope(home=root))
+    identity = (st.st_dev, st.st_ino)
+    known = _watched_scopes.get(key)
+    if known is not None and known[0] == identity:
+        folder = known[1].profile_dir
+        with contextlib.suppress(OSError):
+            if str(folder) == key or os.path.samestat(os.stat(folder), st):
+                return store_location(known[1])
+    scope = profile_scope(home=root)
+    if st.st_ino:  # 0: the filesystem reports no file id
+        if len(_watched_scopes) >= _RESOLVED_PATHS_MAX:
+            _watched_scopes.clear()
+        _watched_scopes[key] = (identity, scope)
+    return store_location(scope)
 
 
 def _db_identity(db_path: Path):
@@ -468,13 +504,13 @@ def _db_content_sig(db_path: Path, cache: dict, read, *, fallback=lambda mtime: 
 def _session_rows_sig(db_path: Path, mtime):
     from persistence_assembly import open_persistence_reader
 
-    with open_persistence_reader(db_path) as persistence:
-        revision = persistence.maintenance.session_projection_revision(busy_timeout_s=0.05)
+    with open_persistence_reader(db_path, patience_s=_WATCH_READ_TIMEOUT_S, record_init_error=False) as persistence:
+        revision = persistence.maintenance.session_projection_revision(busy_timeout_s=_WATCH_READ_TIMEOUT_S)
         if revision is not None:
             # A revision counts commits, not content: a restored or swapped-in store can tie it, so the
             # file's identity is part of what it means.
             return ("revision", _db_identity(db_path), revision), False
-        projection = persistence.maintenance.session_projection_digest(busy_timeout_s=0.05)
+        projection = persistence.maintenance.session_projection_digest(busy_timeout_s=_WATCH_READ_TIMEOUT_S)
     if projection is None:
         # A state.db without a readable sessions table (foreign schema, legacy or transient file): keep
         # the old mtime contract so any move still wakes the sidebar instead of silently never broadcasting.
@@ -523,11 +559,6 @@ def _resolved_once(kind: str, path: Path, compute):
     value = compute(path)
     _resolve_memo[key] = (now, value)
     return value
-
-
-def _store_location_of(root: Path) -> Path | None:
-    from persistence_assembly import profile_scope, store_location
-    return _resolved_once("store", root, lambda home: store_location(profile_scope(home=home)))
 
 
 def _realpath_of(path) -> Path:
@@ -637,6 +668,7 @@ def _reset_change_notice_state() -> None:
     _change_notice_log.reset()
     _change_backoff.clear()
     _resolved_paths_cache.clear()
+    _watched_scopes.clear()
     _watched_homes_cache = None
 
 
@@ -652,7 +684,7 @@ def _sessions_sig():
 
     sigs: dict[str, ProfileSessionSig] = {}
     for profile, root in _watched_profile_homes().items():
-        location = _store_location_of(root)
+        location = _watched_store(root)
         db_identity = None if location is None else _db_identity(location)
         content_sig = None if location is None else _session_db_content_sig(location)
         sigs[profile] = ProfileSessionSig(
@@ -706,24 +738,39 @@ def _sessions_changed_payload(before: dict, after: dict) -> dict | None:
 
 
 def _projects_sig():
-    """Per-profile stat signature of projects.db (+ WAL) for the watcher home and every served
-    sibling profile. The CLI and other windows write projects.db directly — nothing in
-    their process touches this gateway's transports — so the file is the only shared
-    signal, exactly like state.db (#53046, #56757).
+    """Per-profile signature of every projects store the watcher cares about.
+
+    Profiles on one host share ``<host_root>/projects.db`` (the CLI and other windows write it
+    directly), so a change there names every profile of that host. Each sibling profile's legacy
+    pre-shared ``projects.db`` is still watched when present, so an old writer keeps refreshing
+    the one profile it belongs to until its data is migrated.
 
     An empty WAL is skipped: every WAL-mode reader creates one and the last close deletes it, so
     counting it turned each projects.tree read into a projects.changed that triggered more reads.
     A commit still moves the signature, as WAL frames and then as the checkpointed DB file."""
-    sigs: dict[str, tuple] = {}
-    for profile, root in _watched_profile_homes().items():
+    from hermes_constants import profile_layout_root
+
+    homes = _watched_profile_homes()
+    shared: dict[Path, list[str]] = {}
+    for profile, home in homes.items():
+        shared.setdefault(profile_layout_root(home), []).append(profile)
+
+    def _store_sig(root: Path) -> tuple:
         paths = [root / "projects.db"]
         wal = root / "projects.db-wal"
         with contextlib.suppress(OSError):
             if wal.stat().st_size:
                 paths.append(wal)
-        fsig = _files_sig(paths)
-        if fsig:
-            sigs[profile] = fsig
+        return _files_sig(paths)
+
+    shared_sigs = {root: _store_sig(root) for root in shared}
+    sigs: dict[str, tuple] = {}
+    for profile, home in homes.items():
+        root = profile_layout_root(home)
+        legacy_sig = _store_sig(home) if home != root else ()
+        combined = (shared_sigs[root], legacy_sig)
+        if any(combined):
+            sigs[profile] = combined
     return sigs
 
 
@@ -850,7 +897,7 @@ def _room_rows_sig(target, placement, _path, _mtime) -> tuple[dict, bool]:
         return room_change_rows(target, placement=placement), False
     from persistence_assembly import open_persistence_reader
 
-    with open_persistence_reader(target) as persistence:
+    with open_persistence_reader(target, patience_s=_WATCH_READ_TIMEOUT_S, record_init_error=False) as persistence:
         return room_change_rows(persistence, placement=placement), False
 
 
@@ -865,8 +912,8 @@ def _room_store_readers(homes, services) -> tuple:
 
     from gateway.hosted_rooms import default_db_path
     stores = {_realpath_of(path): reader for path, reader in (
-        *((location, (location, "profile")) for location in map(_store_location_of, homes)),
-        (default_db_path(), (_store_location_of(get_hermes_home()), "shared")),
+        *((location, (location, "profile")) for location in map(_watched_store, homes)),
+        (default_db_path(), (_watched_store(get_hermes_home()), "shared")),
         *((service.db_path, (service.store, service.placement)) for service in services)) if reader[0] is not None}
     return tuple((store, str(store), partial(_room_rows_sig, target, placement))
                  for store, (target, placement) in stores.items())
@@ -1148,7 +1195,7 @@ def _broadcast_profile_event(event: str, payload: dict, profile: str) -> None:
         frame = _event_frame(event, "", payload)
         for peer in peers:
             with contextlib.suppress(Exception):
-                peer.write(frame)
+                post_frame(peer, frame)
 
 
 _chat_install_seq = None
@@ -1185,6 +1232,23 @@ def _broadcast_desk_changes() -> None:
                                  profile_name_for_home(home) or "default")
 
 
+_offer_feed = None
+
+
+def _broadcast_offer_changes() -> float | None:
+    """One ``cron.offers.changed`` per profile whose offered routines moved: a bot's turn, a person's answer and an
+    offer running out all reach clients from here. Returns when the next waiting offer runs out."""
+    global _offer_feed
+    from hermes_constants import profile_name_for_home
+    from tui_gateway import cron_offers
+    if _offer_feed is None:
+        _offer_feed = cron_offers.OfferFeed()
+    for move in _offer_feed.changes(_watched_homes()):
+        profile = profile_name_for_home(move.home) or "default"
+        _broadcast_profile_event("cron.offers.changed", {"profile": profile, "offers": move.offers}, profile)
+    return _offer_feed.next_expiry()
+
+
 def _change_listeners_present() -> bool:
     with _live_transports_lock:
         return bool(_live_transports) or _stdio_is_rpc_channel
@@ -1207,11 +1271,15 @@ def _room_store_paths(homes, services) -> list[str]:
 
 def _home_watch_inputs(homes) -> tuple[str, ...]:
     from gateway.desk.store import DB_NAME as desk_db
+    from tui_gateway.cron_offers import store_path as offers_path
+    from hermes_constants import profile_layout_root
     paths: list[str] = []
     for root in homes:
         base = str(root)
+        paths.append(os.path.join(str(profile_layout_root(root)), "projects.db"))
+        paths.append(offers_path(root))
         paths += [os.path.join(base, name) for name in ("state.db", "projects.db", desk_db, "config.yaml", "skins")]
-        if (location := _store_location_of(root)) is not None:
+        if (location := _watched_store(root)) is not None:
             paths.append(str(location))
     return tuple(paths)
 
@@ -1264,6 +1332,10 @@ def _run_watch_pass(due: frozenset[str] | None = None, event_driven: bool = Fals
                 _broadcast_chat_install_changes()
             with contextlib.suppress(Exception):
                 _broadcast_desk_changes()
+        if due is None or "cron.offers.changed" in due:
+            with contextlib.suppress(Exception):  # health: allow BLE001 -- the next pass reads the offers again
+                if (expires_at := _broadcast_offer_changes()) is not None:
+                    retry["cron.offers.changed"] = expires_at
         # A failed wake must never end this thread: every push (skin, sessions, groups...) runs on it.
         with contextlib.suppress(Exception):  # health: allow BLE001 -- the driver's own idle poll still runs
             _wake_room_drivers()

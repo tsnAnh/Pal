@@ -253,5 +253,3 @@ def test_frozen_prefix_generations_match_historical_tuple():
     assert tuple(_HISTORICAL_SUMMARY_PREFIXES[: len(_FROZEN_PREFIX_GENERATIONS)]) == (
         _FROZEN_PREFIX_GENERATIONS
     )
-
-

@@ -17,6 +17,7 @@ from gateway.audience.model import SenderFacts
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
 from gateway.session_ingress_media import capture_native_media, restore_native_media
+from gateway.session_private_reply import mark_private
 from persistence.core.errors import AuthorityRefusal
 
 logger = logging.getLogger(__name__)
@@ -257,6 +258,7 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
         # Keyed by this build's delivery identity (``webhook._delivery_id``); an earlier build's row,
         # keyed by the provider's id header, lacks it (``webhook_ingress._pre_upgrade_retry``).
         envelope['webhook_identity'] = 1
+    mark_private(runner._adapter_for_source(event.source), event, envelope)
     if event.source.role_authorized:
         envelope['reauthorize'] = 'roles'
     if event.source.listed_sender:
@@ -272,6 +274,8 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
         envelope['event']['typed_text'] = event.typed_text
     if event.inherit_channel_pin is True:  # synthetic goal/resume turn reuses the session's pins (#126109)
         envelope['event']['inherit_channel_pin'] = True
+    if event._goal_round:
+        envelope['event']['_goal_round'] = event._goal_round
     for flag in ('carries_member_content', 'shares_files', 'machine_turn'):
         if getattr(event, flag) is True:
             envelope['event'][flag] = True
@@ -298,10 +302,11 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
         from gateway.session_persistence import authority_persistence
         authority = active_authority(runner)
         entry = runner.session_store.lookup_by_session_key(envelope['route'])
-        if entry is not None:
+        if entry is not None and event.message_id is not None:
             legacy = deepcopy(payload)
             legacy['native_text_v1'].pop('provenance')
-            for row in authority_persistence(authority).admissions.list(session_id=entry.session_id, pending_only=False):
+            for row in authority_persistence(authority).admissions.match(
+                    session_id=entry.session_id, request_id=event.message_id):
                 if row.request_id == event.message_id and row.payload == legacy:
                     return legacy
     return payload
@@ -359,6 +364,7 @@ def restore_native(payload, runner=None):
         event.metadata.update(automation_display_metadata(envelope['automation']))
         from gateway.session_automation import restore_origin
         restore_origin(event, envelope['automation'])
+    event._restored_native_input = not event.internal and not event.inherit_channel_pin
     return event
 
 

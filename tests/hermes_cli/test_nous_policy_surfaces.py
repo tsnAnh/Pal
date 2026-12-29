@@ -22,10 +22,12 @@ def policy(monkeypatch):
     monkeypatch.setattr(models_pricing, "nous_policy_allowed_ids", lambda **_k: ALLOWED)
     return ALLOWED
 
+
 @pytest.fixture
 def no_policy(monkeypatch):
     """An unrestricted org — lists must come through untouched."""
     monkeypatch.setattr(models_pricing, "nous_policy_allowed_ids", lambda **_k: None)
+
 
 class TestLoginNous:
 
@@ -89,6 +91,7 @@ class TestLoginNous:
         self, monkeypatch, tmp_path, no_policy
     ):
         assert self._run(monkeypatch, tmp_path).get("model_ids") == CURATED
+
 
 class TestModelSwitchPicker:
     """The ``/model`` picker's nous branch (``list_authenticated_providers``)."""
@@ -168,9 +171,6 @@ class TestAuxiliaryFastModel:
         )
         assert picked == "vendor/allowed"
 
-class TestNousPrefetch:
-    """The nous disk-cache entry is write-only, so prefetching it is a round
-    trip for nothing."""
 
 class TestPolicyNoticeIsShown:
 
@@ -180,6 +180,7 @@ class TestPolicyNoticeIsShown:
         monkeypatch.setattr(account_mod, "nous_policy_present", lambda: True)
         TestLoginNous()._run(monkeypatch, tmp_path)
         assert account_mod.nous_policy_notice(removed=True) in capsys.readouterr().out
+
 
 class TestAuxFallbackRespectsPolicy:
     """Steps 2-4 of the aux ladder are policy-blind: `resolve_aux_model` queries

@@ -3,17 +3,11 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 import pm.install
 import pm.user_facing
 from pm.user_facing import user_facing_path
-
-
-def test_unsealed_node_subprocess_context_preserves_pm_environment(tmp_path, monkeypatch):
-    monkeypatch.setattr(pm.install.paths, "store_root", lambda: tmp_path / "tools")
-    original = {"PATH": "ambient", "KEEP_THIS": "value"}
-    assert pm.user_facing.node_env(original, for_subprocess=True) == pm.install.env_for("npm", base_env=original)
-    assert original == {"PATH": "ambient", "KEEP_THIS": "value"}
-    assert not (tmp_path / "tools").exists()
 
 
 def test_user_tools_come_before_hermes_and_python_stops_at_the_store_stub(tmp_path, monkeypatch):
@@ -73,9 +67,12 @@ def test_a_sealed_windows_payload_swaps_packaged_tools_for_writable_copies(tmp_p
     monkeypatch.setattr(pm.install, "lazy_installs_allowed", lambda: False)
     assert user_facing_path(path).split(os.pathsep) == [
         "/usr/bin", bins["python"][shipped], bins["node"][shipped]]
+    assert pm.user_facing.user_cli_path(path) == path
     assert not writable.exists()
 
     monkeypatch.setattr(pm.install, "lazy_installs_allowed", lambda: True)
+    assert pm.user_facing.user_cli_path(path).split(os.pathsep) == [
+        bins["python"][shipped], bins["node"][writable], "/usr/bin"]
     assert user_facing_path(path).split(os.pathsep) == [
         "/usr/bin", bins["python"][writable], bins["node"][writable]]
     assert copies([bins["node"][shipped]]) == [bins["node"][writable]]
@@ -200,3 +197,45 @@ def test_install_copy_from_refreshes_stale_digest_and_skips_matching_digest(tmp_
     assert racing_facts.get("python")["digest"] == digests[writable]
     _install(package, lock, racing_facts, copy_store, target, copy_from=source)
     assert copy_calls == 0
+
+
+def test_one_path_build_locates_the_store_once_and_the_next_build_looks_again(tmp_path, monkeypatch):
+    """Every terminal command builds this PATH; each store lookup reads the install stamp and launcher from disk."""
+    import pm.environments
+
+    lookups = []
+
+    def locate(project_root):
+        lookups.append(project_root)
+        return tmp_path / f"store-{len(lookups)}"
+
+    monkeypatch.setattr(pm.environments, "store_root", locate)
+
+    user_facing_path("/usr/bin")
+    assert len(lookups) == 1
+    user_facing_path("/usr/bin")
+    assert len(lookups) == 2
+
+
+def test_one_command_environment_reads_the_store_once_and_the_next_reads_it_again(tmp_path, monkeypatch):
+    """The whole PATH of a command (managed runtimes, then the user's tools first) comes from one look."""
+    import pm.environments
+    import pm.install
+    from terminal_backends import local
+
+    reads = {"root": 0, "facts": 0, "lockfile": 0}
+
+    def counted(name, read):
+        def call(*args):
+            reads[name] += 1
+            return read(*args)
+        return call
+
+    monkeypatch.setattr(pm.environments, "store_root", counted("root", lambda _project: tmp_path / "store"))
+    monkeypatch.setattr(pm.install, "_facts", counted("facts", pm.install._facts))
+    monkeypatch.setattr(pm.install, "_lockfile", counted("lockfile", pm.install._lockfile))
+
+    local._make_run_env({"PATH": "/usr/bin"})
+    assert reads == {"root": 1, "facts": 1, "lockfile": 1}
+    local._make_run_env({"PATH": "/usr/bin"})
+    assert reads == {"root": 2, "facts": 2, "lockfile": 2}

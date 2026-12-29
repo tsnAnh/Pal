@@ -2,16 +2,19 @@
 (schema/context bloat avoided); `cronjob()` stays callable for direct Python callers."""
 
 import contextlib
+import hashlib
 import json
 import logging
 import sys
 import threading
 import time
 from concurrent.futures import Future
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Union
 
 
 import hermes_constants
+from terminal_backends.credential_files import to_agent_visible_cache_path
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +30,14 @@ _CRON_RUN_HEARTBEAT_INTERVAL = 10.0
 # mask the gateway watchdog forever — pre-#76502 the parent was at least reaped at ~1800s.
 _CRON_RUN_HEARTBEAT_CEILING = 6 * 3600.0
 
-from cron.job_provenance import AGENT_EDITED_FIELDS, OWNER_TEXT_FIELDS, TARGET_FIELDS, with_agent_edits
+from approval.context import get_current_turn_id
+from cron.job_provenance import (
+    AGENT_EDITED_FIELDS, CREATED_BY_AGENT, OWNER_TEXT_FIELDS, TARGET_FIELDS, with_agent_edits)
 from cron.executions import get_execution, latest_execution
 from cron.jobs import (
     AmbiguousJobReference,
     claim_job_for_fire,
+    create_job,
     get_job,
     is_job_runnable,
     list_jobs,
@@ -44,7 +50,10 @@ from cron.jobs import (
     trigger_job,
     update_job)
 from cron.job_title import job_title
+from cron.jobs_time import oneshot_instant, schedule_key, zone_for_job
+from cron.offer_text import OFFER_PLACES, delivery_tokens, offer_fields
 from cron.constants import NOT_RUNNABLE_ERROR
+from cron.extra_fire import release_unstarted_manual_claim
 from cron.prompt_scan import _scan_cron_prompt
 from cron.job_args import (
     _apply_continuity,
@@ -66,7 +75,7 @@ from cron.job_args import (
     _validate_cron_script_path)
 from cron.inbox import default_deliver as _inbox_default_deliver
 from cron.inbox import script_job_error as _inbox_script_job_error
-from cron import scheduler_preflight, scheduler_provider
+from cron import scheduler_preflight, scheduler_provider, suggestions
 from tools.registry import registry, tool_error
 
 
@@ -565,7 +574,8 @@ def _latest_job_output_excerpt(job_id: str, max_chars: int = 2000, *, execution_
             if (latest_execution(job_id) or {}).get("id") != execution_id:
                 return None
         if len(text) > max_chars:
-            text = text[:max_chars] + f"\n… (truncated; full output: {files[-1]})"
+            path = to_agent_visible_cache_path(str(files[-1]), host_spill=True)
+            text = text[:max_chars] + f"\n… (truncated; full output: {path or 'unavailable in this sandbox'})"
         return text
     except Exception:
         return None
@@ -722,7 +732,9 @@ def _try_dispatch_background_run(
         pass
 
     try:
-        from agent.subagents.background import _current_origin_session_id, add_running_job  # health: allow PLC0415 -- a failed import runs the job inline
+        from agent.subagents.background import (  # health: allow PLC0415 -- a failed import runs the job inline
+            ADMISSION_FAILED, _current_origin_session_id, add_running_job,
+        )
         origin_session_id = _current_origin_session_id()
     except Exception as e:
         logger.warning(
@@ -754,11 +766,19 @@ def _try_dispatch_background_run(
     if dispatch.get("status") == "dispatched":
         return {"claimed": True, "dispatched": True, "delegation_id": dispatch.get("delegation_id")}
 
+    if dispatch.get("reason") == ADMISSION_FAILED:
+        try:
+            if not release_unstarted_manual_claim(claimed_job):
+                logger.warning("cronjob run: claim for %s changed or could not be released", job_id)
+        except Exception:  # health: allow BLE001 -- even if cleanup fails, never run the rejected job
+            logger.warning("cronjob run: could not release claim for %s", job_id, exc_info=True)
+        return {"claimed": False, "success": False, "error": dispatch["error"]}
+
     # Scheduling failed: the claim is already taken and must not be stranded.
     logger.info(
         "cronjob run: background pool unavailable (%s); running job '%s' inline.",
         dispatch.get("error", "rejected"), job_name)
-    result = _run_claimed_job(job, extra_prompt=extra_prompt)
+    result = _run_claimed_job(claimed_job, extra_prompt=extra_prompt)
     result["dispatched"] = False
     return result
 
@@ -776,17 +796,18 @@ def _with_guidance(result: dict[str, Any], job: dict[str, Any], deliver: Optiona
     return result
 
 
-def _action_create(a: dict[str, Any]) -> str:
+def _create_request(a: dict[str, Any]) -> tuple[dict[str, Any], Optional[str]]:
+    """The checked ``create_job`` arguments for a create or an offer, or the tool error that refuses it."""
     prompt, script = a["prompt"], a["script"]
     deliver = _normalize_deliver_param(a["deliver"])
     if not a["schedule"]:
-        return tool_error("schedule is required for create", success=False)
+        return {}, tool_error("schedule is required for create", success=False)
     canonical_skills = _canonical_skills(a["skill"], a["skills"])
     _no_agent = bool(a["no_agent"])
     # no_agent=True -> the script IS the job (prompt/skills optional); else prompt or skills.
     if _no_agent:
         if not script:
-            return tool_error(
+            return {}, tool_error(
                 "create with no_agent=True requires a script — "
                 "the script is the job. In no_agent mode the LLM is "
                 "skipped entirely: prompt and skills are ignored, "
@@ -794,7 +815,7 @@ def _action_create(a: dict[str, Any]) -> str:
                 "sends nothing (watchdog pattern), and a non-zero exit or timeout sends an error alert.",
                 success=False)
     elif not prompt and not canonical_skills:
-        return tool_error("create requires either prompt or at least one skill", success=False)
+        return {}, tool_error("create requires either prompt or at least one skill", success=False)
     error = (
         (prompt and _scan_cron_prompt(prompt))
         or (script and _validate_cron_script_path(script))
@@ -810,43 +831,52 @@ def _action_create(a: dict[str, Any]) -> str:
         or (a["context_from"] and _validate_context_from_refs(
             [a["context_from"]] if isinstance(a["context_from"], str) else a["context_from"])))
     if error:
-        return tool_error(error, success=False)
+        return {}, tool_error(error, success=False)
 
     context_from = a["context_from"]
     if a["continuity"] is not None:
         context_from = _apply_continuity(context_from, a["continuity"])
     written = {**a, "skills": canonical_skills, "context_from": context_from}
     agent_edits = with_agent_edits({}, {"prompt", *TARGET_FIELDS, *(f for f in OWNER_TEXT_FIELDS if written.get(f))})
+    return dict(
+        prompt=prompt or "", schedule=a["schedule"], name=a["name"], repeat=a["repeat"],
+        # A Desktop/Web chat that is not the Bot Chat files agent results into the Inbox
+        # (cron/inbox.py); a script-only job writes no run session to file, so it keeps its default.
+        deliver=(_resolve_cron_context_deliver(deliver) if _no_agent
+                 else _inbox_default_deliver(_resolve_cron_context_deliver(deliver))),
+        origin=_origin_from_env(a["schedule"], _normalize_optional_job_value(a["timezone"])),
+        skills=canonical_skills,
+        model=_normalize_optional_job_value(a["model"]), provider=_normalize_optional_job_value(a["provider"]),
+        base_url=_normalize_optional_job_value(a["base_url"], strip_trailing_slash=True),
+        script=_normalize_optional_job_value(script), context_from=context_from,
+        # [] is an explicit zero-tool allowlist, not a clear back to the unrestricted default (#82010).
+        enabled_toolsets=a["enabled_toolsets"] if a["enabled_toolsets"] is not None else None,
+        workdir=_normalize_optional_job_value(a["workdir"]),
+        no_agent=_no_agent, attach_to_session=a["attach_to_session"],
+        monitor_script=_normalize_optional_job_value(a["monitor_script"]),
+        monitor_url=_normalize_optional_job_value(a["monitor_url"]),
+        # CLI-only lane: absent from CRONJOB_SCHEMA and the model dispatch (models don't pick models).
+        reasoning_effort=a["reasoning_effort"], interpreter=a["interpreter"],
+        timezone=_normalize_optional_job_value(a["timezone"]),
+        grace_minutes=a["grace_minutes"],
+        jitter_seconds=a["jitter_seconds"],
+        pinned=bool(a["pinned"]),
+        failure_deliver=_resolve_cron_context_deliver(_normalize_deliver_param(a["failure_deliver"])),
+        catch_up=a["catch_up"], wrap_response=_wrap_response_override(a["wrap_response"]),
+        created_by=a["created_by"] or "user", agent_edited_fields=agent_edits if a["edited_by_agent"] else None,
+        **({"owner_plugin": a["_owner_plugin"]} if a.get("_owner_plugin") else {}),
+        **({"paused": a["paused"], "paused_reason": a["paused_reason"]}
+           if a["paused"] is not False or a["paused_reason"] is not None else {})), None
 
+
+def _action_create(a: dict[str, Any]) -> str:
+    request, error = _create_request(a)
+    if error is not None:
+        return error
+    deliver = _normalize_deliver_param(a["deliver"])
     from cron.scheduler import CronSchedulerRegistrationError, create_job_with_scheduler_registration
     try:
-        job = create_job_with_scheduler_registration(
-            prompt=prompt or "", schedule=a["schedule"], name=a["name"], repeat=a["repeat"],
-            # A Desktop/Web chat that is not the Bot Chat files agent results into the Inbox
-            # (cron/inbox.py); a script-only job writes no run session to file, so it keeps its default.
-            deliver=(_resolve_cron_context_deliver(deliver) if _no_agent
-                     else _inbox_default_deliver(_resolve_cron_context_deliver(deliver))),
-            origin=_origin_from_env(a["schedule"], _normalize_optional_job_value(a["timezone"])),
-            skills=canonical_skills,
-            model=_normalize_optional_job_value(a["model"]), provider=_normalize_optional_job_value(a["provider"]),
-            base_url=_normalize_optional_job_value(a["base_url"], strip_trailing_slash=True),
-            script=_normalize_optional_job_value(script), context_from=context_from,
-            # [] is an explicit zero-tool allowlist, not a clear back to the unrestricted default (#82010).
-            enabled_toolsets=a["enabled_toolsets"] if a["enabled_toolsets"] is not None else None,
-            workdir=_normalize_optional_job_value(a["workdir"]),
-            no_agent=_no_agent, attach_to_session=a["attach_to_session"],
-            monitor_script=_normalize_optional_job_value(a["monitor_script"]),
-            monitor_url=_normalize_optional_job_value(a["monitor_url"]),
-            # CLI-only lane: absent from CRONJOB_SCHEMA and the model dispatch (models don't pick models).
-            reasoning_effort=a["reasoning_effort"], interpreter=a["interpreter"],
-            timezone=_normalize_optional_job_value(a["timezone"]),
-            grace_minutes=a["grace_minutes"],
-            pinned=bool(a["pinned"]),
-            failure_deliver=_resolve_cron_context_deliver(_normalize_deliver_param(a["failure_deliver"])),
-            catch_up=a["catch_up"], wrap_response=_wrap_response_override(a["wrap_response"]),
-            created_by=a["created_by"] or "user", agent_edited_fields=agent_edits if a["edited_by_agent"] else None,
-            **({"paused": a["paused"], "paused_reason": a["paused_reason"]}
-               if a["paused"] is not False or a["paused_reason"] is not None else {}))
+        job = create_job_with_scheduler_registration(**request)
     except CronSchedulerRegistrationError as exc:
         _partial = exc.to_dict()
         return tool_error(_partial.pop("error"), success=False, **_partial)
@@ -864,8 +894,106 @@ def _action_create(a: dict[str, Any]) -> str:
     return _dumps(_with_guidance(_result, job, deliver))
 
 
+def _offer_context_refusal() -> Optional[str]:
+    """Why this turn may not offer a routine: only the owner's own live chat turn may."""
+    from agent.delegation_context import is_delegated_child_context
+    from approval.context import (
+        _is_cron_approval_context, _is_single_query_approval_context,
+        _is_unattended_platform_approval_context, _is_unattended_turn_approval_context,
+    )
+    from gateway.session_context import current_turn_event
+
+    if _is_cron_approval_context():
+        return "A scheduled run cannot offer a routine; nothing was offered."
+    if is_delegated_child_context():
+        return "A background or delegated task cannot offer a routine; nothing was offered."
+    if _is_single_query_approval_context():
+        return "A one-shot run cannot offer a routine: nobody is here to answer it. Nothing was offered."
+    event = current_turn_event()
+    if (_outside_owner_turn() or (event is not None and event.machine_authored)
+            or _is_unattended_platform_approval_context() or _is_unattended_turn_approval_context()):
+        return "Routines can only be offered in the owner's own chat turn; nothing was offered."
+    return None
+
+
+def _offer_job_refusal(request: dict[str, Any], job: dict[str, Any]) -> Optional[str]:
+    """Why this job may not be offered: it runs code, posts elsewhere, or would not run when accepted."""
+    if job.get("script") or job.get("no_agent") or job.get("monitor_script"):
+        return "A routine that runs a script cannot be offered; nothing was offered."
+    if not job["enabled"]:
+        return "A paused routine cannot be offered; nothing was offered."
+    places = {token.lower() for key in ("deliver", "failure_deliver") if job.get(key)
+              for token in delivery_tokens(job[key])}
+    if not places <= OFFER_PLACES or ("origin" in places and not request["origin"]):
+        return ("An offered routine can only report to this chat, the Inbox or its own history; nothing was "
+                "offered. Leave out 'deliver'.")
+    return None
+
+
+_OFFER_REFUSALS = {
+    suggestions.REFUSED_POLICY: "The user has turned routine suggestions off; nothing was offered. Do not offer again.",
+    suggestions.REFUSED_ALREADY_OFFERED: (
+        "This routine was already offered, accepted or dismissed; nothing was offered. Do not offer it again."),
+    suggestions.REFUSED_FULL: (
+        "The user already has as many offers waiting as fit; nothing was offered. Do not offer more for now."),
+    suggestions.REFUSED_TURN_USED: "Only one routine can be offered per turn; nothing more was offered.",
+}
+
+
+def _one_run_at(job: dict[str, Any]) -> Optional[datetime]:
+    if job["schedule"].get("kind") != "once":
+        return None
+    return oneshot_instant(job["schedule"].get("run_at"), zone_for_job(job))
+
+
+def _offer_dedup_key(job: dict[str, Any]) -> str:
+    """The same task on the same schedule, however it is worded or spaced. A one-shot counts by its day, so
+    a dismissed reminder does not come back at another minute."""
+    kind, minutes, expr, _instant = schedule_key(job["schedule"])
+    run_at = _one_run_at(job)
+    task = " ".join(job["prompt"].casefold().split()) or sorted(job["skills"])
+    identity = [task, kind, minutes, expr, run_at.date().isoformat() if run_at else None, job.get("timezone")]
+    return "bot:" + hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()[:32]
+
+
+def _action_offer(a: dict[str, Any]) -> str:
+    """Offer a routine for the person to accept or dismiss. The job is checked as a create is; nothing is
+    scheduled until they accept."""
+    if suggestions.suggestion_policy() != "on":
+        return tool_error(_OFFER_REFUSALS[suggestions.REFUSED_POLICY], success=False)
+    turn_id = get_current_turn_id()
+    refusal = _offer_context_refusal() or (
+        None if turn_id else "Routines can only be offered during a chat turn; nothing was offered.")
+    if refusal:
+        return tool_error(refusal, success=False)
+    request, error = _create_request(a)
+    if error is not None:
+        return error
+    job = create_job(**request, save=False)
+    if refusal := _offer_job_refusal(request, job):
+        return tool_error(refusal, success=False)
+    shown = offer_fields(job)
+    instant = _one_run_at(job)
+    run_at = instant.isoformat() if instant is not None else None
+    # A relative time ("in 30m") means the moment shown, not that long after the person accepts.
+    spec = {**request, "schedule": run_at or request["schedule"], "created_by": CREATED_BY_AGENT,
+            "agent_edited_fields": None}
+    record, refused = suggestions.try_add_suggestion(
+        title=shown["title"], description=f"{shown['when']}. {shown['sends_to']}.", source=suggestions.BOT_SOURCE,
+        job_spec={key: value for key, value in spec.items() if value is not None or key == "origin"},
+        dedup_key=_offer_dedup_key(job), turn_id=turn_id,
+        details={**shown, "session_id": a["session_id"], **({"run_at": run_at} if run_at else {})})
+    if record is None:
+        return tool_error(_OFFER_REFUSALS[refused], success=False)
+    return _dumps({
+        "success": True, "offered": True, "offer_id": record["id"], **shown, "status": record["status"],
+        "message": ("Offered, not scheduled: nothing runs unless the user accepts it. Mention it in one short "
+                    "sentence, do not say it is scheduled or set up, and do not offer another this turn."),
+    })
+
+
 def _action_list(a: dict[str, Any]) -> str:
-    jobs = [_format_job(job) for job in list_jobs(include_disabled=a["include_disabled"])]
+    jobs = [_format_job(job) for job in list_jobs(include_disabled=a["include_disabled"], include_paused=True)]
     _result = {"success": True, "count": len(jobs), "jobs": jobs}
     # Same inert-job class as create; an empty list has nothing inert.
     if jobs:
@@ -1101,10 +1229,10 @@ def _update_run_fields(job: dict[str, Any], a: dict[str, Any], updates: dict[str
         updates["no_agent"] = target_no_agent
     if a["repeat"] is not None:
         # Shared chokepoint coerces string forms ('forever'/'once'/'3') and 0/negative.
+        # Only the run limit: update_job keeps the stored completed count, read under the jobs lock at
+        # save time, so a run finishing during the edit is never rolled back.
         from cron.jobs import normalize_repeat_value
-        repeat_state = dict(job.get("repeat") or {})
-        repeat_state["times"] = normalize_repeat_value(a["repeat"])
-        updates["repeat"] = repeat_state
+        updates["repeat"] = normalize_repeat_value(a["repeat"])
     if a["timezone"] is not None:
         # '' clears the pin (the job inherits the profile timezone); update_job validates the key.
         updates["timezone"] = _normalize_optional_job_value(a["timezone"]) or ""
@@ -1117,8 +1245,15 @@ def _update_run_fields(job: dict[str, Any], a: dict[str, Any], updates: dict[str
             kind = (_pick(updates, job, "schedule") or {}).get("kind")
             if kind != "cron":
                 return "grace_minutes only applies to cron schedules."
+    if a["jitter_seconds"] is not None:
+        # 0 / '' clears it; update_job validates the value.
+        updates["jitter_seconds"] = a["jitter_seconds"]
     if a["schedule"] is not None:
         parsed_schedule = parse_schedule(a["schedule"], timezone=_pick(updates, job, "timezone"))
+        if schedule_key(parsed_schedule) == schedule_key(job.get("schedule")):
+            # A model re-sending the schedule a job already has ("every 1d" for "every 24h") changes nothing,
+            # so it must not re-anchor the next run unasked: the stored schedule and run stay.
+            return None
         updates["schedule"] = parsed_schedule
         updates["schedule_display"] = parsed_schedule.get("display", a["schedule"])
         if job.get("state") != "paused":
@@ -1138,6 +1273,12 @@ def _action_update(job: dict[str, Any], a: dict[str, Any]) -> str:
         if error:
             return tool_error(error, success=False)
     if not updates:
+        if a["schedule"] is not None:
+            # Equivalent wording is a successful no-op: the saved next run is untouched (folds #159023).
+            return _dumps(_with_guidance(
+                {"success": True, "job": _format_job(job),
+                 "message": "The job already has this schedule; nothing changed and its next run stays."},
+                job, _normalize_deliver_param(a["deliver"])))
         return tool_error("No updates provided.", success=False)
     # Checked on the job as it will be stored: either field may be the one this update changes.
     inbox_error = _inbox_script_job_error(bool(_pick(updates, job, "no_agent")),
@@ -1155,7 +1296,7 @@ def _action_update(job: dict[str, Any], a: dict[str, Any]) -> str:
         {"success": True, "job": _format_job(updated)}, updated, _normalize_deliver_param(a["deliver"])))
 
 
-_JOBLESS_ACTIONS = {"create": _action_create, "list": _action_list}
+_JOBLESS_ACTIONS = {"create": _action_create, "offer": _action_offer, "list": _action_list}
 
 
 def _action_cancel(job: dict[str, Any], a: dict[str, Any]) -> str:
@@ -1237,7 +1378,10 @@ def cronjob(
     interpreter: Optional[str] = None,
     timezone: Optional[str] = None,
     grace_minutes: Optional[int | str] = None,
-    created_by: Optional[str] = None, edited_by_agent: bool = False) -> str:
+    jitter_seconds: Optional[int | str] = None,
+    created_by: Optional[str] = None, edited_by_agent: bool = False,
+    *, _owner_plugin: str | None = None,
+) -> str:
     """Unified cron job management tool."""
     a = dict(locals())
     try:
@@ -1268,7 +1412,18 @@ def _script_description(home: str) -> str:
 
 CRONJOB_SCHEMA: dict[str, Any] = {
     "name": "cronjob_manage",
-    "description": """Schedule recurring or one-off agent tasks (cron jobs): create, list, edit, run. action='create' schedules a job from a prompt and/or skills; 'list' inspects jobs; 'update'/'pause'/'resume'/'remove' manage one by job_id (always list first — never guess job IDs); 'run' fires a job immediately in the BACKGROUND (returns a handle at once, outcome re-enters the conversation when done — do not wait or poll; optional 'prompt' adds transient context for that fire only); 'cancel' stops a job's LIVE run without touching its schedule (a no-op when nothing is in flight).
+    "description": """Schedule reminders, follow-ups and checks: once, a few times, or recurring.
+
+Good uses, each at the moment the help is needed:
+- Appointments and events: a heads-up with enough lead time to get there (the day before for a morning slot, a leave-by time with the route).
+- Trips: online check-in when it opens (about 24h before departure), leave for the airport, arrival paperwork the destination needs, getting from the airport to the hotel, the return flight. A few one-shots at those moments beat one recurring job; use each moment's local zone.
+- Deadlines and things owed: a morning-of nudge for a deadline, a reply or document the user said they still owe, something they promised to send.
+- Habits and goals: a handful of runs at sensible times (`repeat`), not a forever schedule.
+- Things to re-check until they change: a price, a restock, a flight's status, a flaky site, a deploy. Use `monitor` for a URL so unchanged ticks cost nothing; otherwise a few runs whose prompt says to answer [SILENT] when nothing changed.
+- After an event: check how it went, or offer the next step.
+Most help is not forever-recurring: prefer a one-shot ('in 2h', an ISO time) or a few runs over an open-ended schedule, waking-hours times, and the least frequent cadence that helps unless the user gave one. A job drafts, reminds and checks; it never sends, buys or submits on the user's behalf. When the user did not ask for a schedule but one would clearly help, use action='offer' instead of 'create': they decide, and a dismissed offer is their answer.
+
+Cron jobs: action='create' schedules a job from a prompt and/or skills; 'offer' takes the same arguments but only proposes the job: nothing is scheduled until the user accepts (one per turn, no scripts, reports to this chat or the Inbox); 'list' inspects jobs; 'update'/'pause'/'resume'/'remove' manage one by job_id (always list first — never guess job IDs); 'run' fires a job immediately in the BACKGROUND (returns a handle at once, outcome re-enters the conversation when done — do not wait or poll; optional 'prompt' adds transient context for that fire only); 'cancel' stops a job's LIVE run without touching its schedule (a no-op when nothing is in flight).
 
 Jobs run in a fresh session with no current-chat context, so prompts must be self-contained, and the agent's FINAL RESPONSE is what gets delivered — cron runs are autonomous and cannot ask questions. Jobs run on the main agent model (whatever `hermes model` is set to when they fire) unless the user pins one. Prefer updating an existing job over creating near-duplicates.""",
     "parameters": {
@@ -1278,7 +1433,7 @@ Jobs run in a fresh session with no current-chat context, so prompts must be sel
             "paused_reason": {"type": "string", "description": "Create only: auditable reason; requires paused=true."},
             "action": {
                 "type": "string",
-                "description": "One of: create, list, update, pause, resume, remove, run, cancel. When action=create, the 'schedule' and 'prompt' fields are REQUIRED."
+                "description": "One of: create, offer, list, update, pause, resume, remove, run, cancel. When action=create or offer, the 'schedule' and 'prompt' fields are REQUIRED."
             },
             "job_id": {
                 "type": "string",
@@ -1303,7 +1458,7 @@ Jobs run in a fresh session with no current-chat context, so prompts must be sel
             },
             "repeat": {
                 "type": "integer",
-                "description": "Optional repeat count. Omit for defaults (once for one-shot, forever for recurring)."
+                "description": "Optional number of runs, after which the job completes (e.g. 'every day at 8am' + repeat=3 = the next three mornings). Omit for defaults (once for one-shot, forever for recurring)."
             },
             "deliver": {
                 "type": "string",
@@ -1352,7 +1507,7 @@ Jobs run in a fresh session with no current-chat context, so prompts must be sel
             "enabled_toolsets": {
                 "type": "array",
                 "items": {"type": "string"},
-                "description": "Optional toolset names to restrict the job's agent to (e.g. [\"web\", \"terminal\"]) — cuts token overhead. Infer from the prompt. Omit for all default tools. [] = an explicit zero-tool allowlist (the job's agent gets no toolsets, MCP servers included unless named); it is preserved as [], never widened back to the default."
+                "description": "Optional toolset names to restrict the job's agent to (e.g. [\"web\", \"terminal\"]) — cuts token overhead. Infer from the prompt. Omit for all default tools. A non-empty list also gets all enabled MCP servers unless it names some (only those) or includes \"no_mcp\" (none). [] = an explicit zero-tool allowlist (the job's agent gets no toolsets, MCP servers included unless named); it is preserved as [], never widened back to the default."
             },
             "workdir": {
                 "type": "string",
@@ -1361,6 +1516,10 @@ Jobs run in a fresh session with no current-chat context, so prompts must be sel
             "timezone": {
                 "type": "string",
                 "description": "Optional IANA zone (e.g. 'America/New_York') the cron expression is read in, instead of the profile's. On update, '' clears."
+            },
+            "jitter_seconds": {
+                "type": "integer",
+                "description": "Optional: each cron slot starts a fixed 0..N seconds late (max 3600), so jobs sharing a schedule don't all fire at once. One-shots and manual runs stay exact. On update, 0 clears."
             },
             "attach_to_session": {
                 "type": "boolean",
@@ -1394,7 +1553,7 @@ def check_cronjob_requirements() -> bool:
 _HANDLER_FORWARDED_ARGS = (
     "job_id", "prompt", "schedule", "name", "repeat", "deliver", "failure_deliver", "skill", "skills", "reason",
     "script", "context_from", "continuity", "enabled_toolsets", "workdir", "no_agent", "attach_to_session",
-    "paused_reason", "pinned", "timezone", "grace_minutes", "catch_up", "wrap_response")
+    "paused_reason", "pinned", "timezone", "grace_minutes", "jitter_seconds", "catch_up", "wrap_response")
 
 
 def _tool_created_by() -> str:

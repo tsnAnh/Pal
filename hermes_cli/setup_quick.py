@@ -437,7 +437,8 @@ def _run_quick_setup(config: dict, hermes_home):
         color, Colors, _info, print_header, print_info, _print_setup_summary, print_success,
         _prompt_and_save_env_var, _prompt_api_key, _section_rule, prompt_checklist, save_config,
     )
-    from hermes_cli.config import (get_missing_env_vars, get_missing_config_fields, check_config_version)
+    from hermes_cli.config import (get_missing_env_vars, get_missing_config_fields, check_config_version, load_config, migrate_config)
+    from hermes_cli.config_migrations import migration_due
     print_header("Quick Setup — Missing Items Only", gap=True)
 
     # Check what's missing
@@ -446,7 +447,7 @@ def _run_quick_setup(config: dict, hermes_home):
     missing_optional = [v for v in missing_env if not v.get("is_required")]
     missing_config = get_missing_config_fields()
     current_ver, latest_ver = check_config_version()
-    if not (missing_required or missing_optional or missing_config or current_ver < latest_ver):
+    if not (missing_required or missing_optional or missing_config or migration_due(current_ver, latest_ver)):
         print_success("Everything is configured! Nothing to do.")
         _info(None, "Run 'hermes setup' and choose 'Full Setup' to reconfigure,",
               "or pick a specific section from the menu.")
@@ -500,6 +501,8 @@ def _run_quick_setup(config: dict, hermes_home):
         _info(None, f"Adding {len(missing_config)} new config option(s) with defaults...")
         for field in missing_config:
             print_success(f"  Added {field['key']} = {field['default']}")
-        config["_config_version"] = latest_ver
         save_config(config)
+    migrate_config(interactive=False, quiet=True)
+    config.clear()
+    config.update(load_config())
     _print_setup_summary(config, hermes_home)

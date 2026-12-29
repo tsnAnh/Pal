@@ -19,7 +19,7 @@ JSON-RPC channel every other Settings surface uses. Contracts:
 - ``vault.preview.fill`` → the Browser bar's key button: fill a saved login (identifier + password) into
   the in-app browser tab the renderer pinned. The secret is resolved here and written through
   ``preview.act`` server requests on the calling socket; the result carries counts and the origin only.
-- ``vault.unlock`` / ``vault.lock`` → per-session unlock of a manager from Settings; the master
+- ``vault.unlock`` / ``vault.lock`` → profile-scoped unlock of a manager from Settings; the master
   password is consumed by the manager CLI through its non-interactive channel and never stored
   or logged.
 
@@ -54,7 +54,7 @@ def _(rid, params: dict) -> dict:
     import logging
 
     try:
-        from agent.vault_backends import enabled_backends
+        from agent.vault_backends import UnlockRequired, enabled_backends
         from agent.vault_backends.base import VaultSourceError
 
         items = []
@@ -62,9 +62,14 @@ def _(rid, params: dict) -> dict:
             if backend.needs_unlock and not backend.is_unlocked():
                 continue
             try:
-                items.extend({**meta.to_dict(), "backend": backend.name} for meta in backend.list_items())
+                metadata = backend.list_items()
+            except UnlockRequired:
+                # A manager can reject an expired session during the read. Keep other sources visible.
+                continue
             except VaultSourceError as e:
                 logging.getLogger("tui_gateway").warning("vault.list left out %s: %s", backend.name, e.error_type)
+                continue
+            items.extend({**meta.to_dict(), "backend": backend.name} for meta in metadata)
         return _ok(rid, {"items": items})
     except Exception as e:
         return _err(rid, 5095, str(e))

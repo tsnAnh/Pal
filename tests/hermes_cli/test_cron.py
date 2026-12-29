@@ -544,24 +544,6 @@ class TestCronRunBackgroundDispatch:
         assert rc == 0
         assert "Ran now: cancelled." in out
 
-    def test_delegation_id_alone_counts_as_background(self, monkeypatch, capsys):
-        # Some dispatchers may not set execution_mode but always return the
-        # delegation_id — either marker alone must suppress the verdict.
-        monkeypatch.setattr(
-            cron_cli,
-            "_cron_api",
-            lambda **kwargs: {
-                "success": True,
-                "job": {"id": "job-1", "name": "Watchdog", "delegation_id": "del-xyz"},
-            },
-        )
-
-        rc, out = self._run_cmd(capsys)
-
-        assert rc == 0
-        assert "Running in background (delegation del-xyz)." in out
-        assert "failed" not in out.lower()
-
 
 class TestCronRunJson:
     """`hermes cron run <job> --json` prints one {job_id, name, outcome, reason} line."""

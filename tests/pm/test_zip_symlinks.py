@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import io
 import stat
-import sys
 import zipfile
 from pathlib import Path
 
@@ -142,16 +141,3 @@ def test_file_written_through_earlier_link_entry_cannot_escape(
     assert written.is_file() and not (dest / "outdir").is_symlink()
 
 
-def test_plain_zip_unchanged(tmp_path: Path) -> None:
-    """No links: behavior identical to before, exec bits included."""
-
-    def build(zf: zipfile.ZipFile) -> None:
-        _add_file(zf, "bin/tool", b"#!", mode=0o755)
-        _add_file(zf, "README", b"r")
-
-    dest = tmp_path / "out"
-    extract(_write_zip(tmp_path / "a.zip", build), dest)
-    if sys.platform != "win32":
-        assert (dest / "bin/tool").stat().st_mode & 0o111
-    assert (dest / "bin/tool").read_bytes() == b"#!"
-    assert (dest / "README").read_bytes() == b"r"

@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any, Optional
 
 from gateway.audience import Admission, AdmissionKind, Audience, SenderFacts
+from gateway.platforms.helpers import authorization_ready
 
 try:
     from .audience_facts import sender_facts
@@ -88,6 +89,7 @@ async def admit_sender(
     thread_id: Optional[str], is_bot: bool,
 ) -> Admission:
     message_id = event.get("ts")
+    await authorization_ready(adapter)
     if getattr(adapter, "_admission_check", None) is None:
         rejected = legacy_rejects(adapter, user_id, channel_id, is_dm, thread_id=thread_id, is_bot=is_bot)
         return Admission(AdmissionKind.REFUSED if rejected else AdmissionKind.OWNER)
@@ -108,6 +110,7 @@ async def context_trust_tag(
     adapter: Any, msg: dict, *, msg_user: str, team_id: str, channel_id: str, chat_type: str, thread_ts: str,
 ) -> str:
     thread_id = thread_ts or None
+    await authorization_ready(adapter)
     if getattr(adapter, "_admission_check", None) is None:
         owner = adapter._is_sender_authorized(msg_user, chat_type=chat_type, chat_id=channel_id, thread_id=thread_id)
         return UNVERIFIED_TAG if owner is False else ""

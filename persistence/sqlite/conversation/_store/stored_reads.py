@@ -14,7 +14,7 @@ from session_rules.turns import flatten_message_text, project_compaction_message
 from persistence.sqlite._holder import StoreHolder
 from persistence.sqlite._schema_ddl import _sql_json_extract
 from persistence.sqlite._state.common import _shape_preview
-from persistence.sqlite.conversation._store.compaction_display import display_copy_order_sql, not_a_later_tool_copy_sql
+from persistence.sqlite.conversation._store.compaction_display import display_copy_order_sql, not_a_later_copy_sql
 from persistence.sqlite.conversation._store.compression import _compression_tip_on
 from persistence.sqlite.conversation._store.local import LOCAL_POLICY_GLOB_LITERAL, POLICY_PREFIX, local_policy_target_expr
 from persistence.sqlite.conversation._store.core import _CONVERSATION_ROW_COLUMNS, row_dict
@@ -24,6 +24,7 @@ from persistence.sqlite.conversation._store.messages import (
     _message_column_names, _resume_lineage_ids, _row_to_message_dict, _rows_to_conversation, _with_removed_identities,
 )
 from persistence.sqlite.conversation._store.messages_sql import _DISPLAY_INDEX_MISSING_SQL, DISPLAY_VISIBLE_SQL
+from persistence.sqlite.conversation._store.uid_projection import UID_INDEX, has_uid_index, slot_sql, uid_admit_sql
 from persistence.sqlite.conversation._store.sessions import _workspace_key_clause, get_session
 from persistence.sqlite.conversation._store.sql_common import (
     _in_one_read, _placeholders, _sql_preview_raw, _sql_session_last_active,
@@ -72,10 +73,6 @@ _HANDOFF_SHOWN_BEFORE_SQL = (
 # shown copies on idx_messages_display_identity, its live carrier on idx_messages_session_uid.
 _CURSOR_ROW_SQL = ("SELECT display_identity, display_order, active, compacted, message_uid FROM messages"
                    " WHERE id = :durable AND session_id = :sid")
-_CURSOR_COPY_SQL = (
-    "SELECT display_order FROM messages INDEXED BY idx_messages_display_identity WHERE session_id = :sid"
-    " AND display_identity = :identity AND (active = 1 OR compacted = 1) AND display_order IS NOT NULL"
-    " ORDER BY active DESC, id DESC LIMIT 1")
 _CURSOR_CARRIER_SQL = (
     "SELECT display_order FROM messages INDEXED BY idx_messages_session_uid WHERE session_id = :sid"
     " AND message_uid = :uid AND active = 1 AND _compressed_summary = 1 AND display_order IS NOT NULL"
@@ -147,8 +144,9 @@ def transcript_cursor_state(holder: StoreHolder, session_id: str, through_id: in
 def display_tail(holder: StoreHolder, session_id: str, from_row_id: int) -> Optional[tuple[list[dict[str, Any]], set[int]]]:
     """The display read from row *from_row_id* on, as ``(messages, live ids)``, or None when the suffix cannot
     be proven equal to the full read's: the dedupes fold rows by timestamp and message uid across the lineage,
-    so a row from *from_row_id* on that shares either with an earlier row, a compaction carrier, or a uid
-    shared with a removed row sends the caller to the whole read."""
+    so a row from *from_row_id* on that shares either with an earlier row, a compaction carrier, a uid
+    shared with a removed row, or an earlier row linked to a later slot sends the caller to the whole read. A
+    store whose uid index is not built yet cannot answer the uid question cheaply and reads whole too."""
     ids = _resume_lineage_ids(holder, session_id)
     marks, first = _placeholders(ids), int(from_row_id)
     tail = f" FROM messages WHERE session_id IN ({marks}) AND (active = 1 OR compacted = 1) AND id >= {first}"
@@ -156,10 +154,16 @@ def display_tail(holder: StoreHolder, session_id: str, from_row_id: int) -> Opti
         f"SELECT 1 FROM messages AS w WHERE w.session_id IN ({marks}) AND (w.active = 1 OR w.compacted = 1)"
         f" AND w.id >= {first} AND (w.timestamp IS NULL OR w._compressed_summary = 1 OR EXISTS ("
         f"SELECT 1 FROM messages AS o WHERE o.session_id IN ({marks}) AND o.timestamp = w.timestamp"
-        f" AND o.id < {first})) LIMIT 1")
+        f" AND o.id < {first}) OR (COALESCE(w.message_uid, '') != '' AND EXISTS ("
+        f"SELECT 1 FROM messages AS o INDEXED BY {UID_INDEX} WHERE o.session_id IN ({marks})"
+        f" AND o.message_uid IS NOT NULL AND o.message_uid = w.message_uid AND o.id < {first}))) LIMIT 1")
+    linked_forward = (
+        f"SELECT 1 FROM messages WHERE session_id IN ({marks}) AND (active = 1 OR compacted = 1)"
+        f" AND display_order >= {first} AND id < {first} LIMIT 1")
 
     def read(conn):
-        if conn.execute(shares_with_earlier, (*ids, *ids)).fetchone() is not None:
+        if (not has_uid_index(conn) or conn.execute(shares_with_earlier, (*ids, *ids, *ids)).fetchone() is not None
+                or conn.execute(linked_forward, tuple(ids)).fetchone() is not None):
             return None
         shown = conn.execute(
             f"SELECT session_id, compacted, display_order, {_CONVERSATION_ROW_COLUMNS}{tail} ORDER BY id",
@@ -235,7 +239,7 @@ def transcript_handoffs_shown_before(holder: StoreHolder, segment: str, before: 
     if not match:
         return []
     sql = _HANDOFF_SHOWN_BEFORE_SQL.format(match=" OR ".join(f"({part})" for part in match), visible=DISPLAY_VISIBLE_SQL,
-                                           later=not_a_later_tool_copy_sql("candidate"),
+                                           later=not_a_later_copy_sql("candidate"),
                                            shown_first=display_copy_order_sql("candidate"))
     with holder._read_ctx() as conn:
         rows = conn.execute(sql, {"sid": segment, "before": int(before), "uids": json.dumps(uids),
@@ -284,10 +288,24 @@ def _transcript_cursor_slot(conn, segment: str, durable: int) -> Optional[int]:
     row = conn.execute(_CURSOR_ROW_SQL, {"sid": segment, "durable": durable}).fetchone()
     if row is None:
         return None
-    if row["display_identity"] is not None:
-        copy = conn.execute(_CURSOR_COPY_SQL, {"sid": segment, "identity": row["display_identity"]}).fetchone()
+    if not row["active"] and not row["compacted"]:
+        copy = conn.execute("SELECT id FROM messages WHERE session_id = ? AND display_order = ? "
+                            "AND display_identity = ? AND active = 1 LIMIT 1", (segment, durable, row["display_identity"])).fetchone()
         if copy is not None:
             return copy[0]
+    if row["message_uid"]:
+        # A cursor names a durable row, not necessarily the row displayed. Resolve its
+        # current first slot with the same admission rule as the page. For multiple
+        # live occurrences only the particular live row can advance this cursor.
+        shown = conn.execute(
+            f"SELECT {slot_sql('m')} FROM messages m WHERE m.session_id = :sid AND m.message_uid = :uid "
+            f"AND (m.active = 1 OR m.compacted = 1){DISPLAY_VISIBLE_SQL}{uid_admit_sql(conn, 'm', sid=':sid')} "
+            "ORDER BY m.id = :durable DESC, m.id LIMIT 1",
+            {"sid": segment, "uid": row["message_uid"], "durable": durable}).fetchone()
+        if shown is not None:
+            return shown[0]
+    else:
+        return durable if row["active"] or row["compacted"] else None
     if row["message_uid"]:
         carrier = conn.execute(_CURSOR_CARRIER_SQL, {"sid": segment, "uid": row["message_uid"]}).fetchone()
         if carrier is not None:
@@ -297,26 +315,24 @@ def _transcript_cursor_slot(conn, segment: str, durable: int) -> Optional[int]:
 
 
 def _transcript_durable_firsts(conn, segment: str, raw) -> dict[int, int]:
-    """``{row id: first durable id}`` for the page rows a compaction re-wrote: a carried copy (its removed
-    original has the same identity) and a summary carrier (the first row with its ``message_uid``; only a
-    carrier folds by uid, so a pruned tool result keeps its own identity, as the display dedupe keeps it).
-    A copy and a carrier keep the original's timestamp, so both reads stay on the (session_id, active,
-    timestamp) index."""
-    identities = list({row["display_identity"] for row in raw if row["display_identity"] is not None})
-    stamps = list({row["timestamp"] for row in raw if row["timestamp"] is not None})
-    by_identity = dict(conn.execute(
-        "SELECT display_identity, MIN(id) FROM messages INDEXED BY idx_messages_session_active WHERE "
-        f"session_id = ? AND active = 0 AND timestamp IN ({_placeholders(stamps)}) AND compacted = 0 "
-        f"AND display_identity IN ({_placeholders(identities)}) GROUP BY display_identity",
-        (segment, *stamps, *identities)).fetchall()) if identities and stamps else {}
-    carriers = [row for row in raw if row["_compressed_summary"] and row["message_uid"] and row["timestamp"] is not None]
+    """A carried message can have a removed original. Independent live occurrences
+    and uid-less rows always keep their own projected cursor slot."""
+    carriers = [row for row in raw if row["message_uid"] and row["timestamp"] is not None]
     uids, carrier_stamps = list({row["message_uid"] for row in carriers}), list({row["timestamp"] for row in carriers})
     by_uid = dict(conn.execute(
         "SELECT message_uid, MIN(id) FROM messages INDEXED BY idx_messages_session_active WHERE session_id = ?"
         f" AND active = 0 AND timestamp IN ({_placeholders(carrier_stamps)}) AND message_uid IN ({_placeholders(uids)})"
         " GROUP BY message_uid", (segment, *carrier_stamps, *uids)).fetchall()) if carriers else {}
-    return {row["id"]: min(row["display_order"], by_identity.get(row["display_identity"], row["id"]),
-                           by_uid.get(row["message_uid"], row["id"]) if row["_compressed_summary"] else row["id"])
+    multiple = {r[0] for r in conn.execute(
+        f"SELECT message_uid FROM messages WHERE session_id = ? AND active = 1 AND message_uid IN ({_placeholders(uids)})"
+        " GROUP BY message_uid HAVING COUNT(*) > 1", (segment, *uids))} if by_uid else set()
+    legacy = dict(conn.execute(
+        "SELECT m.id, old.id FROM messages m JOIN messages old ON old.id = m.display_order "
+        "WHERE m.id IN (SELECT value FROM json_each(?)) AND m.session_id = old.session_id "
+        "AND old.active = 0 AND old.compacted = 0 AND old.display_identity = m.display_identity",
+        (json.dumps([row["id"] for row in carriers]),))) if carriers else {}
+    return {row["id"]: row["display_order"] if row["message_uid"] in multiple else
+            min(row["display_order"], by_uid.get(row["message_uid"], row["id"]), legacy.get(row["id"], row["id"]))
             for row in raw}
 
 
@@ -382,16 +398,21 @@ def session_current_segments(holder: StoreHolder, session_ids: Iterable[str]) ->
     """``{logical id: current physical segment}`` in one store checkout: a local receipt's entry (extracted in
     SQL), else the compression tip of a row compression ended. Ids with no session row are absent."""
     with holder._read_ctx() as conn:
-        target_expr = local_policy_target_expr('m.value')
-        rows = conn.execute(
-            f"SELECT s.id, s.end_reason, (SELECT {target_expr} FROM state_meta m "
-            f"WHERE m.key GLOB {LOCAL_POLICY_GLOB_LITERAL} "
-            "AND m.key >= ? || s.id AND m.key <= ? || s.id) AS entry FROM sessions s "
-            "WHERE s.id IN (SELECT value FROM json_each(?))",
-            (POLICY_PREFIX, POLICY_PREFIX, _ids(session_ids))).fetchall()
-        # Only a row compression ended has a tip past itself: walked on this one connection.
-        return {row["id"]: row["entry"] or (_compression_tip_on(holder, conn, row["id"])
-                                            if row["end_reason"] == "compression" else row["id"]) for row in rows}
+        return current_segments_on(holder, conn, session_ids)
+
+
+def current_segments_on(holder: StoreHolder, conn, session_ids: Iterable[str]) -> dict[str, str]:
+    """The same lookup inside a roster read, without reopening a retired store."""
+    target_expr = local_policy_target_expr('m.value')
+    rows = conn.execute(
+        f"SELECT s.id, s.end_reason, (SELECT {target_expr} FROM state_meta m "
+        f"WHERE m.key GLOB {LOCAL_POLICY_GLOB_LITERAL} "
+        "AND m.key >= ? || s.id AND m.key <= ? || s.id) AS entry FROM sessions s "
+        "WHERE s.id IN (SELECT value FROM json_each(?))",
+        (POLICY_PREFIX, POLICY_PREFIX, _ids(session_ids))).fetchall()
+    # Only a row compression ended has a tip past itself: walked on this one connection.
+    return {row["id"]: row["entry"] or (_compression_tip_on(holder, conn, row["id"])
+                                        if row["end_reason"] == "compression" else row["id"]) for row in rows}
 
 
 # -- delegated children ------------------------------------------------------------------------------

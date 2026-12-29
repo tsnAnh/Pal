@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from gateway import auth_flows
+from tools.connectors.effects import forget_accounts
 
 
 class HostedConnectorFlow:
@@ -27,6 +28,7 @@ class HostedConnectorFlow:
         from tools.connectors.gateway.client import return_to_args
         from tools.connectors.managed import managed_client
         client = managed_client(creates_guest=False)
+        forget_accounts([self._slug])
         response = client.connections([self._slug], reinitiate=True, alias=None, connection_id=None, **return_to_args())
         for entry in response.get("results", []):
             if str(entry.get("connector") or "").lower() != self._slug:
@@ -53,6 +55,7 @@ class HostedConnectorFlow:
         await self._started.wait()
         while not self._cancelled:
             if self.already_connected or await asyncio.to_thread(self._connected):
+                forget_accounts([self._slug])
                 return True
             await asyncio.sleep(self.POLL_SECONDS)
         return False

@@ -77,6 +77,10 @@
           "description": ""
         },
         {
+          "id": "google/gemini-helium",
+          "description": ""
+        },
+        {
           "id": "google/gemini-4-hydrogen",
           "description": ""
         },
@@ -256,6 +260,9 @@
         },
         {
           "id": "google/gemini-4-neon"
+        },
+        {
+          "id": "google/gemini-helium"
         },
         {
           "id": "google/gemini-4-hydrogen"

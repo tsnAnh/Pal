@@ -6,6 +6,7 @@ import json
 import logging
 from typing import Callable, Dict, List, Optional
 
+from approval.human_input_hooks import ClarifyQuestion, human_input_request
 from tools import owner_decisions
 from tools.clarify_split import OPTION_MAX_CHARS
 
@@ -291,7 +292,6 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
     bare = sum(1 for q in asked if not q["choices_offered"] and not q["default"])
     if bare:
         logger.info("clarify.bare_question count=%d of=%d", bare, len(normalized))
-    from approval.human_input_hooks import human_input_request
 
     # Every surface renders the prose display copy of the question and choices; the result echoes the raw text.
     shown = []
@@ -303,7 +303,9 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
                       "choices_offered": offered,
                       "choices": display_choices(offered, q["recommend"])})
     # Observers see the questions only; the answers stay in the tool result.
-    with human_input_request("clarify", prompt="\n".join(str(q["question"]) for q in shown)) as human:
+    observed = tuple(ClarifyQuestion(str(q["qid"]), str(q["question"]), tuple(q["choices_offered"] or ()), bool(q["multi_select"]))
+                     for q in shown)
+    with human_input_request("clarify", prompt="\n".join(str(q["question"]) for q in shown), questions=observed) as human:
         try:
             reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked), details)
             human.outcome = str(reply.get("outcome") or "")

@@ -27,6 +27,8 @@ from agent import secret_scope as ss
 # (module path, representative credential env var owned by that adapter)
 MIGRATED_ADAPTER_MODULES = [
     ("gateway.platforms.api_server", "API_SERVER_KEY"),
+    # Buzz wraps it with an external-secret fallback.
+    ("plugins.platforms.buzz.adapter", "BUZZ_PRIVATE_KEY"),
 ]
 
 MODULE_IDS = [m for m, _ in MIGRATED_ADAPTER_MODULES]
@@ -48,8 +50,6 @@ def _helper(module_name):
         "(Slack pattern #59739)"
     )
     return helper
-
-
 
 
 @pytest.mark.parametrize(("module_name", "var"), MIGRATED_ADAPTER_MODULES, ids=MODULE_IDS)
