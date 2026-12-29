@@ -4,7 +4,7 @@ import PalClient
 import PalProtocol
 import PalREST
 import PalRoster
-import PalTransport
+@testable import PalTransport
 import Synchronization
 import Testing
 
@@ -183,6 +183,20 @@ struct GatewaySharingTests {
         #expect(fake.connectionCount - before == 1)
         let offline = await faults.records().filter { $0.reason == "offline" }
         #expect(offline.isEmpty)
+        await held.close()
+        await client.shutdown()
+        fake.stop()
+    }
+
+    @Test func aSocketThatFailedASendIsNotLeasedAgainBeforeItsReceiveFails() async throws {
+        let fake = try await startGateway()
+        let client = try palClient(for: fake)
+        let held = try await client.shared()
+        await held.socket.sendFailed(0)
+        #expect(held.socketClosed)
+        #expect(await held.lease() == nil)
+        _ = try await client.call("profiles.list")
+        #expect(fake.connectionCount == 2)
         await held.close()
         await client.shutdown()
         fake.stop()

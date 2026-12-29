@@ -48,7 +48,7 @@ public actor GatewayConnection {
 
     public nonisolated var isClosed: Bool { releasedFlag.withLock { $0 } || socket.closeReason != nil }
 
-    public nonisolated var socketClosed: Bool { socket.closeReason != nil }
+    public nonisolated var socketClosed: Bool { !socket.isUsable }
 
     func send(_ method: String, params: JSONValue?, timeout: Duration?, trace: TraceID) async throws -> JSONValue {
         if releasedFlag.withLock({ $0 }) { throw GatewayTransportError.closed(.normal) }
