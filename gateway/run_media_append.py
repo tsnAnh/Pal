@@ -26,6 +26,8 @@ _JSON_MEDIA_TOOL_PATH_FIELDS: dict[str, tuple[str, ...]] = {
 # Tool output may hold literal MEDIA: examples (docs, logs); only deliberate media producers may auto-append.
 _AUTO_APPEND_MEDIA_TOOL_NAMES = {"text_to_speech", "text_to_speech_tool", *_JSON_MEDIA_TOOL_PATH_FIELDS}
 
+_MEDIA_DIRECTIVES = ("[[audio_as_voice]]", "[[as_document]]")
+
 _ABS_PATH_PREFIX = r'(?:[A-Za-z]:[/\\]|/|~\/)'
 _MEDIA_EXTENSION = (r'\.(?:png|jpe?g|gif|webp|'
                     r'mp4|mov|avi|mkv|webm|ogg|opus|mp3|wav|m4a|'
@@ -102,6 +104,25 @@ def _collect_auto_append_media_tags(
             has_voice_directive = True
 
     return media_tags, has_voice_directive
+
+
+def take_job_media(text: str) -> tuple[str, str]:
+    """``(media, text without it)``: the files a finished job's reply names, as the lines its report delivers."""
+    files, cleaned = BasePlatformAdapter.extract_media(text)
+    if not files:
+        return "", text
+    directives = [directive for directive in _MEDIA_DIRECTIVES if directive in text]
+    return "\n".join([*directives, *(f"MEDIA:{path}" for path, _ in files)]), cleaned
+
+
+def add_job_media(text: str, media: str) -> str:
+    """*text* with every file of *media* it does not name itself."""
+    named = {path for path, _ in BasePlatformAdapter.extract_media(text)[0]}
+    missing = [f"MEDIA:{path}" for path, _ in BasePlatformAdapter.extract_media(media)[0] if path not in named]
+    if not missing:
+        return text
+    directives = [directive for directive in _MEDIA_DIRECTIVES if directive in media and directive not in text]
+    return "\n".join(part for part in (text, *directives, *missing) if part)
 
 
 def _collect_history_media_paths(agent_history: list[dict[str, Any]]) -> set:

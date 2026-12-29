@@ -12,9 +12,10 @@ import os
 import sqlite3
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from functools import partial
+from typing import Any, Dict, Iterator, List, Optional
 
 from agent.agent_init_session import agent_interface
 from persistence.core.errors import STORE_FAILURES
@@ -50,7 +51,8 @@ class DurableTurnLease:
         self.agent = agent
         self.db = db
         self.persistence = persistence  # the owner's interface handle; None when ``db`` is a client store
-        self.session_id = session_id  # id at admission; release always targets this row
+        self.session_id = session_id  # id at admission or of the last ``rebinding``; release targets this row
+        self._row_lock = threading.Lock()  # a renewal never straddles a ``rebinding``
         self.holder = holder
         # Wall clock, same as the row's expires_at, never later than it: the row's committed expiry at
         # admission, then a timestamp taken BEFORE each successful renewal (the store stamps expiry
@@ -120,37 +122,49 @@ class DurableTurnLease:
         # The watchdog holds this lease's bound methods: drop it so the finished turn frees by refcount.
         self.timer_handles, self.watchdog = [], None
 
-    def _release_row(self) -> None:
+    def _release_row(self, session_id: str) -> None:
         if self.persistence is not None:
-            self.persistence.coordination.release_turn_lease(session_id=self.session_id, holder=self.holder)
+            self.persistence.coordination.release_turn_lease(session_id=session_id, holder=self.holder)
         else:
-            self.db.release_session_turn_lease(self.session_id, self.holder)
+            self.db.release_session_turn_lease(session_id, self.holder)
+
+    @contextmanager
+    def rebinding(self, session_id: str) -> Iterator[None]:
+        """Hold renewals while the body points the agent at *session_id*, whose lease this holder already
+        has; then free the row of the session it left."""
+        with self._row_lock:
+            yield
+            left, self.session_id = self.session_id, session_id
+        self._release_or_retry(left)
 
     def release(self) -> None:
         """Release the row and drop the agent's holder attrs (only if they still name this lease).
         A refused release retries on the shared scheduler (``_retry_release``)."""
         agent = self.agent
-        try:
-            self._release_row()
-        except Exception:
-            logger.error("Failed to release session turn lease (retrying every %.0fs until it lands or "
-                         "expires): %s", _RELEASE_RETRY_S, self.session_id, exc_info=True)
-            from agent.periodic_scheduler import schedule
-            schedule(self._retry_release, _RELEASE_RETRY_S)
+        self._release_or_retry(self.session_id)
         if getattr(agent, "_active_session_turn_lease_holder", None) == self.holder:
             agent._active_session_turn_lease_holder = None
             agent._active_session_turn_lease_ttl_seconds = None
 
-    def _retry_release(self) -> Optional[bool]:
+    def _release_or_retry(self, session_id: str) -> None:
+        try:
+            self._release_row(session_id)
+        except Exception:
+            logger.error("Failed to release session turn lease (retrying every %.0fs until it lands or "
+                         "expires): %s", _RELEASE_RETRY_S, session_id, exc_info=True)
+            from agent.periodic_scheduler import schedule
+            schedule(partial(self._retry_release, session_id), _RELEASE_RETRY_S)
+
+    def _retry_release(self, session_id: str) -> Optional[bool]:
         """One retry of a refused release; False stops it. The release is holder-qualified, so a late
         one never frees a successor's lease, and past the row's expiry any acquirer reclaims it."""
         if time.time() >= self._authority_deadline:
             return False
         try:
-            self._release_row()
+            self._release_row(session_id)
         except (OSError, sqlite3.Error, *STORE_FAILURES):
             return None  # still refused: the next tick tries again
-        logger.info("Released session turn lease after a refused release: %s", self.session_id)
+        logger.info("Released session turn lease after a refused release: %s", session_id)
         return False
 
     def is_turn_active(self) -> bool:
@@ -253,16 +267,18 @@ class DurableTurnLease:
             return self._stop_on_exhausted_authority()
         patience_s = min(_REFRESH_WRITE_PATIENCE_S, patience)
         try:
-            if (
-                self.persistence.coordination.refresh_turn_lease(
-                    session_id=self._current_session_id(), holder=self.holder,
-                    ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+            with self._row_lock:
+                refreshed = (
+                    self.persistence.coordination.refresh_turn_lease(
+                        session_id=self._current_session_id(), holder=self.holder,
+                        ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+                    )
+                    if self.persistence is not None else
+                    self.db.refresh_session_turn_lease(
+                        self._current_session_id(), self.holder, ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+                    )
                 )
-                if self.persistence is not None else
-                self.db.refresh_session_turn_lease(
-                    self._current_session_id(), self.holder, ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
-                )
-            ):
+            if refreshed:
                 self._authority_deadline = started + LEASE_TTL_SECONDS
                 return None
             if self.stop.is_set():

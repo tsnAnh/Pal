@@ -18,6 +18,7 @@ class TurnOrder:
         self.order = order
         self._lock = threading.Lock()
         self._used = False
+        self.detached = False
 
     def covers(self, destination: Destination) -> bool:
         with self._lock:
@@ -64,10 +65,19 @@ def opened(live: Any, words: Optional[str]) -> Iterator[None]:
     try:
         yield
     finally:
-        if held is not None:
+        if held is not None and not held.detached:
             held.withdraw()
         _current.reset(token)
-        live.send_order = None
+        if live.send_order is held:
+            live.send_order = None
+
+
+def detach(live: Any) -> Optional[TurnOrder]:
+    """Take the running turn's order out of the chat, so the chat's next message neither spends nor voids it."""
+    held = getattr(live, "send_order", None)
+    if held is not None:
+        held.detached, live.send_order = True, None
+    return held
 
 
 def void(live: Any) -> None:

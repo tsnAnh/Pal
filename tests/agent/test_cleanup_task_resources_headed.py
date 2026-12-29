@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.chat_completion_helpers import cleanup_task_resources
+from agent.task_resources import cleanup_task_resources
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 
 

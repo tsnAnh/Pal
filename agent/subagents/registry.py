@@ -203,6 +203,8 @@ def steer_subagent(
         agent = record.get("agent")
         if agent is None:
             return False
+        if (order := record.get("send_order")) is not None:
+            order.withdraw()  # as any input that joins the turn it was given to does
         try:
             return bool(agent.steer(text))
         except Exception as exc:
@@ -228,9 +230,18 @@ _PRIVATE_RECORD_KEYS = frozenset({
 
 def list_active_subagents() -> list[dict[str, Any]]:
     """Copy of the running subagent tree ({subagent_id, parent_id, depth, goal, model,
-    started_at, tool_count, status, ...}); safe from any thread."""
+    started_at, tool_count, status, ...}); safe from any thread. A moved chat turn is not a subagent:
+    no screen shows it."""
     with _active_subagents_lock:
-        return [{k: v for k, v in r.items() if k not in _PRIVATE_RECORD_KEYS} for r in _active_subagents.values()]
+        return [{k: v for k, v in r.items() if k not in _PRIVATE_RECORD_KEYS}
+                for r in _active_subagents.values() if not r.get("moved_turn")]
+
+
+def moved_turns(parent_agent: Any) -> list[dict[str, Any]]:
+    """The turns that left *parent_agent*'s chat and still run, oldest first."""
+    with _active_subagents_lock:
+        records = [r for r in _active_subagents.values() if r.get("moved_turn")]
+    return sorted((r for r in records if _owns_subagent_record(r, parent_agent)), key=lambda r: r["started_at"])
 
 def _is_descendant_of(child_agent: Any, parent_agent: Any) -> bool:
     """True when *child_agent* sits below *parent_agent* in the spawn tree (:func:`ancestors`). Identity only — a
@@ -284,11 +295,12 @@ def _owns_subagent_record(record: dict[str, Any], parent_agent: Any) -> bool:
 def session_has_background_work(parent_agent: Any) -> bool:
     """True while *parent_agent*'s conversation owns a live detached (background) child or one waiting on an
     automatic resume: the user is not waiting on the turn, so progress narration and nudges stay quiet.
-    ``_delegation_unit_id`` is stamped only by ``_dispatch_background``; inline children never carry it."""
+    ``_delegation_unit_id`` is stamped only by ``_dispatch_background``; inline children never carry it. A moved
+    chat turn does not count: the turn that took its place answers a person who waits."""
     with _active_subagents_lock:
         records = list(_active_subagents.values())
-    if any(getattr(r.get("agent"), "_delegation_unit_id", None) and _owns_subagent_record(r, parent_agent)
-           for r in records):
+    if any(getattr(r.get("agent"), "_delegation_unit_id", None) and not r.get("moved_turn")
+           and _owns_subagent_record(r, parent_agent) for r in records):
         return True
     from agent.subagents.auto_resume import waiting_entries
     return bool(_waiting_in_line(parent_agent) or waiting_entries(parent_agent))

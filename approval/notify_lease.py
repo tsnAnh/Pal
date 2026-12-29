@@ -14,11 +14,26 @@ _current = ContextVar("approval_notify_lease", default=None)
 _leases = WeakSet()  # Guarded by approval._lock; does not keep completed workers alive.
 
 
+_JOB_SCOPE = "\x00job:"
+
+
 class NotifyLease:
-    def __init__(self, session_key, callback):
+    def __init__(self, session_key, callback, parent=None):
         self.session_key = session_key
         self.callback = callback
         self.active = True
+        self._parent = parent
+        self._scope = session_key
+
+    @property
+    def scope(self):
+        """Whose standing permissions apply: the chat's, or one job's once its turn left the chat. A child
+        dispatched by that turn follows it."""
+        return self._scope if self._parent is None else self._parent.scope
+
+    def enter_job(self, job_id):
+        self._scope = f"{self.session_key}{_JOB_SCOPE}{job_id}"
+        return self._scope
 
     def _target_locked(self):
         """The lease's own transport. A surface that published none (CLI, TUI, ACP) keeps main's
@@ -62,13 +77,26 @@ class NotifyLease:
                 approval._gateway_queues.pop(self.session_key, None)
 
 
-def acquire(session_key):
+def acquire(session_key, turn_callback=None):
+    """The lease of a dispatched child; with *turn_callback*, of the gateway turn that shows its prompts through it."""
     from approval import gate as approval
     with approval._lock:
         # Only a transport built to outlive its turn is kept; a turn-scoped callback is not.
-        lease = NotifyLease(session_key, getattr(approval._gateway_notify_cbs.get(session_key), "background_notify", None))
+        lease = NotifyLease(session_key, turn_callback, parent=None) if turn_callback is not None else NotifyLease(
+            session_key, getattr(approval._gateway_notify_cbs.get(session_key), "background_notify", None),
+            parent=current(session_key))
         _leases.add(lease)
         return lease
+
+
+def scope(session_key):
+    """The key under which *session_key*'s standing permissions are kept for the turn that asks."""
+    lease = current(session_key)
+    return session_key if lease is None else lease.scope
+
+
+def in_session(scope_key, session_key):
+    return scope_key == session_key or scope_key.startswith(f"{session_key}{_JOB_SCOPE}")
 
 
 def revoke_session_locked(session_key):
@@ -101,10 +129,23 @@ def current(session_key):
     return lease if lease is not None and lease.session_key == session_key else None
 
 
+def moved(lease):
+    """Whether *lease* belongs to a turn that left its chat."""
+    return lease is not None and lease.scope != lease.session_key
+
+
+def enter(lease):
+    return _current.set(lease)
+
+
+def leave(token, lease):
+    _current.reset(token)
+    lease.release()
+
+
 def run(lease, fn):
-    token = _current.set(lease)
+    token = enter(lease)
     try:
         return fn()
     finally:
-        _current.reset(token)
-        lease.release()
+        leave(token, lease)

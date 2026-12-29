@@ -884,6 +884,7 @@ class GatewayTurnPrepareMixin:
         title_user_message: Optional[str] = None
         typed_message: Optional[str] = None
         card_answer: Optional[dict] = None
+        job_media: str = ""
 
     async def _hmwa_prepare_turn(self, event, source, session_entry, session_key, _quick_key, run_generation):
         """Everything between session resolution and the agent run: session open, task-local env,
@@ -1000,5 +1001,5 @@ class GatewayTurnPrepareMixin:
             history, context_prompt, message_text, persist_user_message, persist_user_timestamp,
             persist_user_display_kind, session_entry.session_id, owner,
             title_user_message=title_user_message, typed_message=event.typed_message(),
-            card_answer=event.card_answer,
+            card_answer=event.card_answer, job_media=event.job_media,
         ), _session_env_tokens

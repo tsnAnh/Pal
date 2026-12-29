@@ -14,6 +14,7 @@ from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.run_turn_runner import TurnRunner
+from gateway.turn_move import TurnMover
 
 
 async def _followup_while_running(monkeypatch, event, marker, *, fail_admit=False):
@@ -81,6 +82,7 @@ async def _followup_while_running(monkeypatch, event, marker, *, fail_admit=Fals
         return result
 
     monkeypatch.setattr(TurnRunner, "run_sync", run_sync)
+    monkeypatch.setattr(TurnMover, "refusal", lambda self: "a turn that cannot leave its chat")
     import asyncio
     opening = asyncio.create_task(adapter.handle_message(MessageEvent(text="A", source=source, message_id="A")))
     key = runner.session_store._generate_session_key(source)

@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -54,6 +55,8 @@ class Turn:
 @pytest.fixture
 def bot_chat(tmp_path, monkeypatch):
     db, authority = _authority(tmp_path, monkeypatch)
+    unmovable = SimpleNamespace(turn=SimpleNamespace(agent=object(), mover=None))
+    authority.runner._peek_session_state = lambda key: unmovable
     interactive(db)
     (tmp_path / 'profiles' / 'chief').mkdir(parents=True)
     (tmp_path / 'profiles' / 'chief' / 'profile.yaml').write_text('ui_meta:\n  hermes-bots:\n    title: Chief\n')

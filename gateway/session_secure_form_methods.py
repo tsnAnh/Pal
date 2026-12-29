@@ -28,7 +28,7 @@ async def _entitled(authority, actor, ref, generation):
         turn_order.void(live)
         return live.controls.forms
 
-    return await authority.with_running_generation_async(ref.session_id, generation, admit)
+    return await authority.with_running_generation_async(ref.session_id, generation, admit, prompt=True)
 
 
 def ask(authority, session_id, generation, spec) -> dict:
@@ -41,7 +41,7 @@ def ask(authority, session_id, generation, spec) -> dict:
         waiting_on_user(authority, session_id, entry.form_id, Kind.CLARIFY, spec.title)
         return entry
 
-    entry = authority.with_running_generation(session_id, generation, register)
+    entry = authority.with_running_generation(session_id, generation, register, prompt=True)
     return live.controls.forms.wait(entry)
 
 

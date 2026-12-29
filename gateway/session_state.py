@@ -5,6 +5,7 @@ was CLEARED: ``turn`` at the end of every turn; ``conversation`` at conversation
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import MutableMapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -39,6 +40,9 @@ class TurnState:
     # Agents taken out of the cache while this turn still ran them (a one-turn ``model_override``
     # agent): ``_release_running_agent_state`` releases them once the slot clears.
     retired_agents: list[Any] = field(default_factory=list)
+    # A person's message waits for this turn to leave the chat (``gateway/turn_move.py``).
+    move_wanted: asyncio.Event = field(default_factory=asyncio.Event)
+    mover: Any = None  # the running turn's TurnMover
 
     def running_event(self) -> Any:
         """The event whose input the worker is running now: a drained queued follow-up, else the
@@ -58,7 +62,8 @@ class TurnState:
 
     def clear(self) -> None:
         """Reset the per-turn slot.  The caller pops ``lease`` first to release it."""
-        self.agent = self.lease = self.event = self.ctx = self.follow_up_event = self.setup_stop = None
+        self.agent = self.lease = self.event = self.ctx = self.follow_up_event = self.setup_stop = self.mover = None
+        self.move_wanted = asyncio.Event()
         self.started_ts = self.busy_ack_ts = 0.0
 
 

@@ -10,7 +10,7 @@ swallowed as "already streamed"). A plain transform keeps streaming the raw repl
 
 import os
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -31,6 +31,7 @@ async def _local_turn(*, hold, monkeypatch):
     home = Path(os.environ["HERMES_HOME"])
     authority = MagicMock()
     authority.sessions = {"sid": MagicMock()}
+    authority.persistence.aio.admissions.list = AsyncMock(return_value=[])
     authority.db.get_session.return_value = {"runtime_generation": 1}
     authority.publish_execution.return_value = True  # a viewer is attached and takes each frame
     source = SessionSource(platform=Platform.LOCAL, chat_id="sid", user_id="u", chat_type="dm")

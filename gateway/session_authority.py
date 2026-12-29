@@ -1416,13 +1416,14 @@ class SessionAuthority:
         if handle.execution_generation != generation or handle.execution_state != "running":
             raise AuthorityRefusal("stale_generation")
 
-    def with_running_generation(self, session_id, generation, apply):
+    def with_running_generation(self, session_id, generation, apply, *, prompt=False):
         """Run *apply()* under ``live.event_stream.lock`` while *generation* is running, with no storage
         I/O under that lock. When ``self.executing`` names *generation* (the normal claimed-turn path),
-        no storage read runs at all; otherwise falls back to checking storage before the lock."""
+        no storage read runs at all; otherwise falls back to checking storage before the lock.
+        ``prompt``: *apply* opens or answers a prompt, which a turn that left the chat still may."""
         live = self.sessions[session_id]
         with live.event_stream.lock:
-            if self.executing.get(session_id) == generation:
+            if self.executing.get(session_id) == generation or prompt and generation in live.controls.moved:
                 return apply()
         from gateway.session_events import Overtaken
         try:
@@ -1433,11 +1434,11 @@ class SessionAuthority:
         except Overtaken:
             raise AuthorityRefusal('storage_unavailable') from None
 
-    async def with_running_generation_async(self, session_id, generation, apply):
+    async def with_running_generation_async(self, session_id, generation, apply, *, prompt=False):
         """Owner-loop variant of ``with_running_generation``: any fallback storage read runs in a worker."""
         live = self.sessions[session_id]
         with live.event_stream.lock:
-            if self.executing.get(session_id) == generation:
+            if self.executing.get(session_id) == generation or prompt and generation in live.controls.moved:
                 return apply()
         from gateway.session_events import Overtaken
         try:
@@ -1485,7 +1486,7 @@ class SessionAuthority:
             from gateway.session_prompt_hooks import control_opened
             control_opened(self, session_id, live.controls, data['request_id'])
 
-        self.with_running_generation(session_id, generation, register)
+        self.with_running_generation(session_id, generation, register, prompt=True)
 
     def register_clarify(self, session_id, generation, entry, *, timeout_s=None):
         live = self.sessions[session_id]
@@ -1498,7 +1499,7 @@ class SessionAuthority:
             from gateway.session_prompt_hooks import control_opened
             control_opened(self, session_id, live.controls, entry.clarify_id)
 
-        self.with_running_generation(session_id, generation, register)
+        self.with_running_generation(session_id, generation, register, prompt=True)
 
     async def respond(self, actor, ref, generation, prompt_id, response, *, kind="approval"):
         capability = {"approval": "session:approve", "clarify": "session:respond"}.get(kind)
@@ -1527,7 +1528,7 @@ class SessionAuthority:
         if queued:
             with live.event_stream.lock:
                 return answer()
-        return await self.with_running_generation_async(ref.session_id, generation, answer)
+        return await self.with_running_generation_async(ref.session_id, generation, answer, prompt=True)
 
     async def _claim_next(self, ref, live):
         # False asks the pump to re-read after a queued head changed during preflight.

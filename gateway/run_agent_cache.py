@@ -876,6 +876,16 @@ class GatewayAgentCacheMixin:
         self._spawn_release_thread(target, args, f"agent-evict-{str(session_key)[:24]}", inline_fallback=True,
                                    session_key=session_key)
 
+    def _forget_cached_agent(self, session_key: str, agent: Any) -> None:
+        """Leave *agent*, whose turn left the chat and still runs, to that turn: the chat's next turn builds its
+        own from the stored session. Unlike an evict the session-context pin stays, so the prompt prefix does too."""
+        with getattr(self, "_agent_cache_lock", None) or nullcontext():
+            if _first_agent(self._agent_cache.get(session_key)) is agent:
+                self._agent_cache.pop(session_key)
+        state = self._peek_session_state(session_key)
+        if state is not None:
+            state.turn.retired_agents[:] = [kept for kept in state.turn.retired_agents if kept is not agent]
+
     def _evict_cached_agent_at_boundary(self, session_key: str) -> None:
         """Reset and compress end the conversation the provider was tracking, so the old agent's
         transcript is committed (``on_session_end``) before its clients go; a plain evict is not."""

@@ -1,11 +1,14 @@
 import asyncio
 import contextvars
+import logging
 import time
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from gateway import send_stats
+from gateway.config import Platform
+from gateway.session_managed_worker import managed_policy
 from gateway.session_persistence import authority_persistence
 from gateway.session_queued_controls import (
     _deliver, _latch, _receiving_agent, _register, _unregister, steer_blocker,
@@ -13,6 +16,10 @@ from gateway.session_queued_controls import (
 from persistence.authority.vocabulary import STEERING
 from persistence.core.errors import AuthorityRefusal
 from tools.context import YieldReason
+
+logger = logging.getLogger(__name__)
+
+MOVING_PLATFORMS = frozenset({Platform.LOCAL, Platform.SLACK, Platform.DISCORD})
 
 Outcome = Literal['absorbed', 'idle', 'no_agent', 'missed']
 
@@ -38,6 +45,29 @@ async def is_bot_chat(authority, session_id) -> bool:
     if store.sessions.get_title(session_id) != BOT_CHAT_TITLE:
         return False
     return await asyncio.to_thread(is_bot_mode_managed, store.scope.profile_dir)
+
+
+def can_leave(runner: Any, session_key: str) -> bool:
+    """Whether the turn running under *session_key* gives way to a person's message by leaving the chat."""
+    state = runner._peek_session_state(session_key)
+    return state is not None and state.turn.mover is not None and state.turn.mover.refusal() is None
+
+
+def request_move(runner: Any, session_key: str) -> Optional[str]:
+    """Ask the turn running under *session_key* to leave the chat; the reason when it never can."""
+    from gateway.run import _AGENT_PENDING_SENTINEL
+    state = runner._peek_session_state(session_key)
+    if state is None or state.turn.agent is None:
+        return None
+    if state.turn.mover is not None:
+        refused = state.turn.mover.refusal()
+    else:
+        refused = None if state.turn.agent is _AGENT_PENDING_SENTINEL else "nothing here can move its agent"
+    if refused is not None:
+        logger.info("Running turn of %s stays in its chat: %s", session_key, refused)
+        return refused
+    state.turn.move_wanted.set()
+    return None
 
 
 async def absorb_into_running_turn(authority, ref, admission_id, *, reason: Optional[YieldReason],
@@ -112,6 +142,11 @@ async def _absorb_owner_input(authority, ref, admission_id, payload) -> tuple[Op
     state = authority._handle(ref).execution_state
     if state != 'running':
         return ('turn' if state == 'idle' else 'queued'), state
+    if managed_policy(authority, ref) is None and row['payload'].get('finite') is not True:
+        from gateway.session_detached import running_key
+        live = authority.sessions[ref.session_id]
+        if request_move(authority.runner, running_key(authority.runner, live.route, ref.session_id)) is None:
+            return 'turn', 'moving'
     if (blocker := steer_blocker(authority, row, any_source=True)) is not None:
         return 'queued', f'not_steerable:{blocker}'
     try:

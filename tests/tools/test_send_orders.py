@@ -358,7 +358,7 @@ def test_an_answer_to_any_prompt_withdraws_the_order(bot_home, kind):
     actor = object()
     live.subscribers, live.controls = {"app": actor}, SimpleNamespace(respond=lambda *a, **k: {})
 
-    async def with_running_generation_async(session_id, generation, apply):
+    async def with_running_generation_async(session_id, generation, apply, **kwargs):
         return apply()
 
     authority = SimpleNamespace(sessions={"s": live}, authorize=lambda *a: None,

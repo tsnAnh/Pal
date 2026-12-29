@@ -128,6 +128,12 @@ def _handoff_hold(agent: Any) -> HandoffStreamHold | None:
     return hold if isinstance(hold, HandoffStreamHold) else None
 
 
+def is_writing_text(agent: Any) -> bool:
+    """Whether the running response has sent text already, shown or still held back."""
+    holds = (getattr(agent, "_stream_handoff_hold", None), getattr(agent, "_narration_hold", None))
+    return bool(getattr(agent, "_streamed_assistant_text_parts", None)) or any(getattr(h, "_held", "") for h in holds)
+
+
 def _feed_handoff_hold(agent: Any, text: str) -> str:
     """*text* as far as the response's holds let it out: the handoff hold, then the narration hold."""
     hold = _handoff_hold(agent)

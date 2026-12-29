@@ -373,15 +373,20 @@ def _format_async_delegation(evt: dict) -> str:
         return _format_batch_delegation(evt, deleg_id, completed_at)
     status, summary, error = evt.get("status") or "completed", evt.get("summary"), evt.get("error")
     truncated = _is_truncated(evt)
+    moved_turn = evt.get("role") == "moved_turn"
     lines = _preamble(
         evt,
         f"[ASYNC DELEGATION COMPLETE — {deleg_id}]",
+        "An earlier request in this chat kept running in the background while you answered newer messages, and has "
+        "now ended. Report its result to the person here in one short message, about this request only."
+        if moved_turn else
         f"A background job you dispatched earlier has ended; the full task source is below. {_REPORT_THIS_JOB}",
         completed_at, with_goal=True)
     lines += _notice_lines([evt]) + [
         f"Status: {status}" + (f"   API calls: {evt['api_calls']}" if evt.get("api_calls") is not None else "")
         + f"   Duration: {evt.get('duration_seconds', '?')}s"
         + (" [TRUNCATED: hit max_iterations — work may be incomplete]" if truncated else ""),
+        *(["Its files are attached to your reply by themselves; do not send them again."] if evt.get("media") else []),
         "--- RESULT ---"]
     if status in _DONE and summary:
         if truncated:

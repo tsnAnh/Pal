@@ -41,8 +41,10 @@ from gateway.session import (
 )
 from gateway.session_transcript import TranscriptReadError
 from gateway.run_turn_bubble_cleanup import register_bubble_cleanup, settle_turn_senders
+from gateway.session_state import TurnState
 from gateway.turn_context import TurnContext
 from gateway.turn_lease import DEFAULT_LEASE_WAIT, TurnLeaseTimeoutError
+from gateway.turn_move import TurnMover, moved_result
 from gateway.run_turn_runner import run_turn_stream_consumer
 from hermes_constants import get_hermes_home_override
 from pathlib import Path
@@ -117,30 +119,6 @@ def bound_model_input_without_hygiene(history: list[Any], limit: int) -> list[An
     return history[:head_end] + history[tail_start:]
 
 
-def hygiene_no_commit_reason(agent) -> str:
-    """Name WHY a hygiene compression left the session id unchanged with no in-place commit.
-    The terminal ``else`` used to blame "no session_db on the hygiene agent" for every route into it,
-    but that is one of several causes (#71097): an attempt that ABORTED before any commit boundary
-    (lock skip, transient cooldown, summary timeout, codex thread interrupted) leaves
-    ``_last_compression_attempt_in_place`` at ``None``; a DB-less agent is only the case when
-    ``_session_db`` really is missing. Read the per-attempt signals the compressor sets, in that order."""
-    if not bool(getattr(agent, "_last_compression_attempt_recorded", False)):
-        return "compression did not run"
-    lock_skip = getattr(agent, "_compression_skipped_due_to_lock", None)
-    if lock_skip is True or isinstance(lock_skip, str):
-        return "attempt skipped: compression lease held by another process"
-    blocked = getattr(agent, "_compression_blocked_transient", None)
-    if blocked:
-        return f"attempt blocked: {blocked}"
-    if getattr(agent, "_last_compression_attempt_in_place", None) is None:
-        detail = "summary timed out" if getattr(agent, "_last_compression_timed_out", False) else "aborted before commit"
-        warning = getattr(agent, "_last_compression_summary_warning", None)
-        return f"attempt {detail}" + (f": {warning}" if warning else "")
-    if getattr(agent, "_session_db", None) is None:
-        return "no session_db on the hygiene agent"
-    return "in-place commit did not complete"
-
-
 from gateway.run_turn_prepare import GatewayTurnPrepareMixin
 from gateway.run_background import GatewayBackgroundMixin
 from gateway.run_turn_hygiene import GatewayTurnHygieneMixin
@@ -199,7 +177,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                 run_generation=run_generation, event_message_id=self._reply_anchor_for_event(event),
                 inbound_message_id=str(event.message_id) if event.message_id else None,
                 channel_prompt=_turn_channel_prompt,
-                title_user_message=prepared.title_user_message, typed_message=prepared.typed_message, card_answer=prepared.card_answer,
+                title_user_message=prepared.title_user_message, typed_message=prepared.typed_message, card_answer=prepared.card_answer, job_media=prepared.job_media,
                 persist_user_message=prepared.persist_user_message,
                 persist_user_timestamp=prepared.persist_user_timestamp,
                 persist_user_display_kind=prepared.persist_user_display_kind,
@@ -226,6 +204,8 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     event._notification_reply_muted = agent_result["_notification_reply_muted"]
 
             await self._hmwa_stop_typing_for_turn(event, source)
+            if isinstance(agent_result, dict) and agent_result.get("left_chat"):
+                return None
 
             if not self._is_session_run_current(_quick_key, run_generation):
                 if source.platform == Platform.LOCAL:
@@ -914,6 +894,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             **{name: getattr(disp, name) for name in self._DISPLAY_TO_TURN_CTX}, **turn_params,
         )
         turn_runner = TurnRunner(self, turn_ctx)
+        turn_ctx.mover = TurnMover(self, turn_ctx, turn_runner._approval_owner)
         turn_ctx.mute_notification_reply = diagnostic_turn_muted(
             turn_ctx.persist_user_display_metadata, source.platform, turn_ctx.user_config, adapter=self._delivery_adapter_for(source))
         # Agent tool-lifecycle callbacks live on the runner (bound methods, same signatures).
@@ -1321,9 +1302,12 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         from gateway.run import _abandon_timed_out_gateway_turn
         agent_holder = turn_ctx.agent_holder
         _warning_fired = False
+        turn = self._session_state(turn_ctx.session_key).turn if turn_ctx.session_key else TurnState()
+        await turn_ctx.mover.begin(turn)
         while True:
-            done, _ = await asyncio.wait({worker.executor_task}, timeout=5.0)
-            if done:
+            if await turn_ctx.mover.wait(worker.executor_task, turn.move_wanted, timeout=5.0):
+                return moved_result()
+            if worker.executor_task.done():
                 # Prefer the real result even if the watchdog fired in the same window (the run already
                 # persisted its reply).
                 return worker.executor_task.result()
@@ -1653,7 +1637,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     event_message_id=next_message_id, inbound_message_id=next_inbound_id,
                     channel_prompt=next_channel_prompt, message_type=next_message_type,
                     persist_user_message=next_persist_message, persist_user_display_kind=next_display_kind,
-                    typed_message=pending_event.typed_message() if pending_event is not None else None, card_answer=getattr(pending_event, "card_answer", None),
+                    typed_message=pending_event.typed_message() if pending_event is not None else None, card_answer=getattr(pending_event, "card_answer", None), job_media=getattr(pending_event, "job_media", ""),
                     reply_expected=next_reply_expected, persist_user_display_metadata={
                         **display_metadata_for_event(pending_event),
                         **reply_expected_metadata(next_reply_expected), **diagnostic_metadata(pending_event)} or None,
@@ -1934,7 +1918,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         persist_user_display_metadata: Optional[dict] = None,
         reply_expected: Optional[bool] = None,
         scheduled_heartbeat: bool = False,
-        title_user_message: Optional[str] = None, typed_message: Optional[str] = None, card_answer: Optional[dict] = None,
+        title_user_message: Optional[str] = None, typed_message: Optional[str] = None, card_answer: Optional[dict] = None, job_media: str = "",
     ) -> dict[str, Any]:
         """Run the agent; returns the full run_conversation result dict.
 
@@ -1971,7 +1955,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             session_id=session_id, _interrupt_depth=_interrupt_depth,
             event_message_id=event_message_id, inbound_message_id=inbound_message_id,
             channel_prompt=channel_prompt,
-            title_user_message=title_user_message, typed_message=typed_message, card_answer=card_answer,
+            title_user_message=title_user_message, typed_message=typed_message, card_answer=card_answer, job_media=job_media,
             persist_user_message=persist_user_message,
             persist_user_timestamp=persist_user_timestamp,
             persist_user_display_kind=persist_user_display_kind,
@@ -2008,9 +1992,11 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
 
         try:
             # run_sync is TurnRunner.run_sync (bound method; executor call unchanged).
-            worker = self._run_agent_start_turn_worker(turn_ctx, turn_runner.run_sync)
+            worker = self._run_agent_start_turn_worker(turn_ctx, turn_ctx.mover.running(turn_runner.run_sync))
             _executor_task_holder[0] = worker.executor_task  # read late by _notify_long_running
             response = await self._run_agent_await_turn_worker(worker, turn_ctx, _interrupt_detected, interrupt_monitor)
+            if turn_ctx.moved is not None:
+                return turn_ctx.mover.left_chat(response)
             if isinstance(response, dict):
                 response["_notification_reply_muted"] = turn_ctx.mute_notification_reply
             self._run_agent_evict_on_fallback(turn_ctx)

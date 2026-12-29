@@ -71,10 +71,13 @@ def register_gateway_notify(session_key: str, cb) -> None:
         _gateway_notify_cbs[session_key] = cb
 
 
-def unregister_gateway_notify(session_key: str) -> None:
+def unregister_gateway_notify(session_key: str, cb=None) -> None:
     """Withdraw foreground waits when the turn ends. Dispatch-owned background
-    waits survive until their worker ends or the session is cleared."""
+    waits survive until their worker ends or the session is cleared. With *cb*, only while it is the
+    registered one: a turn that left the chat must not end the prompts of the turn now running there."""
     with _lock:
+        if cb is not None and _gateway_notify_cbs.get(session_key) != cb:
+            return
         _gateway_notify_cbs.pop(session_key, None)
         queue = _gateway_queues.get(session_key, [])
         for entry in list(queue):

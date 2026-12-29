@@ -72,6 +72,7 @@ def _stub_turn(runner, monkeypatch, ctx, result):
 
     monkeypatch.setitem(sys.modules, "run_agent", SimpleNamespace(AIAgent=object))
     monkeypatch.setattr(run_turn, "register_bubble_cleanup", lambda response, turn_ctx: None)
+    ctx.mover = MagicMock()
     disp = SimpleNamespace(needs_progress_queue=False, log_mode_enabled=False, _native_slack_task_cards=False)
     runner._get_proxy_url = lambda: None
     runner._run_agent_display_settings = lambda source: disp

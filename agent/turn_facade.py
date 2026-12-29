@@ -12,6 +12,7 @@ from contextvars import ContextVar
 from typing import Any, Dict, Generator, Iterator, List, Optional
 
 from agent.lazy_forward import forward as _forward
+from agent.task_resources import hold_task_resources
 from terminal_backends.terminal_scope import bind_terminal_task
 
 # Same logger name as the origin module so log records / caplog filters are unchanged.
@@ -40,6 +41,7 @@ class TurnFacadeMixin:
     """run_conversation()/chat() (see module docstring)."""
 
     _turn_origin: str | None = None  # Review forks set this before starting their turn.
+    _active_turn_lease: Any = None  # the DurableTurnLease of the running stored turn
 
     def run_conversation(
         self, user_message: Any, system_message: str | None=None,
@@ -128,7 +130,7 @@ class TurnFacadeMixin:
                     "cancelled" if admission.early_result.get("interrupted") else "timed_out"
                 )
                 return admission.early_result
-            lease = admission.lease
+            lease = self._active_turn_lease = admission.lease
             conversation_history = admission.conversation_history
 
             relay_session_cwd, relay_turn_cwd = resolve_relay_scope_cwds(
@@ -184,7 +186,7 @@ class TurnFacadeMixin:
             with (bind_detached_fork_origin(getattr(self, "_turn_origin", None) or ""),
                   bind_subagent_parent(self), scoped_runtime_main({}), track_in_interrupt_scope(self),
                   bind_session_data_use(data_use_requirement(conversation_history)),
-                  bind_terminal_task(effective_task_id)):
+                  bind_terminal_task(effective_task_id), hold_task_resources(self, effective_task_id)):
                 try:
                     if lease is not None:
                         lease.start()
@@ -245,6 +247,7 @@ class TurnFacadeMixin:
                         relay_runtime.SESSION_COORDINATOR.release_conversation(relay_lease)
                 finally:
                     if lease is not None:
+                        self._active_turn_lease = None
                         lease.stop_refresher()
                         lease.join_threads()
                         lease.clear_interrupt()  # refresher interrupt between stop and join; AFTER join

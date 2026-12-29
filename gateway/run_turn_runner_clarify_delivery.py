@@ -108,7 +108,7 @@ def text_fallback_coro(adapter, **send_kwargs):
     return BasePlatformAdapter.send_clarify(adapter, metadata=metadata, **send_kwargs)
 
 
-def _abort_for_outcome(outcome: str, *, session_key: str, clarify_mod) -> Optional[str]:
+def _abort_for_outcome(outcome: str, *, clarify_id: str, clarify_mod) -> Optional[str]:
     """Map a send outcome to the abort sentinel (registration torn down) or ``None`` (proceed to wait).
 
     Only a DEFINITIVE failure tears down the registration; ``ambiguous`` (card may have posted) stays armed
@@ -123,12 +123,12 @@ def _abort_for_outcome(outcome: str, *, session_key: str, clarify_mod) -> Option
             "Clarify prompt DECLINED by the connector's egress guard; "
             "clearing registration"
         )
-        clarify_mod.clear_session(session_key)
+        clarify_mod.cancel(clarify_id)
         return UNDELIVERED_DECLINED
     if outcome == "failed":
         # Undeliverable: clear the registration and return the sentinel so the agent falls back, not hangs.
         logger.warning("Clarify send failed definitively; clearing registration")
-        clarify_mod.clear_session(session_key)
+        clarify_mod.cancel(clarify_id)
         return UNDELIVERED
     if outcome == "ambiguous":
         logger.warning(
@@ -137,12 +137,12 @@ def _abort_for_outcome(outcome: str, *, session_key: str, clarify_mod) -> Option
     return None
 
 
-def _clarify_send_disposition(fut, *, session_key: str, clarify_mod) -> Optional[str]:
+def _clarify_send_disposition(fut, *, clarify_id: str, clarify_mod) -> Optional[str]:
     """Decide whether a clarify prompt send aborts the wait; returns the abort sentinel or ``None``."""
     from gateway.run import _approval_send_outcome
 
     return _abort_for_outcome(
-        _approval_send_outcome(fut, timeout=SEND_ACK_WINDOW), session_key=session_key, clarify_mod=clarify_mod)
+        _approval_send_outcome(fut, timeout=SEND_ACK_WINDOW), clarify_id=clarify_id, clarify_mod=clarify_mod)
 
 
 def _clarify_send_then_wait(fut, *, clarify_id: str, session_key: str, clarify_mod,
@@ -173,7 +173,7 @@ def _clarify_send_then_wait(fut, *, clarify_id: str, session_key: str, clarify_m
             outcome = _approval_send_outcome(fut, timeout=SEND_ACK_WINDOW)
         if outcome == "sent":
             logger.info("Clarify card undeliverable; plain-text prompt sent instead (id=%s)", clarify_id)
-    abort = _abort_for_outcome(outcome, session_key=session_key, clarify_mod=clarify_mod)
+    abort = _abort_for_outcome(outcome, clarify_id=clarify_id, clarify_mod=clarify_mod)
     if abort is not None:
         return abort, False
     late = _LateFailureWatch(fut, clarify_id=clarify_id, session_key=session_key,
@@ -256,7 +256,7 @@ class _LateFailureWatch:
 
     def _release(self, notice: str = UNDELIVERED) -> None:
         self.undeliverable = notice
-        self._clarify_mod.clear_session(self._session_key)
+        self._clarify_mod.cancel(self._clarify_id)
 
 
 def _withdrawn(fut) -> bool:
@@ -274,12 +274,17 @@ def withdrawn_result():
                       raw_response={WITHDRAWN: True})
 
 
+def _may_still_ask(ctx) -> bool:
+    """A turn that left the chat still asks there; any other only while it is the chat's current run."""
+    still_current = getattr(ctx, "_run_still_current", None)
+    return getattr(ctx, "moved", None) is not None or not callable(still_current) or still_current()
+
+
 def clarify_card_still_wanted(runner, entry) -> bool:
     """After the card's awaited explanation: False once the run went stale or the question was
     withdrawn meanwhile (cancelled, or cleared by ``/new`` / ``/stop``). An answered question keeps
     posting as before: its waiter returns the answer either way."""
-    still_current = getattr(runner._ctx, "_run_still_current", None)
-    if callable(still_current) and not still_current():
+    if not _may_still_ask(runner._ctx):
         return False
     if entry is None:
         return True
@@ -300,7 +305,7 @@ def clarify_context_sink(runner) -> Optional[Callable[..., None]]:
 
     def send(text: str, *, already_streamed: bool = False) -> None:
         adapter = ctx._status_adapter
-        if (already_streamed or adapter is None or not str(text or "").strip() or not ctx._run_still_current()
+        if (already_streamed or adapter is None or not str(text or "").strip() or not _may_still_ask(ctx)
                 or not automatic_notices_allowed(ctx.source)):
             return
         from gateway.run import _interim_metadata
