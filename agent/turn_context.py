@@ -34,6 +34,7 @@ from agent.owner_language_note import stage_owner_language_note
 from agent.user_turn_text import typed_user_texts
 from agent.skills_index_delta import stage_skills_index_note
 from agent.stream_diag import turn_trace_mark
+from agent.subagents.registry import moved_turns
 from agent.prompt_refresh import refresh_warm_prompt
 from agent.prompt_cache_lifecycle.tier import maybe_upgrade_cache_tier
 from agent.message_metadata import (
@@ -1093,6 +1094,18 @@ def _work_policy_restore_note(agent: Any) -> str:
     return f"[System: {' '.join(notes)}]" if notes else ""
 
 
+def _moved_turns_note(agent: Any) -> str:
+    """The earlier requests of this chat that still run, for the turn that answers beside them."""
+    jobs = moved_turns(agent)
+    if not jobs:
+        return ""
+    lines = [f"- {job['subagent_id']}, started {time.strftime('%H:%M', time.localtime(job['started_at']))}: {job['goal']}"
+             for job in jobs]
+    return "\n".join(["[System: Earlier requests in this chat still run in the background and report here when done. "
+                      "Do not redo or wait for them. When this message is about one, use delegate_task with its id "
+                      "(action steer or stop); otherwise answer it on its own.", *lines, "]"])
+
+
 def _merge_gateway_notes(
     agent: Any, messages: list[Any], current_turn_user_idx: int, plugin_user_context: str, spoken_note: str
 ) -> str:
@@ -1108,7 +1121,7 @@ def _merge_gateway_notes(
                           consume_connected_services_note(agent),
                           consume_origin_note(agent),
                           consume_owner_decisions_note(agent),
-                          consume_owner_language_note(agent), _work_policy_restore_note(agent)) if part
+                          consume_owner_language_note(agent), _work_policy_restore_note(agent), _moved_turns_note(agent)) if part
     )
     if not _turn_notes:
         return plugin_user_context

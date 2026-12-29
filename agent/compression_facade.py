@@ -318,6 +318,8 @@ class CompressionFacadeMixin:
                     persist_activity=compaction_persists_session_activity(self, trigger),
                 )
             _mirror_result_onto_live_lists(self, result, messages, direct_path=direct_path)
+            if self._active_turn_lease is not None:
+                self._session_messages = result[0]
             _rebind_caller_session_context(self)
             return result
         finally:

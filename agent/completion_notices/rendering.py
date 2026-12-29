@@ -372,9 +372,13 @@ def _format_async_delegation(evt: dict) -> str:
         return _format_batch_delegation(evt, deleg_id, completed_at)
     status, summary, error = evt.get("status") or "completed", evt.get("summary"), evt.get("error")
     truncated = _is_truncated(evt)
+    moved_turn = evt.get("role") == "moved_turn"
     lines = _preamble(
         evt,
         f"[ASYNC DELEGATION COMPLETE — {deleg_id}]",
+        "An earlier request in this chat kept running in the background while you answered newer messages, and has "
+        "now ended. Report its result to the person here in one short message, about this request only."
+        if moved_turn else
         "A background subagent you dispatched earlier has finished. You may "
         "have moved on since dispatching it; the full task source is below so "
         "you can act on the result or re-dispatch if things have changed.",

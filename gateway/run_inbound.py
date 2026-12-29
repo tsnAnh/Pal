@@ -18,6 +18,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from agent.i18n import t
+from approval import notify_lease
 from gateway.config import Platform
 from gateway.display_config import busy_ack_enabled
 from gateway.inbound_documents import preview_documents
@@ -37,6 +38,7 @@ from gateway.run_inbound_unauthorized import (
     UnauthorizedOwnerNotifier, pairing_code_reply, pairing_profile_arg, pairing_rate_limited_reply,
     unauthorized_owner_hint,
 )
+from gateway.session_absorb import MOVING_PLATFORMS, can_leave, request_move
 from gateway.session import SessionSource, build_session_context, label_shared_sender
 from gateway.turn_lease import TurnLeaseTimeoutError
 from hermes_cli.observability.shared_metrics_busy import (
@@ -412,7 +414,11 @@ class GatewayInboundMixin(
 
         if _clarify_has_audio and not _raw_clarify_reply:
             return _retain("voice transcription produced no usable text")
+        _asked_by_job = notify_lease.moved(_pending_clarify.owner)
+        _leaves_question = _asked_by_job or source.platform in MOVING_PLATFORMS and can_leave(self, _quick_key)
         if event.shares_files and not _raw_clarify_reply.startswith("/"):
+            if _leaves_question:
+                return None
             await self._supersede_pending_clarify(event, _pending_clarify, source, _quick_key)
             return None
         # Slash commands: the user wanted a command, not to answer the clarify. Leave it pending so
@@ -456,7 +462,9 @@ class GatewayInboundMixin(
             return _retain("invalid selection attempt")
         if _text_outcome == _clarify_mod.TEXT_REJECTED_PROSE:
             # Native-choice prompts reject unmatched prose so it continues through normal busy
-            # routing.
+            # routing. A question whose turn runs on in the background keeps waiting for its answer.
+            if _leaves_question:
+                return None
             await self._supersede_pending_clarify(event, _pending_clarify, source, _quick_key)
         return None
 
@@ -823,6 +831,10 @@ class GatewayInboundMixin(
         a demotion, or an interrupt — the ended turn lets the FIFO run the follow-up next)."""
         from gateway.run import _AGENT_PENDING_SENTINEL
         superseded = self._clarify_takeover(event, _quick_key)
+        if (source.platform in MOVING_PLATFORMS and not superseded and not source.is_bot
+                and not getattr(event, "internal", False) and not event.get_command()
+                and request_move(self, _quick_key) is None):
+            return False
         mode = "interrupt" if superseded else self._effective_busy_input_mode(source)
         if (mode == "interrupt" and not superseded and not getattr(event, "internal", False)
                 and not event.get_command() and (self._hm_text_only(event) or event.message_type == MessageType.VOICE)

@@ -8,6 +8,7 @@ published, journaled, logged or kept.
 import asyncio
 import logging
 import threading
+import operator
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -35,7 +36,8 @@ class PendingForm:
 
 
 class SecureFormStore:
-    def __init__(self, events, *, clock=time.monotonic, wall=time.time, poll_s: float = 1.0):
+    def __init__(self, events, *, clock=time.monotonic, wall=time.time, poll_s: float = 1.0, outlived=operator.ne):
+        self.outlived = outlived
         self.events = events
         self.clock = clock
         self.wall = wall
@@ -94,7 +96,7 @@ class SecureFormStore:
             for entry in list(self.pending.values()):
                 if entry.session_id != session_id:
                     continue
-                if entry.generation != generation and not entry.submitting:
+                if self.outlived(entry.generation, generation) and not entry.submitting:
                     self._settle(entry, "cancelled")
                 else:
                     self._expire_if_due(entry)

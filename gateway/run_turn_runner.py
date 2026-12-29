@@ -334,7 +334,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
 
 
     def _publish_execution(self, event_type, payload):
-        if self._approval_owner is not None:
+        if self._approval_owner is not None and self._ctx.moved is None:
             authority, session_id, generation = self._approval_owner
             # ``publish_execution`` stamps the turn's wire identity on reply frames (#144609).
             return authority.publish_execution(session_id, generation, event_type, payload)
@@ -941,7 +941,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             raise RuntimeError("Approval notification unavailable: no client can answer this prompt")
         from gateway import local_viewer_events
         authority, session_id, generation = self._approval_owner
-        authority.check_approval_generation(session_id, generation)
+        if self._ctx.moved is None:
+            authority.check_approval_generation(session_id, generation)
         if (agent := self._ctx.agent_holder[0]) is not None:
             show_approval_context(agent)
         authority.register_approval(session_id, generation, self._ctx.session_key, approval_data,
@@ -1120,12 +1121,17 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         """Run the turn with the per-session gateway approval callback registered: an outbound-send or
         consent approval blocks the agent thread; the callback bridges sync→async."""
         from gateway.run import _wrap_current_message_with_observed_context
+        from approval import notify_lease
         from approval.gate import register_gateway_notify, unregister_gateway_notify
         from approval.context import reset_current_session_key, set_current_session_key
         ctx = self._ctx
         session_key = ctx.session_key or ""
         token = set_current_session_key(session_key)
-        register_gateway_notify(session_key, self._approval_notify_sync)
+        # A bound method is a new object each time it is read, and the lease and the registry compare it.
+        notify = self._approval_notify_sync
+        register_gateway_notify(session_key, notify)
+        ctx.prompt_lease = lease = notify_lease.acquire(session_key, notify)
+        lease_token = notify_lease.enter(lease)
         try:
             run_message = self._native_image_run_message()
             if (isinstance(run_message, str) and isinstance(persist_user_message_override, str)
@@ -1198,7 +1204,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                     result = agent.run_conversation(api_message, **kwargs)
                 finally:
                     agent._silence_marker_needs_reply = False
-            if captured is not None:
+            if captured is not None and ctx.moved is None:
                 incoming = max(0, (getattr(agent, 'session_prompt_tokens', 0) or 0) - before[0])
                 outgoing = max(0, (getattr(agent, 'session_completion_tokens', 0) or 0) - before[1])
                 captured['usage'] = {'input_tokens': incoming, 'output_tokens': outgoing,
@@ -1206,12 +1212,13 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 _settle_api_runtime_lock(agent, result, captured)
             return result
         finally:
-            unregister_gateway_notify(session_key)
-            # Cancel pending clarify entries so blocked agent threads don't hang past the end of the
+            unregister_gateway_notify(session_key, notify)
+            # Cancel this turn's pending prompts so blocked agent threads don't hang past the end of the
             # run (interrupt, completion, gateway shutdown). Idempotent.
+            notify_lease.leave(lease_token, lease)
             with suppress(Exception):
-                from approval.clarify_gateway import clear_session
-                clear_session(session_key)
+                from approval.clarify_gateway import clear_turn
+                clear_turn(session_key, lease)
             reset_current_session_key(token)
 
     def _finish_stream_consumer(self, result, agent_history, stream_consumer):
@@ -1423,7 +1430,10 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 try:
                     result = self._run_sync_scoped()
                 finally:
-                    persist_turn_cwd(self._runner, self._ctx.session_key, cwd_owner)
+                    if self._ctx.moved is None:
+                        persist_turn_cwd(self._runner, self._ctx.session_key, cwd_owner)
+            if self._ctx.moved is not None:
+                return result
             from gateway.session_results import execution_result
             captured = execution_result.get()
             if captured is not None:
@@ -1435,6 +1445,20 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                     if cli_fields else result
                 )
             return result
+
+    def _end_in_chat(self, agent, local_sinks) -> bool:
+        """End the turn's chance to leave its chat and settle its local viewer; False when it already left."""
+        if self._ctx.mover is not None and self._ctx.mover.close():
+            return False
+        if local_sinks is None:
+            return True
+        from gateway import local_viewer_events
+        local_viewer_events.restore(agent, local_sinks)
+        from gateway.session_usage import publish_usage
+        publish_usage(self, agent, record=True)  # turn end: the final API call's counters
+        from gateway.session_local_inventory import publish_settled_info
+        publish_settled_info(self, agent)
+        return True
 
     def _run_sync_scoped(self):
         """Executor-thread body of the turn; returns the gateway result dict.
@@ -1586,13 +1610,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                     agent, agent_history, observed_group_context, persist_msg, persist_ts))
         finally:
             user_device_bridge.release_turn(device_token)
-            if local_sinks is not None:
-                from gateway import local_viewer_events
-                local_viewer_events.restore(agent, local_sinks)
-                from gateway.session_usage import publish_usage
-                publish_usage(self, agent, record=True)  # turn end: the final API call's counters
-                from gateway.session_local_inventory import publish_settled_info
-                publish_settled_info(self, agent)
+            in_chat = self._end_in_chat(agent, local_sinks)
+        if not in_chat:
+            return result
         if self._viewer_reply is not None and not ctx.mute_notification_reply and ctx._run_still_current():
             self._viewer_reply.close_segment()
         persisted_turn = _persisted_turn(agent, agent_history, result, compressions)

@@ -16,7 +16,8 @@ class PendingControls:
         self.events = events
         self.pending = PromptTable()  # a prompt leaving it is settled for observers
         self.remote_responders = {}
-        self.forms = SecureFormStore(events)
+        self.moved: set[int] = set()  # generations whose turn left the chat and still runs: they keep their prompts
+        self.forms = SecureFormStore(events, outlived=self.outlived)
 
     def register(self, session_id, route, generation, data, *, timeout_s=None):
         from gateway.run import _redact_approval_command
@@ -59,6 +60,11 @@ class PendingControls:
                                not route.event.is_set() if prompt['kind'] == 'clarify' else
                                any(p['request_id'] == prompt_id for p in list_gateway_approvals(route)))})
 
+    def outlived(self, prompt_generation, generation):
+        """Whether a prompt's turn is over, seen from *generation*. A turn that left the chat runs beside the
+        chat's own, so neither says anything about the other's prompts."""
+        return prompt_generation != generation and not {prompt_generation, generation} & self.moved
+
     def snapshot(self, session_id, generation):
         with self.events.lock:
             self.forms.snapshot(session_id, generation)
@@ -66,7 +72,7 @@ class PendingControls:
                 active = (prompt_id in self.remote_responders or
                           (not route.event.is_set() if prompt['kind'] == 'clarify' else
                            any(p['request_id'] == prompt_id for p in list_gateway_approvals(route))))
-                if prompt['execution_generation'] != generation or not active:
+                if not active or self.outlived(prompt['execution_generation'], generation):
                     del self.pending[prompt_id]
                     self.remote_responders.pop(prompt_id, None)
                     self.events.publish(session_id, {'prompt_id': prompt_id,

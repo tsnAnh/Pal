@@ -23,6 +23,9 @@ class TurnContext:
     # registered the watch.  Their routine delivery surfaces stay quiet.
     scheduled_heartbeat: bool = False
     _run_still_current: Callable[[], bool] = field(default=lambda: True)
+    moved: Optional[str] = None  # the session this turn runs in since it left the chat (``gateway/turn_move.py``)
+    mover: Any = None  # the TurnMover that decides whether the turn ends in the chat or leaves it
+    prompt_lease: Any = None  # the ``NotifyLease`` its approval and question cards answer to
     _live_status_adapter: Any = None
     _live_status_mode: str = "off"
     _thinking_enabled: bool = False

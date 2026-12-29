@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from approval import notify_lease
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,6 +33,7 @@ class _ClarifyEntry:
     authority: Optional[dict] = None
     quiet_receipt: bool = False
     followers: int = 0
+    owner: Optional[object] = None  # the lease of the turn that asked (``approval.notify_lease``)
     # Everyone a surface let answer it: an owner decision is saved only when all of them are the owner.
     responders: set[str] = field(default_factory=set)
 
@@ -61,7 +64,8 @@ def register(clarify_id: str, session_key: str, question: str, choices: Optional
         authority = prompt_authority()
     entry = _ClarifyEntry(clarify_id, session_key, question, list(choices) if choices else None,
                           bool(multi_select) and bool(choices), awaiting_text=not bool(choices),
-                          authority=authority, quiet_receipt=quiet_receipt, followers=followers)
+                          authority=authority, quiet_receipt=quiet_receipt, followers=followers,
+                          owner=notify_lease.current(session_key))
     with _lock:
         _entries[clarify_id] = entry
         _session_index.setdefault(session_key, []).append(clarify_id)
@@ -284,6 +288,28 @@ def has_pending(session_key: str) -> bool:
     """True when this session has at least one pending clarify entry."""
     with _lock:
         return any(_entries.get(cid) is not None for cid in _session_index.get(session_key) or [])
+
+
+def cancel(clarify_id: str) -> None:
+    """Drop one prompt whose card could not be shown; its waiter wakes unanswered."""
+    with _lock:
+        entry = _entries.pop(clarify_id, None)
+        if entry is None:
+            return
+        ids = [cid for cid in _session_index.pop(entry.session_key, []) if cid != clarify_id]
+        if ids:
+            _session_index[entry.session_key] = ids
+        if not entry.event.is_set():
+            entry.response = CANCELLED
+            entry.event.set()
+
+
+def clear_turn(session_key: str, owner: object) -> None:
+    """Drop what the turn holding *owner* still asks, leaving other turns' prompts of the session alone."""
+    with _lock:
+        for clarify_id in [cid for cid in _session_index.get(session_key, [])
+                           if cid in _entries and _entries[cid].owner is owner]:
+            cancel(clarify_id)
 
 
 def clear_session(session_key: str) -> int:

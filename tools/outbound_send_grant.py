@@ -27,6 +27,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from approval import notify_lease
 from tools import mcp_action_gate, tainted_turn_gate
 from tools.tainted_turn_gate import CallGrant
 
@@ -148,7 +149,7 @@ def _fingerprint(session_key: str) -> str:
 def _identity() -> tuple[Scope, str]:
     from hermes_constants import get_hermes_home
     from approval.context import get_current_session_key, get_current_tool_call_id
-    return (get_current_session_key(), str(get_hermes_home())), get_current_tool_call_id()
+    return (notify_lease.scope(get_current_session_key()), str(get_hermes_home())), get_current_tool_call_id()
 
 
 def _log(event: str, tool: str, scope: Scope, **fields: str) -> None:
@@ -271,5 +272,13 @@ def gated_card(tool_name: str, args: Mapping) -> Optional[dict]:
 def clear_session(session_key: str) -> None:
     with _lock:
         for ledger in (_entries, _gate_passes):
-            for scope in [scope for scope in ledger if scope[0] == session_key]:
+            for scope in [scope for scope in ledger if notify_lease.in_session(scope[0], session_key)]:
                 del ledger[scope]
+
+
+def hand_over(session_key: str, job_scope: str) -> None:
+    """The chat's open grants came from the turn that now runs as a job: they go with it."""
+    with _lock:
+        for ledger in (_entries, _gate_passes):
+            for scope in [scope for scope in ledger if scope[0] == session_key]:
+                ledger[job_scope, scope[1]] = ledger.pop(scope)

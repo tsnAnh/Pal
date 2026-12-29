@@ -23,6 +23,7 @@ import threading
 from typing import Any, Callable, Iterable, Optional
 
 from agent.daemon_pool import DaemonThreadPoolExecutor
+from agent.subagents.background import MOVED_TURN_ROLE
 from gateway.run_shutdown import _log_suppressed
 
 # Log-record parity with the origin module.
@@ -219,7 +220,10 @@ async def deliver_async_events(runner, async_events: list[dict], _pr, monotonic:
     with _log_suppressed(logging.DEBUG, "Async delegation delivery error: %s"):
         for evt in async_events:
             runner._enrich_async_delegation_routing(evt)
-            groups.setdefault(runner._event_route_key(evt, runner._ASYNC_GROUP_KEY_FIELDS), []).append(evt)
+            route = runner._event_route_key(evt, runner._ASYNC_GROUP_KEY_FIELDS)
+            if evt.get("role") == MOVED_TURN_ROLE:
+                route = (*route, evt["delegation_id"])  # each request that left the chat reports on its own
+            groups.setdefault(route, []).append(evt)
         await deliver_async_delegation_groups(runner, groups, _pr, monotonic)
 
 

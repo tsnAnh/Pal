@@ -8,7 +8,7 @@ from typing import Optional
 
 from gateway.session_context import current_turn_event, get_session_env
 from hermes_constants import get_hermes_home
-from approval import context as approval_context
+from approval import context as approval_context, notify_lease
 from tools import outbound_send_grant
 from tools.approval_card_text import owner_language, rule_line
 from approval.context import get_current_session_key
@@ -143,7 +143,7 @@ def offer(tool_name: str, destination: Optional[Destination], recipient: str,
 
 
 def _pass_key(tool_name: str, destination: Destination) -> tuple[str, ...]:
-    return (get_current_session_key(), str(store.rules_path()), tool_name, destination.signature,
+    return (notify_lease.scope(get_current_session_key()), str(store.rules_path()), tool_name, destination.signature,
             destination.call_digest)
 
 

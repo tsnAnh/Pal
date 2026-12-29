@@ -40,6 +40,7 @@ class TurnFacadeMixin:
     """run_conversation()/chat() (see module docstring)."""
 
     _turn_origin: str | None = None  # Review forks set this before starting their turn.
+    _active_turn_lease: Any = None  # the DurableTurnLease of the running stored turn
 
     def run_conversation(
         self, user_message: Any, system_message: str | None=None,
@@ -128,7 +129,7 @@ class TurnFacadeMixin:
                     "cancelled" if admission.early_result.get("interrupted") else "timed_out"
                 )
                 return admission.early_result
-            lease = admission.lease
+            lease = self._active_turn_lease = admission.lease
             conversation_history = admission.conversation_history
 
             relay_session_cwd, relay_turn_cwd = resolve_relay_scope_cwds(
@@ -245,6 +246,7 @@ class TurnFacadeMixin:
                         relay_runtime.SESSION_COORDINATOR.release_conversation(relay_lease)
                 finally:
                     if lease is not None:
+                        self._active_turn_lease = None
                         lease.stop_refresher()
                         lease.join_threads()
                         lease.clear_interrupt()  # refresher interrupt between stop and join; AFTER join

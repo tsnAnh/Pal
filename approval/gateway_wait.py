@@ -60,30 +60,29 @@ def _identity_digest(text) -> str:
     return hashlib.sha256(str(text).encode("utf-8", "surrogatepass")).hexdigest()
 
 
-_MAX_HELD_SESSIONS = 256
+_MAX_HELD_TURNS = 256
 _held_lock = threading.Lock()
-_held_denials: dict[str, tuple[str, frozenset[str]]] = {}  # session_key -> (turn_id, identity digests the owner denied)
+_held_denials: dict[tuple[str, str], frozenset[str]] = {}  # (session_key, turn_id) -> identity digests the owner denied
 
 
 def _hold_denial(session_key: str, turn_id: str, digest: str) -> None:
     if not session_key or not turn_id:
         return
     with _held_lock:
-        held_turn, held = _held_denials.pop(session_key, ("", frozenset()))
-        _held_denials[session_key] = (turn_id, (held if held_turn == turn_id else frozenset()) | {digest})
-        while len(_held_denials) > _MAX_HELD_SESSIONS:
+        _held_denials[session_key, turn_id] = _held_denials.pop((session_key, turn_id), frozenset()) | {digest}
+        while len(_held_denials) > _MAX_HELD_TURNS:
             _held_denials.pop(next(iter(_held_denials)))
 
 
 def _denial_held(session_key: str, turn_id: str, digest: str) -> bool:
     with _held_lock:
-        held_turn, held = _held_denials.get(session_key, ("", frozenset()))
-    return bool(turn_id) and held_turn == turn_id and digest in held
+        return bool(turn_id) and digest in _held_denials.get((session_key, turn_id), frozenset())
 
 
 def clear_held_denials(session_key: str) -> None:
     with _held_lock:
-        _held_denials.pop(session_key, None)
+        for key in [key for key in _held_denials if key[0] == session_key]:
+            del _held_denials[key]
 
 
 def _same_answerers(leader: dict, follower: dict) -> bool:
