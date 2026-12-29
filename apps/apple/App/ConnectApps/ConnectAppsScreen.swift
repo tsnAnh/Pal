@@ -69,18 +69,6 @@ private struct ConnectAppsPresentations: ViewModifier {
         }
     }
 
-    private func disconnectDialog(_ target: ConnectDisconnectTarget) -> MacDialogContent {
-        let dialog = DisconnectCopy(target, botName: model.botName)
-        return MacDialogContent(
-            dialog.title,
-            message: dialog.message,
-            actions: [
-                MacDialogAction(dialog.confirm, role: .destructive) { Task { await model.disconnect(target) } },
-                MacDialogAction(dialog.cancel, role: .cancel),
-            ]
-        )
-    }
-
     func body(content: Content) -> some View {
         content
             .macAlert(item: $model.notice) { notice in
@@ -90,7 +78,7 @@ private struct ConnectAppsPresentations: ViewModifier {
                     actions: [MacDialogAction(String(localized: "OK"), role: .cancel)]
                 )
             }
-            .macAlert(item: $model.disconnectTarget) { disconnectDialog($0) }
+            .disconnectConfirmation(model, presents: model.openDetailsRoute == nil)
             .macSheet(isPresented: $model.showsSkills, size: .wide) {
                 SkillsCatalogSheet(model: model.makeSkillsModel(), botName: model.botName) { model.showsSkills = false }
             }
@@ -111,6 +99,37 @@ private struct ConnectAppsPresentations: ViewModifier {
                     Task { await model.connect(prompt.app, credentials: values, account: prompt.account) }
                 }
             }
+    }
+}
+
+private struct DisconnectConfirmation: ViewModifier {
+    let model: ConnectAppsModel
+    let presents: Bool
+
+    private var target: Binding<ConnectDisconnectTarget?> {
+        Binding(get: { presents ? model.disconnectTarget : nil }, set: { if presents { model.disconnectTarget = $0 } })
+    }
+
+    private func dialog(_ target: ConnectDisconnectTarget) -> MacDialogContent {
+        let copy = DisconnectCopy(target, botName: model.botName)
+        return MacDialogContent(
+            copy.title,
+            message: copy.message,
+            actions: [
+                MacDialogAction(copy.confirm, role: .destructive) { Task { await model.disconnect(target) } },
+                MacDialogAction(copy.cancel, role: .cancel),
+            ]
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content.macAlert(item: target) { dialog($0) }
+    }
+}
+
+extension View {
+    func disconnectConfirmation(_ model: ConnectAppsModel, presents: Bool = true) -> some View {
+        modifier(DisconnectConfirmation(model: model, presents: presents))
     }
 }
 

@@ -37,6 +37,7 @@ struct ConnectorDetailsScreen: View {
             .onChange(of: model.signIn?.phase) { _, phase in model.signInPhaseChanged(phase) }
             .onDisappear { Task { await model.endSignIn() } }
             .modifier(ConnectorDetailsChrome(title: setupTitle, back: back))
+            .disconnectConfirmation(model.parent)
     }
 
     private var setupTitle: String? {
