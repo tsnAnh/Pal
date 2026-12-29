@@ -10,3 +10,14 @@ extension EnvironmentValues {
         set { self[OpenBotComputerKey.self] = newValue }
     }
 }
+
+private struct OpenBotAppsKey: EnvironmentKey {
+    static let defaultValue: @MainActor (String?, String) -> Void = { _, _ in }
+}
+
+extension EnvironmentValues {
+    var openBotApps: @MainActor (String?, String) -> Void {
+        get { self[OpenBotAppsKey.self] }
+        set { self[OpenBotAppsKey.self] = newValue }
+    }
+}

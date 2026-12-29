@@ -17,6 +17,7 @@ struct SettingsSheet: View {
 
     @Environment(ReportCenter.self) private var reports: ReportCenter?
     @State private var path: [SettingsDestination]
+    @State private var appsRequest = AppsRequest()
 
     init(
         model: ConnectionModel, hub: SettingsHub, hostPool: DeviceHostPool, initialDestination: SettingsDestination?,
@@ -32,12 +33,14 @@ struct SettingsSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            SettingsRootView(hub: hub, connection: model, onClose: onClose) { path.append($0) }
+            SettingsRootView(hub: hub, connection: model, onClose: onClose) { open($0) }
                 .environment(\.sheetChromeHostedInNavigation, true)
                 .navigationDestination(for: SettingsDestination.self) { destination in
                     SettingsDestinationView(
                         destination: destination,
-                        context: SettingsContext(hub: hub, hostPool: hostPool, open: { path.append($0) }, back: { path.removeLast() })
+                        context: SettingsContext(
+                            hub: hub, hostPool: hostPool, apps: appsRequest, openApps: openApps, open: open, back: { path.removeLast() }
+                        )
                     )
                     .environment(\.sheetChromeHostedInNavigation, true)
                 }
@@ -53,5 +56,15 @@ struct SettingsSheet: View {
             )
         }
         .task { await hub.refresh() }
+    }
+
+    private func open(_ destination: SettingsDestination) {
+        if destination == .apps { appsRequest = AppsRequest() }
+        path.append(destination)
+    }
+
+    private func openApps(_ request: AppsRequest) {
+        appsRequest = request
+        path.append(.apps)
     }
 }

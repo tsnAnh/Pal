@@ -10,10 +10,12 @@ public enum SecureFormPhase: Sendable, Equatable {
     case cancelled
     case expired
     case resolvedElsewhere
+    case allowed
+    case denied
 
     public var isTerminal: Bool {
         switch self {
-        case .submitted, .cancelled, .expired, .resolvedElsewhere: true
+        case .submitted, .cancelled, .expired, .resolvedElsewhere, .allowed, .denied: true
         case .editing, .sending, .error: false
         }
     }
@@ -21,7 +23,7 @@ public enum SecureFormPhase: Sendable, Equatable {
     public var acceptsInput: Bool {
         switch self {
         case .editing, .error: true
-        case .sending, .submitted, .cancelled, .expired, .resolvedElsewhere: false
+        case .sending, .submitted, .cancelled, .expired, .resolvedElsewhere, .allowed, .denied: false
         }
     }
 }
@@ -176,12 +178,35 @@ public final class SecureFormModel {
         phase = .error(String(localized: "Couldn't cancel. Check your connection and try again."))
     }
 
+    public func beginDecision() -> Bool {
+        guard kind == .permission, phase.acceptsInput else { return false }
+        phase = .sending
+        return true
+    }
+
+    public func finishDecision(_ status: ConnectorAnswerStatus) {
+        guard phase == .sending else { return }
+        switch status {
+        case .allowed: finish(.allowed)
+        case .denied: finish(.denied)
+        case .notConnected: phase = .editing
+        case .alreadyResolved: finish(.resolvedElsewhere)
+        }
+    }
+
+    public func decisionThrew() {
+        guard phase == .sending else { return }
+        phase = .error(String(localized: "Couldn't send. Check your connection and try again."))
+    }
+
     public func apply(settled status: SecureFormStatus) {
         guard !phase.isTerminal else { return }
         switch status {
         case .submitted: finish(.submitted)
         case .cancelled: finish(.cancelled)
         case .expired: finish(.expired)
+        case .allowed: finish(.allowed)
+        case .denied: finish(.denied)
         }
     }
 
@@ -208,6 +233,7 @@ public final class SecureFormModel {
         case .credential: return String(localized: "Couldn't sign in with these details. Check them and try again.")
         case .takeover: return String(localized: "Couldn't hand back. Try again.")
         case .secret: return String(localized: "Couldn't save. Check the details and try again.")
+        case .permission: return String(localized: "Couldn't send. Check your connection and try again.")
         }
     }
 

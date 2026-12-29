@@ -62,6 +62,13 @@ public enum SteerStatus: String, Sendable, Equatable {
 
 public protocol ChatConnector: Sendable {
     func connect() async throws -> GatewayConnection
+    func connect(profile: String) async throws -> GatewayConnection
+}
+
+extension ChatConnector {
+    public func connect(profile: String) async throws -> GatewayConnection {
+        try await connect()
+    }
 }
 
 public struct PalClientConnector: ChatConnector {
@@ -74,6 +81,10 @@ public struct PalClientConnector: ChatConnector {
     public func connect() async throws -> GatewayConnection {
         try await client.connect()
     }
+
+    public func connect(profile: String) async throws -> GatewayConnection {
+        try await client.connect(profile: profile)
+    }
 }
 
 public struct SharedClientConnector: ChatConnector {
@@ -85,6 +96,10 @@ public struct SharedClientConnector: ChatConnector {
 
     public func connect() async throws -> GatewayConnection {
         try await client.shared()
+    }
+
+    public func connect(profile: String) async throws -> GatewayConnection {
+        try await client.connect(profile: profile)
     }
 }
 

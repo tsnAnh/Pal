@@ -65,7 +65,7 @@ struct AppsDeskHeader: View {
     private var titleRow: some View {
         HStack(spacing: 9) {
             if let spec { BotAvatarView(spec: spec, size: AppsMetrics.deskAvatar, animated: false) }
-            Text("On \(botName)’s desk")
+            Text("\(botName) is using")
                 .font(AppsMetrics.sectionTitleFont)
                 .foregroundStyle(PalTokens.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)

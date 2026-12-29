@@ -1,0 +1,316 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ can use %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ được dùng %2$@"
+          }
+        }
+      }
+    },
+    "%@ can’t use %@ yet." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ chưa được dùng %2$@."
+          }
+        }
+      }
+    },
+    "%@ is using" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ đang dùng"
+          }
+        }
+      }
+    },
+    "%@ isn’t connected to Pal yet." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ chưa được nối với Pal."
+          }
+        }
+      }
+    },
+    "%lld of %lld apps" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld trên %2$lld app"
+          }
+        }
+      }
+    },
+    "Add apps" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thêm app"
+          }
+        }
+      }
+    },
+    "All apps" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mọi app"
+          }
+        }
+      }
+    },
+    "Allow" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép"
+          }
+        }
+      }
+    },
+    "Already answered on another device." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã được trả lời trên thiết bị khác."
+          }
+        }
+      }
+    },
+    "App permissions" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quyền dùng app"
+          }
+        }
+      }
+    },
+    "Bots that can use it" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot được dùng"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nối"
+          }
+        }
+      }
+    },
+    "Connect %@ for %@?" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nối %1$@ cho %2$@?"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã nối"
+          }
+        }
+      }
+    },
+    "Connected, %@ doesn’t have permission yet" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã nối, %@ chưa có quyền"
+          }
+        }
+      }
+    },
+    "Couldn't allow %@. Try again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa cho phép được %@. Thử lại."
+          }
+        }
+      }
+    },
+    "Couldn't change that setting. Try again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa đổi được cài đặt này. Thử lại."
+          }
+        }
+      }
+    },
+    "Couldn't load your bots." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa tải được danh sách bot."
+          }
+        }
+      }
+    },
+    "Couldn't send. Check your connection and try again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa gửi được. Kiểm tra kết nối rồi thử lại."
+          }
+        }
+      }
+    },
+    "Deny" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Từ chối"
+          }
+        }
+      }
+    },
+    "Let %@ use %@?" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho %1$@ dùng %2$@?"
+          }
+        }
+      }
+    },
+    "Loading your bots" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang tải danh sách bot"
+          }
+        }
+      }
+    },
+    "No apps yet" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có app nào"
+          }
+        }
+      }
+    },
+    "Pal couldn’t read the app permissions, so bots can’t use any app right now." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pal không đọc được quyền dùng app, nên hiện bot chưa dùng được app nào."
+          }
+        }
+      }
+    },
+    "Permission to use an app" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xin quyền dùng app"
+          }
+        }
+      }
+    },
+    "Permission to use an app · waiting since %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xin quyền dùng app · chờ từ %@"
+          }
+        }
+      }
+    },
+    "Scheduled job “%@”: %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Việc theo lịch “%1$@”: %2$@"
+          }
+        }
+      }
+    },
+    "See all bots" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xem tất cả bot"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thử lại"
+          }
+        }
+      }
+    },
+    "Turn on to let a bot use every app without asking. When off, the bot asks before using a new app." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật để bot dùng mọi app mà không hỏi. Tắt thì bot hỏi trước khi dùng app mới."
+          }
+        }
+      }
+    },
+    "You denied %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã từ chối %@"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

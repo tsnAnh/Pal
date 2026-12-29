@@ -13,7 +13,7 @@ struct AppsInstalledList: View {
         let count = ConnectAppsLayout.visibleCount(total: installed.count, expanded: model.showsAllInstalled)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                AppsBlockTitle(title: String(localized: "On \(model.botName)’s desk"), identifier: "connectAppsInstalledTitle")
+                AppsBlockTitle(title: String(localized: "\(model.botName) is using"), identifier: "connectAppsInstalledTitle")
                 AppsListCard {
                     ConnectRows(Array(installed.prefix(count)), dividerInset: dividerInset) { item in installedRow(item) }
                 }

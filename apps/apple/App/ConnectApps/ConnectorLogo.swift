@@ -79,3 +79,24 @@ struct ConnectGlyphTile: View {
         }
     }
 }
+
+struct ConnectorServiceTile: View {
+    let service: String?
+    let name: String
+    var size = ConnectMetrics.sourceTileSize
+    var radius = ConnectRowMetrics.tileRadius
+
+    private var asset: String? {
+        guard let service else { return nil }
+        let asset = ConnectorLogo.assetName(service.replacingOccurrences(of: "_mcp", with: ""))
+        return ConnectorLogoCache.shared.hasImage(named: asset) ? asset : nil
+    }
+
+    var body: some View {
+        ConnectTile(size: size, radius: radius) { sourceRadius in
+            BrandLogoTile(asset: asset, monogram: BrandMonogram.initials(from: name), size: .connector)
+                .cornerRadius(sourceRadius)
+        }
+        .accessibilityHidden(true)
+    }
+}

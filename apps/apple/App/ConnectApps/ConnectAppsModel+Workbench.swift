@@ -51,6 +51,7 @@ struct ConnectWorkbench {
     let chip: ConnectChip
     let desk: [ConnectDeskEntry]
     let sections: [ConnectSectionEntries]
+    let unpermitted: [ConnectDeskEntry]
     let skills: [InstalledSkill]
     let privateSkills: [InstalledSkill]
 
@@ -86,7 +87,7 @@ extension ConnectAppsModel {
         .map { section in ConnectSectionEntries(section: section, entries: section.rows.compactMap { byID[$0.id] }) }
         let workbench = ConnectWorkbench(
             chips: bar, chip: active, desk: ConnectDesk.onDesk(entries), sections: sections,
-            skills: catalog.matchingSkills(needle), privateSkills: catalog.privateSkills
+            unpermitted: matched.filter { $0.row.state == .notAllowed }, skills: catalog.matchingSkills(needle), privateSkills: catalog.privateSkills
         )
         workbenchCache = ConnectWorkbenchCache(key: key, workbench: workbench)
         return workbench

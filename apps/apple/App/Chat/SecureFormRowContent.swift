@@ -16,6 +16,8 @@ struct SecureFormRowContent: View {
                 card: card,
                 botName: model.bot.displayName,
                 botID: model.bot.name,
+                botProfile: model.bot.isDefault ? nil : model.bot.name,
+                answer: { decision in try await model.answerPermission(card, decision) },
                 submit: { submission in try await model.submitSecureForm(card, submission) },
                 cancel: { try await model.cancelSecureForm(card) }
             )

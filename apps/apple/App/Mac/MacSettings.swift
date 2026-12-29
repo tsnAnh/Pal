@@ -94,7 +94,14 @@ struct MacSettingsWindow: View {
     private var page: some View {
         SettingsDestinationView(
             destination: shell.settingsPage,
-            context: SettingsContext(hub: hub, hostPool: hostPool, apps: shell.appsRequest, open: { shell.openSettings($0) }, back: {})
+            context: SettingsContext(
+                hub: hub, hostPool: hostPool, apps: shell.appsRequest,
+                openApps: { request in
+                    shell.appsRequest = request
+                    shell.openSettings(.apps)
+                },
+                open: { shell.openSettings($0) }, back: {}
+            )
         )
         .environment(\.settingsHostedInWindow, true)
     }

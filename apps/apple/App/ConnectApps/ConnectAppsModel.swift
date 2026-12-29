@@ -129,6 +129,8 @@ final class ConnectAppsModel {
     private let currentBot: String?
     let diagnostics = Diagnostics.osLog()
     let surfaces: SurfaceCache
+    let access: ConnectorAccessService
+    let supportsAccess: Bool
     private let store: ConnectCatalogStore
     var capabilitiesKey: SurfaceKey { .screen("connect-capabilities", bot: capabilityProfile ?? "") }
 
@@ -162,6 +164,8 @@ final class ConnectAppsModel {
             return try await connection.rpc(method, params)
         }))
         surfaces = connection.surfaces
+        access = ConnectorAccessService(rpc: ConnectionRPC(model: connection, tally: tally))
+        supportsAccess = connection.supportsConnectorAccess
         store = ConnectCatalogStore(
             surfaces: connection.surfaces, service: connectService, profile: profile,
             account: { [weak connection] in connection?.accountKey ?? "" }

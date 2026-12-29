@@ -34,7 +34,7 @@ struct ConnectCapsule: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: state.actionTitle ?? ""))
                 .accessibilityIdentifier(identifier)
-        case .connect, .setUp, .needsAttention:
+        case .connect, .setUp, .needsAttention, .notAllowed:
             Button(action: perform) { Text(verbatim: state.actionTitle ?? "") }
                 .glassButtonStyle()
                 .accessibilityIdentifier(identifier)

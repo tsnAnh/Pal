@@ -5,6 +5,7 @@ public enum SecureFormKind: String, Codable, Sendable, Hashable, CaseIterable {
     case credential
     case takeover
     case connector
+    case permission
 }
 
 public struct SecureFormField: Codable, Sendable, Hashable, Identifiable {
@@ -51,6 +52,38 @@ public struct SecureFormField: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+public struct SecureFormWaiting: Decodable, Sendable, Hashable {
+    public enum Origin: String, Sendable, Hashable {
+        case chat
+        case cron
+        case bot
+        case messaging
+    }
+
+    public var origin: Origin
+    public var name: String?
+    public var since: Date
+
+    public init(origin: Origin, name: String? = nil, since: Date) {
+        self.origin = origin
+        self.name = name
+        self.since = since
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        origin = Origin(rawValue: try container.decode(String.self, forKey: .origin)) ?? .messaging
+        name = try container.decodeIfPresent(String.self, forKey: .name).flatMap { $0.isEmpty ? nil : $0 }
+        since = Date(timeIntervalSince1970: try container.decode(Double.self, forKey: .since))
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case origin
+        case name
+        case since
+    }
+}
+
 public struct SecureFormRequest: Decodable, Sendable, Hashable {
     public static let defaultTimeoutSeconds = 1800
 
@@ -64,6 +97,10 @@ public struct SecureFormRequest: Decodable, Sendable, Hashable {
     public var fields: [SecureFormField]
     public var expiresAt: Date?
     public var timeoutSeconds: Int
+    public var capabilities: [String]
+    public var connected: Bool
+    public var createdAt: Date?
+    public var waiting: [SecureFormWaiting]
 
     public init(
         kind: SecureFormKind,
@@ -75,7 +112,11 @@ public struct SecureFormRequest: Decodable, Sendable, Hashable {
         serviceName: String? = nil,
         fields: [SecureFormField] = [],
         expiresAt: Date? = nil,
-        timeoutSeconds: Int = SecureFormRequest.defaultTimeoutSeconds
+        timeoutSeconds: Int = SecureFormRequest.defaultTimeoutSeconds,
+        capabilities: [String] = [],
+        connected: Bool = true,
+        createdAt: Date? = nil,
+        waiting: [SecureFormWaiting] = []
     ) {
         self.kind = kind
         self.title = title
@@ -87,6 +128,10 @@ public struct SecureFormRequest: Decodable, Sendable, Hashable {
         self.fields = fields
         self.expiresAt = expiresAt
         self.timeoutSeconds = timeoutSeconds
+        self.capabilities = capabilities
+        self.connected = connected
+        self.createdAt = createdAt
+        self.waiting = waiting
     }
 
     public init(from decoder: any Decoder) throws {
@@ -101,6 +146,10 @@ public struct SecureFormRequest: Decodable, Sendable, Hashable {
         fields = try container.decodeIfPresent([SecureFormField].self, forKey: .fields) ?? []
         expiresAt = try container.decodeIfPresent(Double.self, forKey: .expiresAt).map { Date(timeIntervalSince1970: $0) }
         timeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .timeoutSeconds) ?? Self.defaultTimeoutSeconds
+        capabilities = try container.decodeIfPresent([String].self, forKey: .capabilities) ?? []
+        connected = try container.decodeIfPresent(Bool.self, forKey: .connected) ?? true
+        createdAt = try container.decodeIfPresent(Double.self, forKey: .createdAt).map { Date(timeIntervalSince1970: $0) }
+        waiting = try container.decodeIfPresent([SecureFormWaiting].self, forKey: .waiting) ?? []
     }
 
     enum CodingKeys: String, CodingKey {
@@ -114,6 +163,10 @@ public struct SecureFormRequest: Decodable, Sendable, Hashable {
         case fields
         case expiresAt = "expires_at"
         case timeoutSeconds = "timeout_s"
+        case capabilities
+        case connected
+        case createdAt = "created_at"
+        case waiting
     }
 }
 
@@ -121,6 +174,8 @@ public enum SecureFormStatus: String, Codable, Sendable, Hashable {
     case submitted
     case cancelled
     case expired
+    case allowed
+    case denied
 }
 
 public struct SecureFormSettled: Decodable, Sendable, Hashable {

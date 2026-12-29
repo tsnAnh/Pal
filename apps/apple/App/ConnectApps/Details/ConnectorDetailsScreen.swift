@@ -154,6 +154,7 @@ struct ConnectorDetailsScreen: View {
         if model.isConnected {
             ConnectorAccountsCard(model: model)
             ConnectorToolsCard(model: model)
+            if model.parent.supportsAccess, let slug = model.slug { ConnectorAccessCard(parent: model.parent, connector: slug) }
             if !model.skills.isEmpty { ConnectorSkillsCard(skills: model.skills) }
         }
         let information = ConnectorInformation.rows(for: model.current)

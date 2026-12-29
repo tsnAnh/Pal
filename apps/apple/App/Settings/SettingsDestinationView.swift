@@ -4,6 +4,7 @@ struct SettingsContext {
     let hub: SettingsHub
     let hostPool: DeviceHostPool
     var apps = AppsRequest()
+    var openApps: (AppsRequest) -> Void = { _ in }
     let open: (SettingsDestination) -> Void
     let back: () -> Void
 
@@ -47,6 +48,7 @@ struct SettingsDestinationView: View {
             ChangePasswordScreen(hub: hub, connection: connection, back: back)
             #endif
         case .apps: SettingsAppsHost(request: context.apps)
+        case .appAccess: AppAccessScreen(hub: hub, openApps: context.openApps, back: back)
         case .usage: UsageScreen(hub: hub, back: back)
         case .botModels: BotModelsScreen(hub: hub, back: back)
         case .modelProviders: ModelProvidersScreen(hub: hub, back: back)

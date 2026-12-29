@@ -78,6 +78,7 @@ struct AppsWorkbench<Header: View>: View {
         } else {
             AppsPermissionStrip(section: model.devices.thisDevice, devices: model.devices) { model.selectChip(.thisDevice) }
         }
+        if !isLoading, !hasNoCatalog { addApps(workbench) }
         Color.clear.frame(height: AppsMetrics.blockGap).id(Self.chipsAnchor)
         queryField
         if isLoading {
@@ -87,6 +88,14 @@ struct AppsWorkbench<Header: View>: View {
         } else {
             AppsChips(model: model, bar: workbench.chips, active: workbench.chip, reduced: hasNoCatalog)
             catalog(workbench)
+        }
+    }
+
+    @ViewBuilder
+    private func addApps(_ workbench: ConnectWorkbench) -> some View {
+        AppsBlockTitle(title: String(localized: "Add apps"), identifier: "connectAppsAddTitle")
+        if workbench.chip == .all, model.trimmedQuery.isEmpty, !workbench.unpermitted.isEmpty {
+            AppsListCard { AppsAppRows(entries: workbench.unpermitted, model: model) }
         }
     }
 
