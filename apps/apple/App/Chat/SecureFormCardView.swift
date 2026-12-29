@@ -8,7 +8,7 @@ struct SecureFormCardView: View {
     let botName: String
     let botID: String
     let botProfile: String?
-    let answer: (ConnectorDecision) async throws -> ConnectorAnswerStatus
+    let answer: @MainActor (ConnectorDecision) async throws -> ConnectorAnswerStatus
     let submit: (SecureFormSubmission) async throws -> SecureFormSubmitStatus
     let cancel: () async throws -> SecureFormCancelStatus
 

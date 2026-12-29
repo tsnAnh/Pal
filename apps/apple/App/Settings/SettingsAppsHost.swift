@@ -1,13 +1,14 @@
 import SwiftUI
 
+@MainActor
 final class AppsSetupRequest: Hashable {
     private(set) var isPending = true
 
     func consume() { isPending = false }
 
-    static func == (lhs: AppsSetupRequest, rhs: AppsSetupRequest) -> Bool { lhs === rhs }
+    nonisolated static func == (lhs: AppsSetupRequest, rhs: AppsSetupRequest) -> Bool { lhs === rhs }
 
-    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
 }
 
 struct AppsRequest: Equatable, Hashable {
