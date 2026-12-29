@@ -41,6 +41,7 @@ FORCE_KILL_AFTER_S = SUPERVISOR_KILL_AFTER_S
 _SETTLE_S = 5.0
 #: After the kill: how long the supervisor's stop job gets to settle once its unit is empty.
 _STOP_JOB_SETTLE_S = 30.0
+_FORCE_ACK_TIMEOUT_S = 6.0
 
 
 def _checkpoint_homes(entry: dict) -> list[Path]:
@@ -132,12 +133,24 @@ def _ask_force_stop(entry: dict) -> bool:
     neither counts, so the signal path stops it."""
     if not entry.get("home"):
         return False
-    from gateway.control_socket import query_gateway_control
+    from gateway.control_socket import pause_gateway_for_update
     with suppress(Exception):
-        ack = query_gateway_control(Path(entry["home"]), "pause-for-update", params={"force": True})
+        ack = pause_gateway_for_update(Path(entry["home"]), force=True, timeout=_FORCE_ACK_TIMEOUT_S)
         return bool(isinstance(ack, dict) and ack.get("force") is True
                     and (ack.get("pausing") or ack.get("already_stopping")))
     return False
+
+
+def ask_gateway_to_stop_now(pid: int, home: Path | None) -> bool:
+    from gateway.control_socket import identify_gateway
+    if home is None or (identify_gateway(home) or {}).get("pid") != pid:
+        return False
+    return _ask_force_stop({"home": home, "pid": pid})
+
+
+def stop_gateway_now(pid: int, home: Path | None) -> bool:
+    from hermes_cli.gateway import _wait_for_pid_exit
+    return ask_gateway_to_stop_now(pid, home) and _wait_for_pid_exit(pid, FORCE_KILL_AFTER_S)
 
 
 def _signal_stop(entry: dict) -> None:

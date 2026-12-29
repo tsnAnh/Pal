@@ -57,6 +57,7 @@ _REPLAY_ENVS: dict[str, dict] = {}
 #: native start time: the fleet restart does not wait on them a second time. The token carries the
 #: same pairs (``left_pending``) to the completion process, which restores them (``adopt_left_pending``).
 _LEFT_PENDING: dict[int, int] = {}
+_FORCED = False
 
 _STOP_TIMEOUT_S = 120.0
 _READY_TIMEOUT_S = 30.0
@@ -86,9 +87,10 @@ def arm_pause(*, no_gateway_restart: bool, force: bool = False) -> dict | None:
     ``None`` on Windows and with ``--no-gateway-restart`` (the user manages
     gateways, nothing is stopped). An adopted orphan set is recorded under this process now, so
     even an update that never moves the checkout restarts it at exit."""
-    global _RUN
+    global _RUN, _FORCED
     _REPLAY_ENVS.clear()
     _LEFT_PENDING.clear()
+    _FORCED = False
     if sys.platform == "win32" or no_gateway_restart:
         return None
     from hermes_cli import update_pause_record as pause_record
@@ -101,7 +103,7 @@ def arm_pause(*, no_gateway_restart: bool, force: bool = False) -> dict | None:
     except Exception as exc:  # health: allow BLE001 -- an unreadable record must not block the update; recovery retries it
         print(f"  ⚠ Could not adopt gateways an earlier update paused: {exc}")
     if force:
-        token["force"] = True  # ``hermes update --force``: stop at once, no drain (update_cmd_force_stop)
+        token["force"] = _FORCED = True  # stop at once, no drain (update_cmd_force_stop)
     _RUN = token
     return token
 
@@ -936,11 +938,18 @@ def is_left_pending(pid: int) -> bool:
     return born is not None and get_process_start_time(pid) == born
 
 
+def force_requested() -> bool:
+    return _FORCED
+
+
 def adopt_left_pending(token: dict | None) -> None:
-    """Restore the pause's left-pending gateways in the completion process (a fresh interpreter),
-    so its fleet restart does not wait on the same busy gateway a second time. A pair whose process
-    is gone or whose PID now belongs to another process (start time differs) is dropped."""
+    """Restore the pause's left-pending gateways and its ``--force`` in the completion process (a fresh
+    interpreter), so its fleet restart does not wait on the same busy gateway a second time, or at all
+    when forced. A pair whose process is gone or whose PID now belongs to another process (start time
+    differs) is dropped."""
+    global _FORCED
     from gateway.status import get_process_start_time
+    _FORCED = bool((token or {}).get("force"))
     for pid, ct in (token or {}).get("left_pending") or []:
         if ct is not None and get_process_start_time(int(pid)) == ct:
             _LEFT_PENDING[int(pid)] = ct
