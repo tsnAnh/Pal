@@ -5,7 +5,7 @@ import SwiftUI
 
 struct PermissionCardWording: Equatable {
     static let lineLimit = 3
-    static var allow: String { String(localized: "Allow") }
+    static var allow: String { String(localized: "Allow", table: "PermissionAccess") }
 
     let kicker: String
     let title: String
@@ -19,23 +19,26 @@ struct PermissionCardWording: Equatable {
         let label = SecureFormWording.kindLabel(.permission, bot: bot)
         if let since = request.waiting.filter({ $0.origin != .chat }).map(\.since).min() {
             let style: ChatTimestampCache.Style = Calendar.current.isDate(since, inSameDayAs: now) ? .clock : .separator
-            kicker = String(localized: "Permission to use an app · waiting since \(ChatTimestampCache.shared.label(for: since, style: style))")
+            let since = ChatTimestampCache.shared.label(for: since, style: style)
+            kicker = String(localized: "Permission to use an app · waiting since \(since)", table: "PermissionAccess")
         } else {
             kicker = label
         }
-        title = request.connected ? String(localized: "Let \(bot) use \(app)?") : String(localized: "Connect \(app) for \(bot)?")
+        title = request.connected
+            ? String(localized: "Let \(bot) use \(app)?", table: "PermissionAccess")
+            : String(localized: "Connect \(app) for \(bot)?", table: "PermissionAccess")
         var sentences: [String] = []
         if let purpose = request.purpose {
             if let job = request.waiting.first(where: { $0.origin == .cron && $0.name != nil })?.name {
-                sentences.append(String(localized: "Scheduled job “\(job)”: \(purpose)"))
+                sentences.append(String(localized: "Scheduled job “\(job)”: \(purpose)", table: "PermissionAccess"))
             } else {
                 sentences.append(purpose)
             }
         }
-        if !request.connected { sentences.append(String(localized: "\(app) isn’t connected to Pal yet.")) }
+        if !request.connected { sentences.append(String(localized: "\(app) isn’t connected to Pal yet.", table: "PermissionAccess")) }
         reason = sentences.joined(separator: " ")
         lines = Array(request.capabilities.prefix(Self.lineLimit))
-        allowTitle = request.connected ? Self.allow : String(localized: "Connect")
+        allowTitle = request.connected ? Self.allow : String(localized: "Connect", table: "PermissionAccess")
     }
 }
 
@@ -55,7 +58,7 @@ struct SecureFormPermissionView: View {
             service: form.request.service,
             appName: appName,
             phase: form.phase,
-            notice: SecureFormWording.terminalNotice(form.phase, bot: botName, app: appName),
+            notice: SecureFormWording.permissionNotice(form.phase, bot: botName, app: appName),
             deny: { decide(.deny) },
             allow: { decide(.allow) }
         )
@@ -171,7 +174,7 @@ struct SecureFormPermissionCard: View {
     }
 
     private var denyButton: some View {
-        Button("Deny", action: deny)
+        Button(String(localized: "Deny", table: "PermissionAccess"), action: deny)
             .glassButtonStyle()
             .disabled(phase == .sending)
             .accessibilityIdentifier("secureFormCancel")

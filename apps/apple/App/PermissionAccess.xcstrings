@@ -131,16 +131,6 @@
         }
       }
     },
-    "Connected" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã nối"
-          }
-        }
-      }
-    },
     "Connected, %@ doesn’t have permission yet" : {
       "localizations" : {
         "vi" : {

@@ -31,7 +31,7 @@ public enum ConnectDesk {
         let bot = app.isBotApp ? context.bot : nil
         let state = ConnectRowState.resolve(ConnectRowInput(app: app, isBusy: context.busy.contains(app.id), bot: bot))
         let summary = state == .notAllowed
-            ? String(localized: "Connected, \(context.botName) doesn’t have permission yet")
+            ? String(localized: "Connected, \(context.botName) doesn’t have permission yet", table: "PermissionAccess")
             : botSummary(bot, botName: context.botName)
         return ConnectListRow(app: app, state: state, problem: context.failures[app.id], botSummary: summary)
     }

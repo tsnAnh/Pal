@@ -99,7 +99,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .account: String(localized: "Account")
         case .changePassword: ChangePasswordCopy.title
         case .apps: String(localized: "Apps")
-        case .appAccess: String(localized: "App permissions")
+        case .appAccess: String(localized: "App permissions", table: "PermissionAccess")
         case .usage: String(localized: "Usage")
         case .botModels: String(localized: "Bot models")
         case .modelProviders: String(localized: "Model providers")

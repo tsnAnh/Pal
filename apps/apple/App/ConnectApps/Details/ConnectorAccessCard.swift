@@ -21,7 +21,7 @@ struct ConnectorAccessCard: View {
     }
 
     private func section(_ grants: ConnectorAccessGrants) -> some View {
-        ConnectorDetailsSection(title: String(localized: "Bots that can use it"), identifier: "connectorDetailsAccess") {
+        ConnectorDetailsSection(title: String(localized: "Bots that can use it", table: "PermissionAccess"), identifier: "connectorDetailsAccess") {
             ConnectorDetailsCard {
                 ForEach(Array(model.shownBots.enumerated()), id: \.element.id) { index, grant in
                     if index > 0 { ConnectorDetailsDivider() }
@@ -58,7 +58,7 @@ struct ConnectorAccessCard: View {
     private var seeAll: some View {
         Button { model.showsAll = true } label: {
             HStack {
-                Text("See all bots")
+                Text("See all bots", tableName: "PermissionAccess")
                     .font(.body)
                     .foregroundStyle(PalTokens.textPrimary)
                 Spacer(minLength: 0)

@@ -12,12 +12,12 @@ extension ConnectionModel {
 
 enum ConnectorAccessCopy {
     static var note: String {
-        String(localized: "Turn on to let a bot use every app without asking. When off, the bot asks before using a new app.")
+        String(localized: "Turn on to let a bot use every app without asking. When off, the bot asks before using a new app.", table: "PermissionAccess")
     }
     static var unreadable: String {
-        String(localized: "Pal couldn’t read the app permissions, so bots can’t use any app right now.")
+        String(localized: "Pal couldn’t read the app permissions, so bots can’t use any app right now.", table: "PermissionAccess")
     }
-    static var saveFailed: String { String(localized: "Couldn't change that setting. Try again.") }
+    static var saveFailed: String { String(localized: "Couldn't change that setting. Try again.", table: "PermissionAccess") }
 }
 
 extension AppsRequest {
@@ -85,7 +85,10 @@ struct AppAccessScreen: View {
             switch model.phase {
             case .loading: loading
             case .failed:
-                FailureCard(message: String(localized: "Couldn't load your bots."), identifier: "appAccessFailed") {
+                FailureCard(
+                    message: String(localized: "Couldn't load your bots.", table: "PermissionAccess"), identifier: "appAccessFailed",
+                    retryTitle: String(localized: "Try Again", table: "PermissionAccess")
+                ) {
                     Task { await model.load() }
                 }
             case .loaded: loaded
@@ -98,7 +101,7 @@ struct AppAccessScreen: View {
         SettingsCard(identifier: "appAccessLoading") {
             HStack(spacing: SettingsRowMetrics.spacing) {
                 ProgressView().controlSize(.small)
-                Text("Loading your bots")
+                Text("Loading your bots", tableName: "PermissionAccess")
                     .hermesText(.rowTitle)
                 Spacer(minLength: 0)
             }

@@ -20,7 +20,7 @@ public enum ConnectRowState: Sendable, Equatable {
         case .connect: String(localized: "Connect")
         case .setUp: String(localized: "Set up")
         case .connected: String(localized: "Connected")
-        case .notAllowed: String(localized: "Allow")
+        case .notAllowed: String(localized: "Allow", table: "PermissionAccess")
         case .needsAttention: String(localized: "Reconnect")
         case .waiting, .unavailable: nil
         }

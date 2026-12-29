@@ -211,7 +211,7 @@ public final class SecureFormModel {
 
     public func decisionThrew() {
         guard phase == .sending else { return }
-        phase = .error(String(localized: "Couldn't send. Check your connection and try again."))
+        phase = .error(String(localized: "Couldn't send. Check your connection and try again.", table: "PermissionAccess"))
     }
 
     public func apply(settled status: SecureFormStatus) {
@@ -248,7 +248,7 @@ public final class SecureFormModel {
         case .credential: return String(localized: "Couldn't sign in with these details. Check them and try again.")
         case .takeover: return String(localized: "Couldn't hand back. Try again.")
         case .secret: return String(localized: "Couldn't save. Check the details and try again.")
-        case .permission: return String(localized: "Couldn't send. Check your connection and try again.")
+        case .permission: return String(localized: "Couldn't send. Check your connection and try again.", table: "PermissionAccess")
         }
     }
 

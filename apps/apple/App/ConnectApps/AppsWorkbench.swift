@@ -93,7 +93,7 @@ struct AppsWorkbench<Header: View>: View {
 
     @ViewBuilder
     private func addApps(_ workbench: ConnectWorkbench) -> some View {
-        AppsBlockTitle(title: String(localized: "Add apps"), identifier: "connectAppsAddTitle")
+        AppsBlockTitle(title: String(localized: "Add apps", table: "PermissionAccess"), identifier: "connectAppsAddTitle")
         if workbench.chip == .all, model.trimmedQuery.isEmpty, !workbench.unpermitted.isEmpty {
             AppsListCard { AppsAppRows(entries: workbench.unpermitted, model: model) }
         }

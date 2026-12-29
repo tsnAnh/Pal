@@ -110,7 +110,7 @@ extension ConnectAppsModel {
         do {
             try await access.setAllowed(true, connector: entry.slug, bot: profile ?? "default")
         } catch {
-            fail(app, String(localized: "Couldn't allow \(app.name). Try again."))
+            fail(app, String(localized: "Couldn't allow \(app.name). Try again.", table: "PermissionAccess"))
             return
         }
         await reload()

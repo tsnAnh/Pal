@@ -12,9 +12,9 @@ public struct ConnectorAccessBot: Codable, Sendable, Equatable, Identifiable {
     public var id: String { bot }
 
     public var summary: String {
-        if allApps { return String(localized: "All apps") }
-        if allowedCount == 0 { return String(localized: "No apps yet") }
-        return String(localized: "\(allowedCount) of \(connectedCount) apps")
+        if allApps { return String(localized: "All apps", table: "PermissionAccess") }
+        if allowedCount == 0 { return String(localized: "No apps yet", table: "PermissionAccess") }
+        return String(localized: "\(allowedCount) of \(connectedCount) apps", table: "PermissionAccess")
     }
 
     enum CodingKeys: String, CodingKey {

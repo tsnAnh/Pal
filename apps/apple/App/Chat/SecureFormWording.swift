@@ -9,7 +9,7 @@ enum SecureFormWording {
         case .credential: String(localized: "Sign-in request · \(bot)'s computer")
         case .takeover: String(localized: "Take-over request · \(bot)'s computer")
         case .connector: String(localized: "Connector offer · from your Connectors list")
-        case .permission: String(localized: "Permission to use an app")
+        case .permission: String(localized: "Permission to use an app", table: "PermissionAccess")
         }
     }
 
@@ -48,15 +48,22 @@ enum SecureFormWording {
             : String(localized: "A few things \(name) needs from you.")
     }
 
-    static func terminalNotice(_ phase: SecureFormPhase, bot: String, app: String = "") -> String? {
+    static func permissionNotice(_ phase: SecureFormPhase, bot: String, app: String) -> String? {
         switch phase {
-        case .allowed: String(localized: "\(bot) can use \(app)")
-        case .denied: String(localized: "You denied \(app)")
+        case .allowed: String(localized: "\(bot) can use \(app)", table: "PermissionAccess")
+        case .denied: String(localized: "You denied \(app)", table: "PermissionAccess")
+        case .resolvedElsewhere: String(localized: "Already answered on another device.", table: "PermissionAccess")
+        default: terminalNotice(phase, bot: bot)
+        }
+    }
+
+    static func terminalNotice(_ phase: SecureFormPhase, bot: String) -> String? {
+        switch phase {
         case .submitted: String(localized: "Sent securely.")
         case .cancelled: String(localized: "Cancelled")
         case .expired: String(localized: "This request has expired. Ask \(bot) to try again.")
         case .resolvedElsewhere: String(localized: "Already answered on another device.")
-        case .editing, .sending, .error: nil
+        case .editing, .sending, .error, .allowed, .denied: nil
         }
     }
 
@@ -69,8 +76,8 @@ enum SecureFormWording {
     static func recordTitle(_ record: SecureFormRecord, bot: String) -> String {
         let name = record.subject
         return switch (record.outcome, record.kind) {
-        case (.allowed, _), (.submitted, .permission): String(localized: "\(bot) can use \(name)")
-        case (.denied, _): String(localized: "You denied \(name)")
+        case (.allowed, _), (.submitted, .permission): String(localized: "\(bot) can use \(name)", table: "PermissionAccess")
+        case (.denied, _): String(localized: "You denied \(name)", table: "PermissionAccess")
         case (.submitted, .secret): String(localized: "Saved securely")
         case (.submitted, .credential): String(localized: "Sign-in details provided")
         case (.submitted, .takeover): String(localized: "Handed back")
@@ -86,7 +93,7 @@ enum SecureFormWording {
         let name = record.subject
         return switch (record.outcome, record.kind) {
         case (.allowed, _): ""
-        case (.denied, _): String(localized: "\(bot) can’t use \(name) yet.")
+        case (.denied, _): String(localized: "\(bot) can’t use \(name) yet.", table: "PermissionAccess")
         case (.submitted, _): record.site ?? record.title
         case (.cancelled, .connector): String(localized: "\(name) was not connected. Ask \(bot) again any time.")
         case (.cancelled, _): String(localized: "Nothing was sent. Ask \(bot) to try again.")
