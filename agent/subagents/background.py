@@ -1112,6 +1112,13 @@ def waiting_units() -> list[tuple[str, int, WaitingUnit, dict[str, Any]]]:
                 for home in homes for place, r in enumerate(_line_of(home), 1) if r["_waiting"] is not None]
 
 
+def running_units() -> list[tuple[WaitingUnit, dict[str, Any]]]:
+    """``(unit, record snapshot)`` of every started unit of subagents that has not ended."""
+    with _records_lock:
+        return [(r["_waiting"], dict(r)) for r in _records.values()
+                if r["status"] in _LIVE_STATES and r.get("_waiting") is not None]
+
+
 def steer_waiting(delegation_id: str, subagent_id: str, text: str) -> bool:
     """Add *text* to a waiting subagent's task; False once the job started or left the line."""
     with _records_lock:

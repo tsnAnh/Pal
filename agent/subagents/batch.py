@@ -23,7 +23,7 @@ from agent.subagents.config import _get_max_running_jobs
 from agent.subagents.progress import (
     SUBAGENT_FAILURE_STATUSES, _print_completion_line, _quiet, describe_subagent_failure, format_batch_tag,
 )
-from agent.subagents.registry import _capture_gateway_steer_authority
+from agent.subagents.registry import _capture_gateway_steer_authority, live_jobs
 from agent.subagents.results import _finalize_child_results
 from agent.subagents.waiting import LinePlace, WaitingUnit, release_unstarted_child
 from hermes_constants import hermes_home_key
@@ -593,6 +593,7 @@ def _dispatch_background(batch: _Batch) -> str:
         logger.warning("delegate_task: unit %d/%d not accepted (%s); running it inline.", k + 1, len(units), dispatch.get("error"))
         inline_results.extend(_execute_and_aggregate(unit)["results"])
     payload = _dispatched_payload(batch, dispatched)
+    payload["jobs"] = live_jobs(parent_agent)
     if inline_results:
         payload["inline_results"] = inline_results
     return json.dumps(payload, ensure_ascii=False)

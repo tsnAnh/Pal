@@ -44,7 +44,7 @@ from agent.subagents.progress import (
 )
 from agent.subagents.registry import (
     _CONTROL_ACTIONS, _active_subagents, _active_subagents_lock, _capture_gateway_steer_authority,
-    _handle_control_action, _is_descendant_of, _owns_subagent_record, _register_subagent, _unregister_subagent,
+    _handle_control_action, _is_descendant_of, _owns_subagent_record, _register_subagent, _unregister_subagent, refuse_live_duplicates,
     get_subagent_attribution, interrupt_subagent, is_spawn_paused, list_active_subagents, set_spawn_paused,
     steer_subagent,
 )
@@ -242,8 +242,6 @@ def _build_child_agent(
     import uuid as _uuid
     from run_agent import AIAgent
     from agent.delegation_context import delegated_child_context
-    from gateway import clarify_queue
-    from hermes_constants import get_hermes_home
     from agent.subagents.resumable import endpoint_identity
     from agent.subagents.routes import delegated_profile_scope
     # Role is depth-derived: a child may delegate iff the kill switch is on and
@@ -261,9 +259,7 @@ def _build_child_agent(
     # global. Only fallback policy follows the owner of a per-call route such
     # as auxiliary.review.
     delegation_cfg = delegate_tool_config._load_config()
-    parent_home = get_hermes_home()  # a child's question waits in the parent bot's chat, whatever its route
-    child_toolsets, child_disabled_toolsets = _resolve_child_toolsets(
-        parent_agent, toolsets, effective_role, queued_clarify=clarify_queue.available(parent_home))
+    child_toolsets, child_disabled_toolsets = _resolve_child_toolsets(parent_agent, toolsets, effective_role)
     child_prompt = _build_child_system_prompt(
         workspace_path=_resolve_workspace_hint(parent_agent), role=effective_role,
         max_spawn_depth=max_spawn, child_depth=child_depth,
@@ -350,7 +346,6 @@ def _build_child_agent(
             effective_requested_provider=rt.get("requested_provider"),
         )
     child._print_fn = getattr(parent_agent, "_print_fn", None)
-    clarify_queue.attach(child, parent_home, clarify_queue.Origin.CHILD)
     # An inherited launch key stays the child's credential too (#142362); a different key never matches it.
     child._launch_api_key = getattr(parent_agent, "_launch_api_key", None)
     _apply_child_cache_ttl(child)
@@ -697,6 +692,8 @@ def delegate_task(
         return tool_error(err)
     from agent.subagents.auto_resume import refuse_waiting_duplicates
     routes = refuse_waiting_duplicates(task_list, routes, parent_agent)
+    if credentials_cfg is None and place is None:
+        routes = refuse_live_duplicates(task_list, routes, parent_agent)
     # Fail closed per task: a task its backend cannot route is refused alone (its entry carries the error); the call
     # is a tool error only when no task can run.
     runnable = [r for r in routes if not r.error]

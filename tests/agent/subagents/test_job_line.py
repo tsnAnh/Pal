@@ -204,3 +204,51 @@ def test_a_job_that_cannot_leave_the_line_on_disk_keeps_its_place(model, monkeyp
     model.end(_goal(0))
     wait_until(lambda: _goal(1) in model.started(), what="the job to start on the next look")
     assert refusals
+
+
+def _spawn(parent, goal):
+    return json.loads(delegate_task(tasks=[{"goal": goal}], background=True, parent_agent=parent))
+
+
+def test_a_spawn_that_repeats_a_running_job_is_refused_with_its_id(model):
+    parent = _parent()
+    first = _ask(model, parent, 1)
+    wait_until(lambda: len(model.started()) == 1, what="the job to run")
+
+    again = _spawn(parent, "  Made-up  ERRAND number 01. ")
+
+    assert first["subagent_ids"][0] in again["error"]
+    assert _control(parent, "list")["count"] == 1
+    model.end(_goal(1))
+    wait_until(lambda: not background.active_count(), what="the job to end")
+    assert _spawn(parent, _goal(1))["status"] == "dispatched"
+
+
+def test_a_spawn_that_repeats_a_waiting_job_is_refused_with_its_id(model):
+    _set_config(max_running_jobs=1)
+    parent = _parent()
+    _ask(model, parent, 1)
+    waiting = _ask(model, parent, 2)
+
+    again = _spawn(parent, _goal(2))
+
+    assert waiting["subagent_ids"][0] in again["error"]
+    assert _control(parent, "list")["count"] == 2
+
+
+def test_another_chats_job_does_not_block_the_same_goal(model):
+    _ask(model, _parent("chat-a"), 1)
+
+    assert _spawn(_parent("chat-b"), _goal(1))["status"] == "dispatched"
+
+
+def test_the_spawn_answer_lists_running_and_waiting_jobs(model):
+    _set_config(max_running_jobs=1)
+    parent = _parent()
+    first = _ask(model, parent, 1)
+    second = _ask(model, parent, 2)
+
+    assert [(j["subagent_id"], j["goal"], j.get("place_in_line")) for j in second["jobs"]] == [
+        (first["subagent_ids"][0], _goal(1), None), (second["subagent_ids"][0], _goal(2), 1)]
+    assert second["jobs"][1]["status"] == "waiting"
+    assert [j["subagent_id"] for j in first["jobs"]] == first["subagent_ids"]

@@ -70,7 +70,10 @@ class Model(BaseHTTPRequestHandler):
         found = MARKER.search(text)
         answered = index is not None and any(m.get('role') == 'tool' for m in messages[index + 1:])
         message = {'role': 'assistant', 'content': 'DONE'}
-        if found and ANSWER not in text and not answered and found[0] not in self.server.asked:
+        job = found and found[0].startswith('CHILD_') and 'clarify' not in self.offered
+        if job:
+            message['content'] = f'Question {found[0]}?'
+        if found and not job and ANSWER not in text and not answered and found[0] not in self.server.asked:
             marker = found[0]
             self.server.asked.add(marker)
             name, args = 'clarify', {'questions': FORMS.get(marker) or [
@@ -88,6 +91,7 @@ class Model(BaseHTTPRequestHandler):
         self.server.requests.append(body)
         if last_user(messages)[1].startswith('HOLD_TURN'):
             self.server.release.wait(120)
+        self.offered = {t['function']['name'] for t in body.get('tools') or ()}
         message = self.reply_to(messages)
         finish = 'tool_calls' if message.get('tool_calls') else 'stop'
         if body.get('stream'):

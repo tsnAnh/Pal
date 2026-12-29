@@ -6,6 +6,7 @@ import logging
 import json
 import threading
 import time
+from dataclasses import replace
 from typing import Any, Dict, Iterator, List, Optional
 from agent.interrupt_compat import request_hard_interrupt
 from tools.registry import tool_error
@@ -74,6 +75,8 @@ def _register_subagent(record: dict[str, Any]) -> None:
     record.setdefault("accepting_steer", True)
     with _active_subagents_lock:
         _active_subagents[sid] = record
+    if (agent := record.get("agent")) is not None:
+        agent._delegate_registered = True
 
 def _unregister_subagent(subagent_id: str, *, agent: Any = None, stopping: bool = False) -> Optional[dict[str, Any]]:
     """Retain attribution and trusted owners; cleanup callers hold readiness at stopping until resources close."""
@@ -318,6 +321,44 @@ def _waiting_in_line(parent_agent: Any) -> dict[str, tuple[str, dict[str, Any]]]
                     "waiting_seconds": round(time.time() - record["dispatched_at"], 1), "accepting_steer": True})
     return found
 
+def _starting(parent_agent: Any) -> list[dict[str, Any]]:
+    """List entries of this conversation's subagents whose job started and whose own run has not registered yet."""
+    from agent.subagents.background import running_units  # health: allow PLC0415 -- background imports this module through progress
+    return [{"subagent_id": child._subagent_id, "goal": task["goal"], "model": getattr(child, "model", None),
+             "status": "starting", "accepting_steer": False}
+            for unit, record in running_units() for _, task, child in list(unit.children)
+            if getattr(child, "_delegate_registered", None) is not True and isinstance(child._subagent_id, str)
+            and _owns_subagent_record({"agent": child, "owner_agent_session_id": record["parent_session_id"]}, parent_agent)]
+
+_JOB_GOAL_CHARS = 200
+
+def _goal_key(goal: Any) -> str:
+    return " ".join(str(goal or "").split()).casefold().rstrip(".!?")
+
+def live_jobs(parent_agent: Any) -> list[dict[str, Any]]:
+    """This conversation's own jobs that are running, starting or waiting, one row per subagent."""
+    own_id = getattr(parent_agent, "_subagent_id", None)
+    return [{"subagent_id": e["subagent_id"], "goal": str(e.get("goal") or "")[:_JOB_GOAL_CHARS],
+             "status": e["status"], **({"place_in_line": e["place_in_line"]} if e.get("place_in_line") else {})}
+            for e in _list_payload(parent_agent)["subagents"]
+            if not isinstance(e.get("parent_id"), str) or e["parent_id"] == own_id]
+
+def refuse_live_duplicates(task_list: list[dict[str, Any]], routes: list[Any], parent_agent: Any) -> list[Any]:
+    """*routes* with each task that repeats the goal of one of this conversation's running or waiting jobs refused
+    alone. Identical goals inside one call stay allowed: nothing of theirs is live yet."""
+    live = {_goal_key(e.get("goal")): e for e in _list_payload(parent_agent)["subagents"]
+            if e["status"] != "waiting_to_resume"}
+    live.pop("", None)
+    out = list(routes)
+    for i, task in enumerate(task_list):
+        hit = live.get(_goal_key(task.get("goal")))
+        if hit and not out[i].error:
+            sid = hit["subagent_id"]
+            out[i] = replace(out[i], error=(
+                f"Not dispatched: subagent {sid} already has this goal and is {hit['status']}. Add to it with "
+                f"delegate_task(action='steer', subagent_id='{sid}', message=...), or stop it first."))
+    return out
+
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
     from agent.subagents.browser_turn import waits_for_browser  # health: allow PLC0415 -- it imports ancestors from here
     with _active_subagents_lock:
@@ -339,6 +380,8 @@ def _list_payload(parent_agent: Any) -> dict[str, Any]:
             **({"waiting_for": "browser"} if waits_for_browser(r.get("agent")) else {}),
         })
     entries += [entry for _, entry in _waiting_in_line(parent_agent).values()]
+    listed = {e["subagent_id"] for e in entries}
+    entries += [e for e in _starting(parent_agent) if e["subagent_id"] not in listed]
     from agent.subagents.auto_resume import waiting_entries
     live = {e["subagent_id"] for e in entries}
     entries += [w for w in waiting_entries(parent_agent) if w["subagent_id"] not in live]
@@ -382,10 +425,11 @@ def _handle_control_action(action: str, subagent_id: Optional[str], message: Opt
                                "note": "Your continue of it is starting: if that continue is refused it ends "
                                        "stopped and never resumes automatically; if it starts, stop it again."})
     if record is None or not _owns_subagent_record(record, parent_agent):
+        follow_up = " For a follow-up on finished work use action='continue'." if action == "steer" else ""
         return tool_error(
             f"No live subagent '{sid}' in this conversation's spawn tree. It "
             "may have already finished (its result arrives as a normal "
-            "completion message). Use action='list' to see live children."
+            f"completion message). Use action='list' to see live children.{follow_up}"
         )
     if action == "steer" and not (message or "").strip():
         return tool_error("action='steer' requires a non-empty 'message' describing the course correction.")

@@ -431,7 +431,7 @@ load_config_readonly = functools.partial(_config_from_loader, "load_config_reado
 # ``browser_exec`` too: behind the bridge a bot answered from search results instead of opening the sites.
 EAGER_TOOL_NAMES = frozenset({
     "terminal", "read_file", "write_file", "patch", "search_files", "web_search", "web_extract",
-    "clarify", "memory", "skills_list", "skill_view", "execute_code", "browser_exec",
+    "clarify", "memory", "skills_list", "skill_view", "execute_code", "browser_exec", "delegate_task",
 })
 
 # Toolsets only an app surface's sessions carry; iphone is cross-surface.

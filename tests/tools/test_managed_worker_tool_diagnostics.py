@@ -39,16 +39,16 @@ def test_delegate_task_absent_from_a_turn_is_reported_as_unavailable(monkeypatch
 @pytest.mark.parametrize("name, toolsets, expected", [
     ("clarify", ["file"], "not available in this execution context"),  # stripped: never "call it directly"
     ("clarify", ["file", "clarify"], "Call it directly"),               # reachable: the door guidance holds
-    ("delegate_task", ["file", "delegation"], "handled by the agent loop"),  # deferred: the bridge accepts it
+    ("todo_list", ["file", "todo"], "handled by the agent loop"),  # deferred: the bridge accepts it
 ])
 def test_core_tool_guidance_follows_the_session(monkeypatch, name, toolsets, expected):
-    monkeypatch.setattr(runtime_session_store, "_worker_process", name == "delegate_task")
+    monkeypatch.setattr(runtime_session_store, "_worker_process", name == "todo_list")
     message = _bridge(name, toolsets)
     assert expected in message and "managed worker" not in message, message
 
 
 def test_a_deferred_tool_absent_from_the_session_is_not_sent_to_tool_search(monkeypatch):
-    """Deferral is a property of the tool, availability one of the session (``delegate_task`` is deferred)."""
+    """Deferral is a property of the tool, availability one of the session."""
     monkeypatch.setattr(runtime_session_store, "_worker_process", False)
     described = json.loads(call_path.handle_function_call(
         "tool_describe", {"names": ["delegate_task"]}, enabled_toolsets=["file"]))
