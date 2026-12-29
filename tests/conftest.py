@@ -515,6 +515,12 @@ def _reset_foreground_exit_fence():
 
 
 @pytest.fixture(autouse=True)
+def _forget_jobs_the_last_test_left_running():
+    if (registry := sys.modules.get("agent.subagents.registry")) is not None:
+        registry._active_subagents.clear()
+
+
+@pytest.fixture(autouse=True)
 def _enough_memory_for_background_jobs(monkeypatch):
     """The job line reads the machine's free memory; a busy CI host must not decide a test."""
     monkeypatch.setattr("agent.subagents.job_line._available_memory", lambda: 64 * 1024 ** 3)
