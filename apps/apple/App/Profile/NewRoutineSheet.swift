@@ -98,7 +98,7 @@ struct NewRoutineSheet: View {
                     .foregroundStyle(Color(theme.palette.textPrimary))
                     .accessibilityIdentifier("newRoutineAcceptedAs")
                 if let next = preview.nextRun {
-                    Text("Next run \(FormattedLabel.nextRun(next))")
+                    Text(DateSentence.nextRun(FormattedLabel.nextRun(next)))
                         .hermesText(.rowSubtitle)
                         .foregroundStyle(Color(theme.palette.textSecondary))
                 }

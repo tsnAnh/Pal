@@ -10,6 +10,7 @@ public enum ConnectRowState: Sendable, Equatable {
     case connect
     case setUp
     case connected
+    case notAllowed
     case needsAttention(reason: String)
     case waiting(reason: String)
     case unavailable
@@ -19,6 +20,7 @@ public enum ConnectRowState: Sendable, Equatable {
         case .connect: String(localized: "Connect")
         case .setUp: String(localized: "Set up")
         case .connected: String(localized: "Connected")
+        case .notAllowed: String(localized: "Allow", table: "PermissionAccess")
         case .needsAttention: String(localized: "Reconnect")
         case .waiting, .unavailable: nil
         }
@@ -34,10 +36,11 @@ public struct ConnectRowInput: Sendable, Equatable {
     public var needsGuidedSetup: Bool
     public var hasSetupFlow: Bool
     public var bot: ConnectBotInstall?
+    public var allowed: Bool?
 
     public init(
         connection: ConnectAppState, isBusy: Bool = false, authReason: String? = nil, needsGuidedSetup: Bool = false,
-        hasSetupFlow: Bool = false, bot: ConnectBotInstall? = nil
+        hasSetupFlow: Bool = false, bot: ConnectBotInstall? = nil, allowed: Bool? = nil
     ) {
         self.connection = connection
         self.isBusy = isBusy
@@ -45,13 +48,15 @@ public struct ConnectRowInput: Sendable, Equatable {
         self.needsGuidedSetup = needsGuidedSetup
         self.hasSetupFlow = hasSetupFlow
         self.bot = bot
+        self.allowed = allowed
     }
 
     public init(app: ConnectApp, isBusy: Bool = false, bot: ConnectBotInstall? = nil) {
         self.init(
             connection: app.state, isBusy: isBusy, authReason: app.authReason,
             needsGuidedSetup: app.oauthClientEntry == nil && app.setupGuideEntry != nil,
-            hasSetupFlow: app.oauthClientEntry != nil || app.setupGuideEntry != nil || app.isGoogleAds || bot != nil, bot: bot
+            hasSetupFlow: app.oauthClientEntry != nil || app.setupGuideEntry != nil || app.isGoogleAds || bot != nil, bot: bot,
+            allowed: app.allowed
         )
     }
 }
@@ -67,7 +72,7 @@ extension ConnectRowState {
             }
         }
         switch input.connection {
-        case .connected: return .connected
+        case .connected: return input.allowed == false ? .notAllowed : .connected
         case .needsAuthorization: return .needsAttention(reason: ConnectorCardState.cleaned(input.authReason) ?? expiredSignIn)
         case .needsSetup: return input.hasSetupFlow ? .setUp : .unavailable
         case .disconnected: return input.needsGuidedSetup ? .setUp : .connect
@@ -105,6 +110,7 @@ public struct ConnectListRow: Identifiable, Sendable, Equatable {
         case .connect: return issue ?? note ?? String(localized: "Sign in with your account")
         case .setUp: return botSummary ?? String(localized: "One-time setup, about 5 minutes")
         case .connected: return botSummary ?? (app.opensDetails ? app.accountLine ?? "" : String(localized: "Connected"))
+        case .notAllowed: return botSummary ?? String(localized: "Connected")
         case .needsAttention(let reason): return (app.opensDetails ? app.accountLine : nil) ?? reason
         case .waiting(let reason): return reason
         case .unavailable: return note ?? String(localized: "Not available yet")
@@ -113,12 +119,13 @@ public struct ConnectListRow: Identifiable, Sendable, Equatable {
 
     private static func hasProblem(_ state: ConnectRowState, issue: String?) -> Bool {
         if case .needsAttention = state { return true }
-        return issue != nil && state == .connect
+        return issue != nil && (state == .connect || state == .notAllowed)
     }
 
     private static func note(_ state: ConnectRowState, issue: String?, summary: String) -> String? {
         switch state {
         case .connect: issue
+        case .notAllowed: issue ?? summary
         case .unavailable: summary
         default: nil
         }
@@ -127,8 +134,8 @@ public struct ConnectListRow: Identifiable, Sendable, Equatable {
     private static func isOnDesk(_ state: ConnectRowState, app: ConnectApp) -> Bool {
         switch state {
         case .connected, .needsAttention: true
-        case .waiting: app.state == .connected || app.state == .needsAuthorization
-        case .connect, .setUp, .unavailable: false
+        case .waiting: (app.state == .connected && app.allowed != false) || app.state == .needsAuthorization
+        case .connect, .setUp, .unavailable, .notAllowed: false
         }
     }
 

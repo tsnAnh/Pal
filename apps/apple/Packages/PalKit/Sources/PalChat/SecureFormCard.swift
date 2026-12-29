@@ -6,12 +6,16 @@ public struct SecureFormCard: Sendable, Hashable {
         case submitted
         case cancelled
         case expired
+        case allowed
+        case denied
 
         init(_ status: SecureFormStatus) {
             switch status {
             case .submitted: self = .submitted
             case .cancelled: self = .cancelled
             case .expired: self = .expired
+            case .allowed: self = .allowed
+            case .denied: self = .denied
             }
         }
     }
@@ -51,6 +55,7 @@ public struct SecureFormCard: Sendable, Hashable {
             title: request.title,
             subject: request.serviceName ?? request.service ?? request.title,
             site: request.site,
+            service: request.service,
             outcome: outcome,
             entries: entries,
             time: time
@@ -68,6 +73,7 @@ public struct SecureFormRecord: Sendable, Hashable {
     public var title: String
     public var subject: String
     public var site: String?
+    public var service: String?
     public var outcome: SecureFormCard.Outcome
     public var entries: [Entry]
     public var time: Date?

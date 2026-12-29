@@ -35,6 +35,12 @@ final class MacShell {
         )
     }
 
+    func followSettingsRequest(of router: AppRouter) {
+        guard let destination = router.settingsDestination else { return }
+        openSettings(destination)
+        if destination == .apps { appsRequest = router.appsRequest }
+    }
+
     func openSettings(_ destination: SettingsDestination) {
         settingsPage = destination.macPage
         if destination == .importMemory { pendingImportMemory = true }

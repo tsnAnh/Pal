@@ -20,7 +20,7 @@ public actor ReportOutbox {
     private var items: [String: StoredReport] = [:]
     private var loaded = false
     private var flushing = false
-    private var polling = false
+    private var statusPass: Task<Void, Never>?
 
     public init(directory: URL, accountID: String, call: @escaping Call, now: @escaping @Sendable () -> Date = { Date() }) {
         store = ReportDiskStore(directory: directory)
@@ -79,10 +79,17 @@ public actor ReportOutbox {
     }
 
     public func refreshStatuses() async {
+        let previous = statusPass
+        let pass = Task {
+            await previous?.value
+            await pollStatuses()
+        }
+        statusPass = pass
+        await pass.value
+    }
+
+    private func pollStatuses() async {
         load()
-        guard !polling else { return }
-        polling = true
-        defer { polling = false }
         let due = reports().filter { $0.delivery.isSent && !$0.expired && $0.firstSeen[ReportState.newBuild.rawValue] == nil }
         for report in due {
             guard let number = report.delivery.number else { continue }

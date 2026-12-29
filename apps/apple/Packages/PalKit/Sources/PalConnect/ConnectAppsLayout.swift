@@ -97,7 +97,7 @@ public enum ConnectAppsLayout {
         case .thisDevice:
             return device.count > 0 ? [ConnectSection(kind: .thisDevice, title: device.title, total: device.count)] : []
         case .all:
-            return grouped(rows.filter { !$0.isOnDesk }, categories: categories)
+            return grouped(rows.filter { !$0.isOnDesk && $0.state != .notAllowed }, categories: categories)
         case .category(let name):
             return grouped(rows.filter { !$0.isOnDesk && $0.category == name }, categories: categories)
         }

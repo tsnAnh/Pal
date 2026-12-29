@@ -9,7 +9,7 @@ struct UsageHero: View {
     private var tone: PalTone { headline.meter.isExhausted ? .bad : .warning }
 
     private var detail: String {
-        let parts = [headline.meter.title, headline.meter.resetText(now: now)].compactMap { $0 }
+        let parts = [headline.meter.displayTitle(), headline.meter.resetText(now: now)].compactMap { $0 }
         return parts.joined(separator: ". ") + "."
     }
 

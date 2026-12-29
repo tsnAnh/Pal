@@ -44,7 +44,7 @@ enum ReportCopy {
     static func detail(_ line: ReportProgress.Line, zone: TimeZone = .current, locale: Locale = .current) -> String? {
         guard line.status != .pending else { return nil }
         let time = line.at.map { time($0, zone: zone, locale: locale) }
-        if line.step == .fixing, let time { return String(localized: "Started \(time)") }
+        if line.step == .fixing, let time { return DateSentence.started(time) }
         let note = line.note.map { $0.prefix(1).lowercased() + $0.dropFirst() }
         let parts = [time, note].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")

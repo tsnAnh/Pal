@@ -347,11 +347,11 @@ struct UserQuoteBlock: View {
 }
 
 enum ChatTimestamp {
-    static func label(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func label(for date: Date, now: Date = Date(), calendar: Calendar = .current, bundle: Bundle = .main) -> String {
         let time = ClockTime.label(for: date)
-        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today \(time)") }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today \(time)", table: "DateWords", bundle: bundle) }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return String(localized: "Yesterday \(time)")
+            return String(localized: "Yesterday \(time)", table: "DateWords", bundle: bundle)
         }
         if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)), date >= weekAgo {
             return "\(date.formatted(.dateTime.weekday(.wide))) \(time)"

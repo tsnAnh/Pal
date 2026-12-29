@@ -88,7 +88,10 @@ final class SettingsHub {
     }
 
     var availability: SettingsAvailability {
-        SettingsAvailability(notificationsOn: notifications.isOn, codemodeSupported: codemode.phase != .hidden)
+        SettingsAvailability(
+            notificationsOn: notifications.isOn, codemodeSupported: codemode.phase != .hidden,
+            connectorAccessSupported: connection.supportsConnectorAccess
+        )
     }
 
     func refresh() async {

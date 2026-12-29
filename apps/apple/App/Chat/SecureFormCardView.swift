@@ -7,12 +7,18 @@ struct SecureFormCardView: View {
     let card: SecureFormCard
     let botName: String
     let botID: String
+    let botProfile: String?
+    let answer: @MainActor (ConnectorDecision) async throws -> ConnectorAnswerStatus
     let submit: (SecureFormSubmission) async throws -> SecureFormSubmitStatus
     let cancel: () async throws -> SecureFormCancelStatus
 
     var body: some View {
         ModelHost({ SecureFormModel(request: card.request) }, content: { form in
-            SecureFormBody(form: form, botName: botName, botID: botID, submit: submit, cancel: cancel)
+            if form.kind == .permission {
+                SecureFormPermissionView(form: form, botName: botName, botProfile: botProfile, answer: answer)
+            } else {
+                SecureFormBody(form: form, botName: botName, botID: botID, submit: submit, cancel: cancel)
+            }
         })
     }
 }

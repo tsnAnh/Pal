@@ -86,6 +86,7 @@ extension SettingsPage where Trailing == EmptyView {
 struct FailureCard: View {
     let message: String
     let identifier: String
+    var retryTitle = String(localized: "Try Again")
     let retry: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -97,7 +98,7 @@ struct FailureCard: View {
                     .hermesText(.rowTitle)
                     .foregroundStyle(Color(theme.palette.textSecondary))
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Try Again", action: retry)
+                Button(retryTitle, action: retry)
                     .glassButtonStyle()
                     .accessibilityIdentifier("\(identifier)-retry")
             }

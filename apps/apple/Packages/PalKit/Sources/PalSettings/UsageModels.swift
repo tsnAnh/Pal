@@ -25,8 +25,19 @@ public struct UsageMeter: Identifiable, Sendable, Equatable, Codable {
 
     public var isExhausted: Bool { usedPercent >= 100 }
 
-    public func resetText(now: Date) -> String? {
-        resetsAt.map { UsageClock.resetText(until: $0, now: now) }
+    public func resetText(now: Date, bundle: Bundle = .main) -> String? {
+        resetsAt.map { UsageClock.resetText(until: $0, now: now, bundle: bundle) }
+    }
+
+    public func displayTitle(bundle: Bundle = .main) -> String {
+        switch title {
+        case "Session usage limit": dateWords("Session usage limit", bundle)
+        case "Weekly usage limit": dateWords("Weekly usage limit", bundle)
+        case "Daily usage limit": dateWords("Daily usage limit", bundle)
+        case "Monthly usage limit": dateWords("Monthly usage limit", bundle)
+        case "Hourly usage limit": dateWords("Hourly usage limit", bundle)
+        default: title
+        }
     }
 
     private static let limitWindows: Set<String> = ["Session", "Weekly", "Daily", "Monthly", "Hourly"]
@@ -42,18 +53,19 @@ public enum UsageClock {
             ?? (try? Date.ISO8601FormatStyle().parse(text))
     }
 
-    public static func resetText(until date: Date, now: Date) -> String {
+    public static func resetText(until date: Date, now: Date, bundle: Bundle = .main) -> String {
         let seconds = date.timeIntervalSince(now)
-        guard seconds >= 60 else { return "Resets soon" }
+        guard seconds >= 60 else { return dateWords("Resets soon", bundle) }
         let minutes = Int((seconds / 60).rounded(.up))
-        if minutes < 60 { return "Resets in \(count(minutes, "minute"))" }
+        if minutes < 60 {
+            return minutes == 1 ? dateWords("Resets in \(minutes) minute", bundle) : dateWords("Resets in \(minutes) minutes", bundle)
+        }
         let hours = Int(seconds / 3600)
-        if hours < 24 { return "Resets in \(count(hours, "hour"))" }
-        return "Resets in \(count(hours / 24, "day"))"
-    }
-
-    public static func count(_ value: Int, _ unit: String) -> String {
-        "\(value) \(unit)\(value == 1 ? "" : "s")"
+        if hours < 24 {
+            return hours == 1 ? dateWords("Resets in \(hours) hour", bundle) : dateWords("Resets in \(hours) hours", bundle)
+        }
+        let days = hours / 24
+        return days == 1 ? dateWords("Resets in \(days) day", bundle) : dateWords("Resets in \(days) days", bundle)
     }
 }
 
@@ -68,21 +80,29 @@ public struct UsageSpend: Sendable, Equatable, Codable {
         tokens = spend.inputTokens + spend.outputTokens
     }
 
-    public var title: String { "Spend, last \(UsageClock.count(periodDays, "day"))" }
+    public var title: String { title(bundle: .main) }
 
-    public func valueText(locale: Locale = .current) -> String {
+    public func title(bundle: Bundle) -> String {
+        periodDays == 1 ? dateWords("Spend, last \(periodDays) day", bundle) : dateWords("Spend, last \(periodDays) days", bundle)
+    }
+
+    public func valueText(locale: Locale = .current, bundle: Bundle = .main) -> String {
         if let usd {
             let price = FloatingPointFormatStyle<Double>.Currency(code: "USD", locale: locale)
             return usd > 0 && usd < 0.01 ? "<\(0.01.formatted(price))" : usd.formatted(price)
         }
-        return tokens == 0 ? "No usage" : "\(Self.compact(tokens)) tokens"
+        return tokens == 0 ? dateWords("No usage", bundle) : Self.tokenText(tokens, bundle: bundle)
     }
 
     public var hasActivity: Bool { tokens > 0 || (usd ?? 0) > 0 }
 
     public var detailText: String? {
         guard usd != nil, tokens > 0 else { return nil }
-        return "\(Self.compact(tokens)) tokens"
+        return Self.tokenText(tokens, bundle: .main)
+    }
+
+    private static func tokenText(_ tokens: Int, bundle: Bundle) -> String {
+        dateWords("\(compact(tokens)) tokens", bundle)
     }
 
     private static func compact(_ tokens: Int) -> String {
@@ -198,4 +218,8 @@ extension UsageMeter {
     public static func percentText(for percent: Double) -> String {
         UsageMeter(window: SettingsWire.UsageWindow(label: "", usedPercent: percent), accountID: "").percentText
     }
+}
+
+func dateWords(_ key: String.LocalizationValue, _ bundle: Bundle) -> String {
+    String(localized: key, table: "DateWords", bundle: bundle)
 }

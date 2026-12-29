@@ -22,4 +22,20 @@ extension ChatSession {
             promptID: card.promptID
         )
     }
+
+    public func answerPermission(_ card: SecureFormCard, decision: ConnectorDecision) async throws -> ConnectorAnswerStatus {
+        guard case .live = phase, let sessionID = transcript.sessionID else { throw ChatError.notConnected }
+        // The method takes no profile param, so only a socket bound to this bot reaches its authority.
+        let connection = try await connector.connect(profile: profile)
+        do {
+            let api = SessionAPI(connection: connection, profile: profile)
+            _ = try await api.resume(sessionID: sessionID, omitMessages: true)
+            let status = try await api.answerPermission(sessionID: sessionID, promptID: card.promptID, decision: decision)
+            await connection.close()
+            return status
+        } catch {
+            await connection.close()
+            throw error
+        }
+    }
 }

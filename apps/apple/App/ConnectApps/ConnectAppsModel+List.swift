@@ -27,7 +27,9 @@ extension ConnectAppsModel {
 
     func performRowAction(_ app: ConnectApp, state: ConnectRowState) {
         guard state.actionTitle != nil else { return }
-        if app.isT3Code, state != .connected {
+        if state == .notAllowed {
+            Task { await allow(app) }
+        } else if app.isT3Code, state != .connected {
             openT3Code()
         } else if app.isShopify, state != .connected {
             openShopify()
@@ -59,6 +61,19 @@ extension ConnectAppsModel {
         openDetails(app)
     }
 
+    func land(on appID: String?, setup: AppsSetupRequest?) {
+        guard let setup, setup.isPending, let app = catalog.apps.first(where: { $0.id == appID }) else {
+            openDetails(appID: appID)
+            return
+        }
+        setup.consume()
+        let state = listRow(for: app).state
+        switch state {
+        case .connect, .setUp, .needsAttention: performRowAction(app, state: state)
+        case .connected, .notAllowed, .waiting, .unavailable: openDetails(app)
+        }
+    }
+
     func closeDetails() {
         details = nil
         releaseUnusedDetailsModels()
@@ -83,5 +98,25 @@ extension ConnectAppsModel {
         } else {
             performRowAction(entry.app, state: entry.row.state)
         }
+    }
+}
+
+extension ConnectAppsModel {
+    func allow(_ app: ConnectApp) async {
+        guard case .catalog(let entry) = app.source, !busy.contains(app.id) else { return }
+        busy.insert(app.id)
+        failures[app.id] = nil
+        defer { busy.remove(app.id) }
+        do {
+            try await access.setAllowed(true, connector: entry.slug, bot: profile ?? "default")
+        } catch {
+            fail(app, String(localized: "Couldn't allow \(app.name). Try again.", table: "PermissionAccess"))
+            return
+        }
+        await reload()
+    }
+
+    func setAccess(_ allowed: Bool, bot: String, in grants: ConnectorGrantsModel) async {
+        if await grants.setAllowed(allowed, bot: bot), bot == (profile ?? "default") { await reload() }
     }
 }

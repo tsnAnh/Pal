@@ -11,6 +11,11 @@ struct LiveChatConnector: ChatConnector {
         guard let connector = await connection.chatConnector else { throw PalClientError.notSignedIn }
         return try await connector.connect()
     }
+
+    func connect(profile: String) async throws -> GatewayConnection {
+        guard let connector = await connection.chatConnector else { throw PalClientError.notSignedIn }
+        return try await connector.connect(profile: profile)
+    }
 }
 
 struct BotLink: Sendable {

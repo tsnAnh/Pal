@@ -84,17 +84,13 @@ final class GatewayServiceModel {
         switch notice {
         case .restarted(let date)?:
             if let date {
-                String(localized: "Pal restarted. Running since \(date.formatted(date: .omitted, time: .shortened)).")
+                DateSentence.restarted(runningSince: date.formatted(date: .omitted, time: .shortened))
             } else {
                 String(localized: "Pal restarted.")
             }
         case .restarting?: String(localized: "Pal is restarting. Check again in a moment.")
         case .didNotReturn(let seconds, let lastError)?:
-            if let lastError {
-                String(localized: "Pal did not come back after \(seconds) seconds. Last error: \(lastError).")
-            } else {
-                String(localized: "Pal did not come back after \(seconds) seconds.")
-            }
+            DateSentence.didNotReturn(seconds: seconds, lastError: lastError)
         case .installed?: String(localized: "Pal will now start automatically when you sign in.")
         case .busy(let reason)?, .unavailable(let reason)?, .failure(let reason)?: reason
         case nil: nil

@@ -21,6 +21,7 @@ from swift_files import swift_files
 
 ALLOWLIST = {
     "App/Chat/ChatDeskCardView.swift": "held-draft approval for an outbound Slack send; the held-draft-approval-ui unit moves it to the question form",
+    "App/Chat/SecureFormPermissionView.swift": "owner-approved permission card for per-bot connector access",
 }
 CARD_DIR = "App/Chat"
 APP_DIRS = ("App", "Packages")

@@ -42,7 +42,7 @@ struct ReportPreviewContent: View {
         ReportCard(identifier: "reportPreviewRows") {
             if let preview {
                 if preview.rows.isEmpty {
-                    ReportFactRow(title: String(localized: "Nothing recorded yet"), text: String(localized: "Pal keeps the last two minutes of what happened."))
+                    ReportFactRow(title: String(localized: "Nothing recorded yet"), text: DateSentence.reportWindow())
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(preview.rows) { row in

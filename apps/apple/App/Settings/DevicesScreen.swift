@@ -204,7 +204,7 @@ private struct DeviceDetailContent: View {
         VStack(alignment: .leading, spacing: PalMetrics.cardGap) {
             SettingsCard(identifier: "deviceDetailCard") {
                 SettingsValueRow("Type", value: device.kindLabel, identifier: "deviceDetailType")
-                SettingsValueRow("Status", value: device.statusText(now: Date()), identifier: "deviceDetailStatus")
+                SettingsValueRow(DateSentence.statusLabel(), value: device.statusText(now: Date()), identifier: "deviceDetailStatus")
             }
             if !device.isThisDevice {
                 SettingsCard(identifier: "deviceRemoveCard") {

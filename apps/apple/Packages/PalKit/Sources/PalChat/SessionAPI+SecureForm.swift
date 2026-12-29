@@ -22,4 +22,13 @@ extension SessionAPI {
         let result = try await call(SecureFormWire.cancelMethod, params.objectValue ?? [:])
         return SecureFormWire.cancelStatus(result)
     }
+
+    public func answerPermission(sessionID: String, promptID: String, decision: ConnectorDecision) async throws -> ConnectorAnswerStatus {
+        let params: JSONValue = ["session_id": .string(sessionID), "prompt_id": .string(promptID), "decision": .string(decision.rawValue)]
+        let result = try await connection.call(ConnectorAccessWire.answerMethod, params: params)
+        guard let status = result["status"]?.stringValue.flatMap(ConnectorAnswerStatus.init(rawValue:)) else {
+            throw ChatError.unexpectedResponse(method: ConnectorAccessWire.answerMethod)
+        }
+        return status
+    }
 }

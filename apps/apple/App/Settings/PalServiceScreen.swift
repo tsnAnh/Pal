@@ -60,7 +60,7 @@ struct PalServiceScreen: View {
     private var heroLines: [String] {
         var lines: [String] = []
         if let since = model.info?.startedAt {
-            lines.append(String(localized: "Running since \(Self.sinceStyle.format(since))"))
+            lines.append(DateSentence.runningSince(Self.sinceStyle.format(since)))
         }
         lines.append(hub.connection.gatewayHost)
         return lines

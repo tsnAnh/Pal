@@ -30,7 +30,10 @@ public enum ConnectDesk {
         let app = listed.applying(t3Reach: context.t3Reach)
         let bot = app.isBotApp ? context.bot : nil
         let state = ConnectRowState.resolve(ConnectRowInput(app: app, isBusy: context.busy.contains(app.id), bot: bot))
-        return ConnectListRow(app: app, state: state, problem: context.failures[app.id], botSummary: botSummary(bot, botName: context.botName))
+        let summary = state == .notAllowed
+            ? String(localized: "Connected, \(context.botName) doesn’t have permission yet", table: "PermissionAccess")
+            : botSummary(bot, botName: context.botName)
+        return ConnectListRow(app: app, state: state, problem: context.failures[app.id], botSummary: summary)
     }
 
     public static func entries(in catalog: ConnectCatalog, context: ConnectDeskContext) -> [ConnectDeskEntry] {

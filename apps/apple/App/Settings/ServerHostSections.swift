@@ -40,7 +40,7 @@ struct ServerHealthSection: View {
             SettingsValueRow("Python", value: health.pythonVersion ?? ServerHostCopy.unknown, identifier: "serverHealthPython")
             SettingsValueRow("System", value: health.platform ?? ServerHostCopy.unknown, identifier: "serverHealthSystem")
             SettingsValueRow("Free disk space", value: disk(health), identifier: "serverHealthDisk")
-            SettingsValueRow("Computer uptime", value: uptime(health.hostUptimeSeconds), identifier: "serverHealthUptime")
+            SettingsValueRow(DateSentence.uptimeLabel(), value: uptime(health.hostUptimeSeconds), identifier: "serverHealthUptime")
             SettingsValueRow("Profiles", value: count(health.profileCount), identifier: "serverHealthProfiles")
             SettingsValueRow("Running gateways", value: count(health.runningGatewayCount), identifier: "serverHealthGateways")
         }
@@ -81,12 +81,12 @@ struct ServerHealthSection: View {
     }
 
     private func uptime(_ seconds: Int64?) -> String {
-        guard let seconds else { return ServerHostCopy.unknown }
+        guard let seconds else { return DateSentence.unknownUptime() }
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.day, .hour, .minute]
         formatter.unitsStyle = .abbreviated
         formatter.maximumUnitCount = 2
-        return formatter.string(from: TimeInterval(max(seconds, 60))) ?? ServerHostCopy.unknown
+        return formatter.string(from: TimeInterval(max(seconds, 60))) ?? DateSentence.unknownUptime()
     }
 
     private func count(_ value: Int?) -> String {

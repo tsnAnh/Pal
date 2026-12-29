@@ -95,7 +95,7 @@ public actor ChatSession: OutboxSubmitter {
 
     private nonisolated let updateHub = StreamHub<ChatUpdate>(capacity: 64)
     private nonisolated let failureHub = StreamHub<ChatTerminalFailure>(capacity: 4)
-    private let connector: any ChatConnector
+    let connector: any ChatConnector
     private let resolver: BotChatResolver
     let diagnostics: Diagnostics
     let blackBox: BlackBox?

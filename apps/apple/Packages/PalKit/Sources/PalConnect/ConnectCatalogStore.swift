@@ -9,7 +9,7 @@ public struct ConnectCatalogSnapshot: Codable, Sendable, Equatable {
 
     private static let connectorKeys: Set<String> = [
         "slug", "name", "category", "icon", "method", "verified", "status", "notes", "featured", "accounts", "description",
-        "source", "sign_in", "multi_account", "mcp_url", "setup_guide", "setup_progress",
+        "source", "sign_in", "multi_account", "mcp_url", "setup_guide", "setup_progress", "allowed",
     ]
     private static let presetKeys: Set<String> = [
         "name", "description", "connector_slug", "installed", "enabled", "requires", "needs_auth_reason", "setup",

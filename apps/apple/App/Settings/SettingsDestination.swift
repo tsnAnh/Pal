@@ -47,6 +47,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 struct SettingsAvailability: Equatable {
     var notificationsOn: Bool
     var codemodeSupported: Bool
+    var connectorAccessSupported: Bool
 }
 
 enum SettingsPresentation {
@@ -64,6 +65,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
     case account
     case changePassword
     case apps
+    case appAccess
     case usage
     case botModels
     case modelProviders
@@ -97,6 +99,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .account: String(localized: "Account")
         case .changePassword: ChangePasswordCopy.title
         case .apps: String(localized: "Apps")
+        case .appAccess: String(localized: "App permissions", table: "PermissionAccess")
         case .usage: String(localized: "Usage")
         case .botModels: String(localized: "Bot models")
         case .modelProviders: String(localized: "Model providers")
@@ -140,6 +143,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .account: "person"
         case .changePassword: "lock.rotation"
         case .apps: "square.grid.2x2"
+        case .appAccess: "checkmark.shield"
         case .usage: "chart.bar"
         case .botModels: "cpu"
         case .modelProviders: "cube"
@@ -170,7 +174,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
     var group: SettingsGroup {
         switch self {
         case .general, .account, .changePassword: .you
-        case .apps, .usage, .botModels, .modelProviders, .speechMemory, .importMemory, .timeZone, .codemode: .bots
+        case .apps, .appAccess, .usage, .botModels, .modelProviders, .speechMemory, .importMemory, .timeZone, .codemode: .bots
         case .botComputer, .vault, .hostUpdate, .hermesService, .publicAccess, .hostKit, .claudeLogin, .githubToken, .devices: .server
         case .notifications, .botNotifications, .appearance, .shortcuts, .updates: .device
         case .feedback, .diagnostics, .dataSharing: .help
@@ -197,6 +201,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .account: [String(localized: "Password"), String(localized: "Sign Out"), String(localized: "Photo"), String(localized: "Name")]
         case .changePassword: [String(localized: "Password")]
         case .apps: [String(localized: "Connect apps"), String(localized: "Connectors"), String(localized: "Skills"), String(localized: "Integrations")]
+        case .appAccess: [String(localized: "Permissions"), String(localized: "Connectors"), String(localized: "Allow")]
         case .usage: [String(localized: "Billing"), String(localized: "Limits"), String(localized: "Plan")]
         case .botModels: [String(localized: "Model"), String(localized: "Reasoning effort")]
         case .modelProviders: [String(localized: "Providers"), String(localized: "Model"), String(localized: "API key")]
@@ -279,6 +284,7 @@ extension SettingsDestination {
         switch self {
         case .botNotifications: availability.notificationsOn
         case .codemode: availability.codemodeSupported
+        case .appAccess: availability.connectorAccessSupported
         default: true
         }
     }
@@ -310,7 +316,7 @@ extension SettingsDestination {
     }
 
     private static let macSidebarOrder: [SettingsDestination] = [
-        .general, .account, .apps, .modelProviders, .claudeLogin, .botModels, .speechMemory, .usage, .botComputer, .vault,
+        .general, .account, .apps, .appAccess, .modelProviders, .claudeLogin, .botModels, .speechMemory, .usage, .botComputer, .vault,
         .hermesService, .hostUpdate, .hostKit, .githubToken, .codemode, .publicAccess, .botNotifications, .updates, .shortcuts,
         .diagnostics, .feedback,
     ]

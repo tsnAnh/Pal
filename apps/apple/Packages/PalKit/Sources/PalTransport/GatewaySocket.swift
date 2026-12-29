@@ -25,6 +25,7 @@ actor GatewaySocket {
     private var anchored = false
     private var idleClose: Task<Void, Never>?
     private nonisolated let closure = Mutex<GatewayCloseReason?>(nil)
+    private nonisolated let sendFailure = Mutex(false)
     private nonisolated let negotiated = Mutex<JSONValue?>(nil)
     private nonisolated let clarifyBatch = Mutex<Bool?>(nil)
 
@@ -53,6 +54,10 @@ actor GatewaySocket {
     }
 
     nonisolated var closeReason: GatewayCloseReason? { closure.withLock { $0 } }
+
+    private static let sendFailureGrace = Duration.seconds(2)
+
+    nonisolated var isUsable: Bool { closeReason == nil && !sendFailure.withLock { $0 } }
 
     nonisolated var negotiatedRuntime: JSONValue? { negotiated.withLock { $0 } }
 
@@ -114,7 +119,7 @@ actor GatewaySocket {
 
     @discardableResult
     func attach() -> Bool {
-        guard closeReason == nil else { return false }
+        guard isUsable else { return false }
         idleClose?.cancel()
         idleClose = nil
         leases += 1
@@ -206,7 +211,16 @@ actor GatewaySocket {
         do {
             try await task.send(.string(frame))
         } catch {
-            fail(id, with: GatewayTransportError.closed(closeReason ?? .lost))
+            sendFailed(id)
+        }
+    }
+
+    func sendFailed(_ id: Int) {
+        sendFailure.withLock { $0 = true }
+        fail(id, with: GatewayTransportError.closed(closeReason ?? .lost))
+        Task {
+            try? await Task.sleep(for: Self.sendFailureGrace)
+            abort()
         }
     }
 

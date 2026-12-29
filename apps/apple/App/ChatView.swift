@@ -32,6 +32,7 @@ struct ChatView: View {
                 router.push(.computer(botName: name))
                 return true
             })
+            .environment(\.openBotApps, { profile, service in router.openAppSetup(profile: profile, service: service) })
             .environment(\.openRoutine) { router.push(.routines(botName: model.bot.name, focus: $0)) }
             .palFloatingBottomBar {
                 ChatBottomBar(
