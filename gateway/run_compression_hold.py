@@ -17,6 +17,8 @@ import logging
 import time
 from typing import Any
 
+from gateway.turn_move import compaction_deferred
+
 logger = logging.getLogger(__name__)
 
 # Matches the hygiene inline wait's short poll: a /stop is never stuck behind a long sleep.
@@ -26,6 +28,8 @@ _POLL_SECONDS = 0.25
 async def hold_for_inflight_compression(runner: Any, session_key: str, run_generation: int) -> bool:
     """Wait while another compression holds this session's lock; False when /stop or /new
     displaced the turn during the wait (the caller drops it), True to start the turn."""
+    if compaction_deferred(runner, session_key):
+        return True
     started = time.monotonic()
     # The first check runs on every fresh turn and waits on the session-store lock, so it shares the
     # hold's deadline too; the budget read overlaps it instead of adding to each message's latency.

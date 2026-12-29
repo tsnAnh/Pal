@@ -139,6 +139,8 @@ async def apply_chat_compress(authority, ref, owner, live, params, *, principal_
                 return _result(row, 'noop', before_id=before_id, after_id=before_id,
                                count=len(messages), lines=[t('gateway.compress.not_enough')])
 
+            logger.info('Messages of chat %s wait until this /compress ends: it rewrites the transcript under '
+                        'the lock their turns are claimed with', before_id)
             try:
                 outcome = await runner._run_manual_compression_outcome(
                     live.source, session_entry, history, request)

@@ -11,6 +11,7 @@ import functools
 import logging
 import threading
 
+from agent.compression_yield import wait_for_move
 from agent.session_activity import ActivityProvenance, compaction_persists_session_activity
 
 # Same logger name as the origin module so log records / caplog filters are unchanged.
@@ -228,7 +229,14 @@ def _rebind_caller_session_context(agent) -> None:
 class CompressionFacadeMixin:
     """``_compress_context`` (see module docstring)."""
 
-    def _compress_context(
+    def _compress_context(self, messages: list, system_message: str, **options) -> tuple:
+        """``_compress_attempt``, run again once a turn it gave way for has left its chat."""
+        while True:
+            result = self._compress_attempt(messages, system_message, **options)
+            if not wait_for_move(self, result[0]):
+                return result
+
+    def _compress_attempt(
         self, messages: list, system_message: str, *, approx_tokens: int | None = None, task_id: str = "default",
         focus_topic: str | None = None, force: bool = False, bypass_cooldown: bool = False,
         defer_context_engine_notification: bool = False, commit_fence=None, verbatim_tail: list | None = None,
@@ -253,6 +261,13 @@ class CompressionFacadeMixin:
             resolve_context_compression_timeouts,
         )
         reset_context_compression_timeout_outcome(self)
+        # Before a fence exists: a skipped attempt must not look like one that can give way.
+        deferred = vars(self).get("compaction_deferred")
+        if not force and not bypass_cooldown and deferred is not None and deferred():
+            self._compression_blocked_transient = "a person is waiting"
+            logger.info("Skipping automatic compression of %s: a person is waiting and the history is being "
+                        "compressed beside this turn", self.session_id or "none")
+            return messages, self._cached_system_prompt or system_message
         from agent.portal_tags import (
             get_affinity_scope, get_conversation_context, reset_affinity_scope, reset_conversation_context,
             set_affinity_scope, set_conversation_context,

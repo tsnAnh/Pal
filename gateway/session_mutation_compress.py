@@ -2,10 +2,12 @@
 import asyncio
 import json
 import logging
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
 from agent.prepared_compaction import PreparedCompaction, hand_over
+from gateway.turn_move import person_waits
 from persistence.core.errors import AuthorityRefusal
 
 logger = logging.getLogger(__name__)
@@ -112,7 +114,17 @@ async def prepare_compress(authority, live, payload, prepared):
             if not any(m.get('_compressed_summary') for m in compressed):
                 return None, compressor
             return rejoin_compressed_head_and_tail(compressed, tail), compressor
-    compressed, compressor = await asyncio.to_thread(summarize)
+    summarizing = asyncio.ensure_future(asyncio.to_thread(summarize))
+    owner_id = next((sid for sid, mounted in authority.sessions.items() if mounted is live), None)
+    while owner_id is not None and not summarizing.done():
+        await asyncio.wait({summarizing}, timeout=0.05)
+        if not summarizing.done() and await person_waits(authority, owner_id):
+            # The receipt is fenced on the revision the next turn moves, so this summary cannot be kept.
+            summarizing.add_done_callback(partial(_discard_summary, owner, snapshot['target'], messages))
+            logger.info('Compression of %s stops and its summary is discarded: a message is waiting',
+                        snapshot['target'])
+            raise AuthorityRefusal('session_busy', detail='compression stopped for a waiting message')
+    compressed, compressor = await summarizing
     owner.context_compressor = compressor
     owner.owned = resident is None and not isinstance(compressor, ContextCompressor)
     # The same report every native /compress prints ("Compressed: N → M messages").
@@ -137,6 +149,16 @@ async def prepare_compress(authority, live, payload, prepared):
     # with boundary_reason="compression"), as the agent path does after its own commit.
     return dict(prepared, messages=compressed, summary=summary, post_compaction=hook, engine_owner=owner,
                 in_place=is_truthy_value(options.get('in_place'), default=True))
+
+
+def _discard_summary(owner, session_id, messages, summarizing):
+    """End the one-off engine of a summary nobody will commit."""
+    if summarizing.cancelled() or summarizing.exception() is not None:
+        return
+    owner.context_compressor = engine = summarizing.result()[1]
+    from agent.context_compressor import ContextCompressor
+    if not isinstance(engine, ContextCompressor):
+        _end_engine(owner, session_id, messages)
 
 
 def _adopt_resident_prepared_summary(resident, compressor, session_id):

@@ -27,6 +27,7 @@ from gateway.session import (
 )
 from gateway.session_transcript import TranscriptReadError
 from gateway.turn_context import TurnContext
+from gateway.turn_move import compaction_deferred, defer_compaction
 from gateway.turn_lease import DEFAULT_LEASE_WAIT, TurnLeaseTimeoutError
 from hermes_constants import get_hermes_home_override
 from pathlib import Path
@@ -246,6 +247,11 @@ class GatewayTurnHygieneMixin:
                     )
                     _needs_compress = False
 
+        if _needs_compress and compaction_deferred(self, session_key):
+            logger.info("Session hygiene: skipping compression for %s; a person is waiting and the history "
+                        "is being compressed beside this turn", session_entry.session_id)
+            _needs_compress = False
+
         if _needs_compress and await self._session_has_compression_in_flight(session_key):
             # A prior compression still holds the durable lock (e.g. a shielded worker left by /stop):
             # another attempt would wait up to 600s behind a commit the fence will refuse.
@@ -264,7 +270,7 @@ class GatewayTurnHygieneMixin:
             )
         return self._HygienePlan(_needs_compress, _approx_tokens, _msg_count, _warn_token_threshold)
 
-    async def _hmwa_hygiene_wait_for_summary(self, attempt, hs, session_entry):
+    async def _hmwa_hygiene_wait_for_summary(self, attempt, hs, session_entry, person_waits=lambda: False):
         """Progress-aware inline wait for the detached hygiene compressor. Returns the compressed
         transcript; raises ``HygieneTurnHoldExceeded`` (turn-hold budget) or
         ``asyncio.TimeoutError`` (idle/ceiling/fence cancel) for the caller's handlers. Idle timeout
@@ -275,6 +281,9 @@ class GatewayTurnHygieneMixin:
         while True:
             if fence.is_cancelled:
                 raise TimeoutError
+            if person_waits():
+                attempt.gave_way = True
+                raise HygieneTurnHoldExceeded("a person's message is waiting")
             # Charge the idle budget from the LAST PROGRESS event, else silence can approach 2x timeout.
             _hyg_waited = time.monotonic() - attempt.wait_started
             _ceiling = effective_ceiling(fence, hs.total_ceiling_seconds, attempt.wait_started)
@@ -342,6 +351,10 @@ class GatewayTurnHygieneMixin:
         _compressed, _ = await attempt.future
         return _compressed
 
+    def _person_waits_on(self, session_key: str) -> bool:
+        state = self._peek_session_state(session_key)
+        return state is not None and state.turn.move_wanted.is_set()
+
     def _hmwa_hygiene_defer_cleanup(self, attempt, context):
         """Hand the agent's cleanup to the still-running worker future and mark it deferred."""
         self._defer_agent_cleanup_until_future_done(attempt.future, attempt.agent, context=context)
@@ -392,6 +405,8 @@ class GatewayTurnHygieneMixin:
         fence = attempt.commit_fence
         _hyg_keep_admission = bool(getattr(fence, "commit_watermark_fenced", False)) and not fence.is_cancelled
         if _hyg_keep_admission:
+            if attempt.gave_way:
+                defer_compaction(self, session_key, attempt.future)
             self._hmwa_hygiene_defer_cleanup(attempt, "session hygiene turn-hold")
             # NO retry-after here (it would also block the agent-side preflight compressor); spacing
             # comes from the durable compression lock. The done-callback records the flat retry-after
@@ -452,7 +467,7 @@ class GatewayTurnHygieneMixin:
             "proceeding without compression this turn%s",
             session_entry.session_id, time.monotonic() - attempt.wait_started, _log_suffix,
         )
-        if status_notices_enabled(self._chat_display_config(source), source.platform):
+        if not attempt.gave_way and status_notices_enabled(self._chat_display_config(source), source.platform):
             await self._hmwa_hygiene_notify(
                 source, attempt.meta, t("gateway.compress.turnhold_deferred"), "compression-turnhold notice",
             )
@@ -793,7 +808,8 @@ class GatewayTurnHygieneMixin:
             self._track_deferred_agent_worker(attempt.future, _hyg_agent)
             attempt.wait_started = time.monotonic()
             try:
-                _compressed = await self._hmwa_hygiene_wait_for_summary(attempt, hs, session_entry)
+                _compressed = await self._hmwa_hygiene_wait_for_summary(
+                    attempt, hs, session_entry, lambda: self._person_waits_on(_quick_key))
             except HygieneTurnHoldExceeded as exc:
                 _compressed = await self._hmwa_hygiene_on_turn_hold(attempt, hs, session_entry, session_key, source, exc)
             except TimeoutError as exc:

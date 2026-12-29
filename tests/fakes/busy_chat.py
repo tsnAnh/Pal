@@ -95,8 +95,10 @@ def first_line(message):
     return (text_of(message).strip().splitlines() or [""])[0]
 
 
-def busy_chat(monkeypatch, tmp_path, platform):
-    return (PalChat if platform is Platform.LOCAL else BusyChat)(monkeypatch, tmp_path, platform)
+def busy_chat(monkeypatch, tmp_path, platform, *, extra_config=""):
+    chat = (PalChat if platform is Platform.LOCAL else BusyChat)(monkeypatch, tmp_path, platform)
+    chat.extra_config = extra_config
+    return chat
 
 
 class BusyChat:
@@ -129,7 +131,7 @@ class BusyChat:
     async def __aenter__(self):
         import gateway.run as gateway_run
         self.model.start()
-        write_hermes_home(self.home, self.model.base_url, extra_config=_CONFIG)
+        write_hermes_home(self.home, self.model.base_url, extra_config=_CONFIG + self.extra_config)
         self.monkeypatch.setenv("HERMES_HOME", str(self.home))
         for name in ("SLACK_ALLOWED_USERS", "DISCORD_ALLOWED_USERS"):
             self.monkeypatch.setenv(name, "UOWNER,UOTHER")
@@ -192,6 +194,12 @@ class BusyChat:
         at = time.monotonic()
         await self.adapter.handle_message(MessageEvent(text=text, source=source, message_id=str(self.message_ids), **fields))
         return at
+
+    async def compress(self):
+        await self.say("/compress")
+
+    async def stop(self):
+        await self.say("/stop")
 
     def finish(self, name):
         (self.tmp / f"{name}.done").touch()
@@ -256,7 +264,9 @@ class BusyChat:
             {"choice" if card["kind"] == "approval" else "answer": choice}, kind=card["kind"])
 
     def session_id(self):
-        return next(iter(self.authority.sessions))
+        if self.authority.sessions:
+            self.last_session_id = next(iter(self.authority.sessions))
+        return self.last_session_id
 
     def rows(self, session_id=None):
         return [row.as_wire_row() for row in self.authority.persistence.messages.read_transcript(
@@ -293,6 +303,20 @@ class PalChat(BusyChat):
             "session_id": self.session_id(), "submission_id": f"s{self.message_ids}", "text": text}})
         assert "error" not in answer, answer
         return at
+
+    async def compress(self):
+        handle = self.authority._handle(SessionRef("default", self.session_id()))
+        answer = await self.connection.dispatch({"id": 1, "method": "session.mutate", "params": {
+            "session_id": self.session_id(), "request_id": f"c{time.monotonic_ns()}",
+            "expected_revision": handle.revision, "expected_generation": handle.execution_generation,
+            "operation": "compress", "payload": {}}})
+        return answer
+
+    async def stop(self):
+        handle = self.authority._handle(SessionRef("default", self.session_id()))
+        answer = await self.connection.dispatch({"id": 1, "method": "session.interrupt", "params": {
+            "session_id": self.session_id(), "execution_generation": handle.execution_generation}})
+        assert "error" not in answer, answer
 
     def begun(self):
         return any(state.turn.mover is not None for state in self.runner._sessions.values())

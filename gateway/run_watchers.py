@@ -14,6 +14,7 @@ import time
 from collections import Counter
 from typing import Any, Callable, Dict, Optional
 
+from gateway.turn_move import hold_claims
 from gateway.run_auto_resume import GatewayAutoResumeMixin
 from gateway.run_watchers_idle import (
     IDLE_ACTION, forget_stretches, has_buffered_input, idle_admitted, idle_due, idle_policy_seconds,
@@ -184,10 +185,16 @@ class GatewaySessionWatchersMixin(GatewayAutoResumeMixin):
                     return
                 with self._profile_scope_for_source(entry.origin):
                     live = authority.sessions.get(owner) if authority is not None else None
-                    # The FIFO claim waits on ``claim_gate`` (as behind ``/compress``): a message
-                    # arriving mid-summary starts its turn on the compacted history, not the old one.
-                    async with live.claim_gate if live is not None else contextlib.nullcontext():
-                        await self._compact_claimed_session(key, entry, live_agent, action)
+                    # The FIFO claim waits on ``claim_gate`` so a queued turn starts on the compacted
+                    # history; a person's message does not wait, and the commit keeps its rows.
+                    compacting = self._compact_claimed_session(key, entry, live_agent, action)
+                    if live is None:
+                        await compacting
+                    elif getattr(live_agent, "compression_in_place", True):
+                        await hold_claims(authority, live, owner, asyncio.create_task(compacting))
+                    else:
+                        async with live.claim_gate:
+                            await compacting
             except Exception as e:
                 logger.warning("Cache-expiry compaction failed for %s: %s", key, e, exc_info=True)
 

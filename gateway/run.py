@@ -3516,8 +3516,7 @@ class GatewayRunner(
 
     @dataclasses.dataclass
     class _HygieneAttempt:
-        """One detached hygiene compression attempt. ``cleanup_deferred`` is shared mutable state: wait
-        handlers set it on raise paths; the owning ``finally`` reads it to decide on cleanup now."""
+        """One detached hygiene compression attempt; wait handlers set ``cleanup_deferred`` for the ``finally``."""
         agent: Any
         meta: Any
         commit_fence: Any = None
@@ -3525,6 +3524,7 @@ class GatewayRunner(
         wait_started: float = 0.0
         cleanup_deferred: bool = False
         history: Any = None
+        gave_way: bool = False
 
     def _thread_metadata_for_source(
         self, source, reply_to_message_id: Optional[str] = None) -> Optional[dict[str, Any]]:
