@@ -31,14 +31,15 @@ enum MacLibraryItems {
         _ entries: [LibraryEntry],
         subtitle: (LibraryEntry) -> String,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        bundle: Bundle = .main
     ) -> [MacLibraryItem] {
         let today = entries.filter { calendar.isDate($0.occurredAt, inSameDayAs: now) }
         let older = entries.filter { !calendar.isDate($0.occurredAt, inSameDayAs: now) }
         var items: [MacLibraryItem] = []
         items.reserveCapacity(entries.count + 2)
-        append(today, id: "today", title: String(localized: "Today"), subtitle: subtitle, to: &items)
-        append(older, id: "older", title: String(localized: "Older"), subtitle: subtitle, to: &items)
+        append(today, id: "today", title: String(localized: "Today", table: "DateWords", bundle: bundle), subtitle: subtitle, to: &items)
+        append(older, id: "older", title: String(localized: "Older", table: "DateWords", bundle: bundle), subtitle: subtitle, to: &items)
         return items
     }
 

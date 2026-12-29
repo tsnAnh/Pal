@@ -25,7 +25,7 @@ func setupRouteApp(_ slug: String, _ method: PalCatalogEntry.Method, status: Pal
 }
 
 @MainActor
-func setupRouteModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
+func setupRouteModel(_ apps: [ConnectApp], rpc: (any ConnectRPC)? = nil) throws -> ConnectAppsModel {
     let root = FileManager.default.temporaryDirectory.appending(path: "\(bot)-\(UUID().uuidString)", directoryHint: .isDirectory)
     let identity = DeviceIdentity(deviceID: "0B7F3F2E-5A4B-4E5E-9D1C-1F2E3D4C5B6A", formFactor: .phone, appVersion: "0.1.0 (1)")
     let transport = SetupRouteNoNetwork()
@@ -39,7 +39,7 @@ func setupRouteModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
     )
     connection.surfaces.remember(ConnectCatalog(apps: apps), SurfaceKey.screen("connect-catalog", bot: bot))
     let pool = DeviceHostPool(connection: connection, consent: DevicePermissionPresenter(botName: { $0 }))
-    return ConnectAppsModel(connection: connection, pool: pool, profile: bot, botName: "Juno", browser: UnavailableAuthorizationBrowser())
+    return ConnectAppsModel(connection: connection, pool: pool, profile: bot, botName: "Juno", browser: UnavailableAuthorizationBrowser(), rpc: rpc)
 }
 
 @MainActor

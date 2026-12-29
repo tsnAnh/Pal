@@ -36,19 +36,24 @@ public struct ReportPreview: Sendable, Equatable, Codable {
         return ReportPreview(rows: rows, summary: summary(snapshot, bytes: bytes))
     }
 
-    private static func plural(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    public static func summaryLabel(windowSeconds: Int, events: Int, kilobytes: Int, bundle: Bundle = .main) -> String {
+        let minutes = windowSeconds / 60
+        let window = windowSeconds >= 60
+            ? (minutes == 1 ? dateWords("\(minutes) minute", bundle) : dateWords("\(minutes) minutes", bundle))
+            : (windowSeconds == 1 ? dateWords("\(windowSeconds) second", bundle) : dateWords("\(windowSeconds) seconds", bundle))
+        let total = String(events)
+        let size = String(kilobytes)
+        let counted = events == 1 ? dateWords("\(total) event", bundle) : dateWords("\(total) events", bundle)
+        return dateWords("Last \(window), \(counted), \(size) KB", bundle)
     }
 
     private static func summary(_ snapshot: BlackBoxSnapshot, bytes: Int) -> Summary {
         let windowSeconds = max(0, min(snapshot.durationMs, snapshot.limits.windowMs)) / 1_000
         let kilobytes = bytes <= 0 ? 0 : max(1, Int((Double(bytes) / 1_024).rounded()))
         let count = snapshot.entries.count
-        let window = windowSeconds >= 60 ? plural(windowSeconds / 60, "minute") : plural(windowSeconds, "second")
-        let events = plural(count, "event")
         return Summary(
             windowSeconds: windowSeconds, eventCount: count, kilobytes: kilobytes,
-            label: "Last \(window), \(events), \(kilobytes) KB"
+            label: summaryLabel(windowSeconds: windowSeconds, events: count, kilobytes: kilobytes)
         )
     }
 }
@@ -125,4 +130,8 @@ enum ReportWords {
         }
         return length.map { "\($0) \($0 == 1 ? "character" : "characters")" }
     }
+}
+
+private func dateWords(_ key: String.LocalizationValue, _ bundle: Bundle) -> String {
+    String(localized: key, table: "DateWords", bundle: bundle)
 }

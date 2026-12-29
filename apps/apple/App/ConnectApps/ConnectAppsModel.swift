@@ -136,7 +136,7 @@ final class ConnectAppsModel {
 
     init(
         connection: ConnectionModel, pool: DeviceHostPool, profile: String?, botName: String, browser: any AuthorizationBrowser,
-        bots: [CustomConnectorBot] = [], currentBot: String? = nil
+        bots: [CustomConnectorBot] = [], currentBot: String? = nil, rpc: (any ConnectRPC)? = nil
     ) {
         let tally = OSAllocatedUnfairLock(initialState: 0)
         rpcTally = tally
@@ -151,7 +151,8 @@ final class ConnectAppsModel {
                 services: BotsServices(connection: connection), source: ChatInstallSource.make(botName: name, connection: connection)
             )
         }
-        let signInRPC = OAuthClientScript.wrap(McpSignInScript.wrap(ConnectionRPC(model: connection, tally: tally)))
+        let gateway: any ConnectRPC = rpc ?? ConnectionRPC(model: connection, tally: tally)
+        let signInRPC = OAuthClientScript.wrap(McpSignInScript.wrap(gateway))
         let connectService = ConnectAppsService(
             rpc: ConnectorDetailsScript.wrap(ShopifyScript.wrap(signInRPC)), profile: profile,
             browser: McpSignInScript.browser(OAuthClientScript.browser(browser)),
@@ -164,7 +165,7 @@ final class ConnectAppsModel {
             return try await connection.rpc(method, params)
         }))
         surfaces = connection.surfaces
-        access = ConnectorAccessService(rpc: ConnectionRPC(model: connection, tally: tally))
+        access = ConnectorAccessService(rpc: gateway)
         supportsAccess = connection.supportsConnectorAccess
         store = ConnectCatalogStore(
             surfaces: connection.surfaces, service: connectService, profile: profile,

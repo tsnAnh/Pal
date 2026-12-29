@@ -119,13 +119,14 @@ public struct ConnectListRow: Identifiable, Sendable, Equatable {
 
     private static func hasProblem(_ state: ConnectRowState, issue: String?) -> Bool {
         if case .needsAttention = state { return true }
-        return issue != nil && state == .connect
+        return issue != nil && (state == .connect || state == .notAllowed)
     }
 
     private static func note(_ state: ConnectRowState, issue: String?, summary: String) -> String? {
         switch state {
         case .connect: issue
-        case .unavailable, .notAllowed: summary
+        case .notAllowed: issue ?? summary
+        case .unavailable: summary
         default: nil
         }
     }

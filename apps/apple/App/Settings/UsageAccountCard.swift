@@ -93,7 +93,7 @@ struct UsageMeterRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(meter.title)
+                Text(meter.displayTitle())
                     .hermesText(.rowTitle)
                     .foregroundStyle(PalTokens.textPrimary)
                     .lineLimit(1)
@@ -111,7 +111,7 @@ struct UsageMeterRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(meter.title))
+        .accessibilityLabel(Text(meter.displayTitle()))
         .accessibilityValue(Text([meter.percentText, reset].compactMap { $0 }.joined(separator: ", ")))
         .accessibilityIdentifier("usageMeter-\(meter.id)")
     }

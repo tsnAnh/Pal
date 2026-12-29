@@ -100,14 +100,14 @@ public enum KanbanPresentation {
         let elapsed = max(0, Int(now.timeIntervalSince1970) - seconds)
         let days = elapsed / 86_400
         switch elapsed {
-        case ..<60: return String(localized: "now")
-        case ..<3_600: return "\(elapsed / 60)m"
-        case ..<86_400: return "\(elapsed / 3_600)h"
+        case ..<60: return String(localized: "now", table: "DateWords")
+        case ..<3_600: return String(localized: "\(elapsed / 60)m", table: "DateWords")
+        case ..<86_400: return String(localized: "\(elapsed / 3_600)h", table: "DateWords")
         default:
-            if days < 14 { return "\(days)d" }
-            if days < 60 { return "\(days / 7)w" }
-            if days < 365 { return "\(days / 30)mo" }
-            return "\(days / 365)y"
+            if days < 14 { return String(localized: "\(days)d", table: "DateWords") }
+            if days < 60 { return String(localized: "\(days / 7)w", table: "DateWords") }
+            if days < 365 { return String(localized: "\(days / 30)mo", table: "DateWords") }
+            return String(localized: "\(days / 365)y", table: "DateWords")
         }
     }
 

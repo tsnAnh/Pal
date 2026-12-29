@@ -27,20 +27,38 @@ public struct UsageNotice: Sendable, Equatable {
         resetsAt = worst.resetsAt
     }
 
-    public func headline() -> String {
-        if let windowName { return "You're at \(percent)% of your \(windowName) usage limit." }
-        return "You're at \(percent)% of your usage limit."
+    public func headline(bundle: Bundle = .main) -> String {
+        guard let windowName else { return "You're at \(percent)% of your usage limit." }
+        let share = "\(percent)%"
+        let window = Self.localizedWindow(windowName, bundle: bundle)
+        return dateWords("You're at \(share) of your \(window) usage limit.", bundle)
     }
 
-    public func resetLine(now: Date) -> String? {
+    public func resetLine(now: Date, bundle: Bundle = .main) -> String? {
         guard let resetsAt else { return nil }
         let seconds = resetsAt.timeIntervalSince(now)
-        guard seconds >= 60 else { return "It resets soon." }
+        guard seconds >= 60 else { return dateWords("It resets soon.", bundle) }
         let minutes = Int((seconds / 60).rounded(.up))
-        if minutes < 60 { return "It resets in \(UsageClock.count(minutes, "minute"))." }
+        if minutes < 60 {
+            return minutes == 1 ? dateWords("It resets in \(minutes) minute.", bundle) : dateWords("It resets in \(minutes) minutes.", bundle)
+        }
         let hours = Int(seconds / 3600)
-        if hours < 24 { return "It resets in \(UsageClock.count(hours, "hour"))." }
-        return "It resets in \(UsageClock.count(hours / 24, "day"))."
+        if hours < 24 {
+            return hours == 1 ? dateWords("It resets in \(hours) hour.", bundle) : dateWords("It resets in \(hours) hours.", bundle)
+        }
+        let days = hours / 24
+        return days == 1 ? dateWords("It resets in \(days) day.", bundle) : dateWords("It resets in \(days) days.", bundle)
+    }
+
+    private static func localizedWindow(_ name: String, bundle: Bundle) -> String {
+        switch name {
+        case "session": dateWords("session", bundle)
+        case "weekly": dateWords("weekly", bundle)
+        case "daily": dateWords("daily", bundle)
+        case "monthly": dateWords("monthly", bundle)
+        case "hourly": dateWords("hourly", bundle)
+        default: name
+        }
     }
 
     private static func windowName(of title: String) -> String? {

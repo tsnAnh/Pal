@@ -108,8 +108,8 @@ public enum LibrarySectionID: String, Sendable, Hashable {
 
     public var title: String {
         switch self {
-        case .thisWeek: String(localized: "This week")
-        case .older: String(localized: "Older")
+        case .thisWeek: String(localized: "This week", table: "DateWords")
+        case .older: String(localized: "Older", table: "DateWords")
         }
     }
 }

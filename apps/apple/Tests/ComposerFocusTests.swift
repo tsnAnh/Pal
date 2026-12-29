@@ -72,6 +72,7 @@ private final class FocusStage {
 
     let field: NativeField
     private(set) var flips: [Bool] = []
+    private(set) var focusLostFrom = ""
     private var redraws = 0
     private let content: (String) -> AnyView
     #if os(macOS)
@@ -107,10 +108,14 @@ private final class FocusStage {
         #endif
         guard let found = Self.find(in: root) else { throw StageError.noField }
         field = found
+        #if !os(macOS)
+        found.inputView = UIView()
+        #endif
         let report = found.focusChanged
         found.focusChanged = { [weak self] focused in
             guard let self, flips.count < Self.flipLimit else { return }
             flips.append(focused)
+            if !focused { focusLostFrom = Thread.callStackSymbols.joined(separator: "\n") }
             report(focused)
         }
     }
@@ -212,10 +217,10 @@ struct ComposerFocusTests {
         stage.click()
         stage.redraw()
         try await stage.settle()
-        #expect(stage.flips == [true])
+        #expect(stage.flips == [true], "\(stage.focusLostFrom)")
         stage.redraw()
         try await stage.settle()
-        #expect(stage.flips == [true])
+        #expect(stage.flips == [true], "\(stage.focusLostFrom)")
         #expect(stage.isFocused)
         #expect(model.focused)
     }

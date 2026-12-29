@@ -516,10 +516,10 @@ enum ClockTime {
 }
 
 enum RosterTimestamp {
-    static func label(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func label(for date: Date, now: Date = Date(), calendar: Calendar = .current, bundle: Bundle = .main) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return ClockTime.label(for: date) }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return String(localized: "Yesterday")
+            return String(localized: "Yesterday", table: "DateWords", bundle: bundle)
         }
         let startOfToday = calendar.startOfDay(for: now)
         if let weekAgo = calendar.date(byAdding: .day, value: -6, to: startOfToday), date >= weekAgo {

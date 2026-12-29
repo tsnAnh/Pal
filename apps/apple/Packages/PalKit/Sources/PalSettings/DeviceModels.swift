@@ -21,15 +21,16 @@ public struct DeviceEntry: Identifiable, Sendable, Equatable, Codable {
         lastSeen = UsageClock.parse(device.lastSeenAt)
     }
 
-    public func statusText(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        if isThisDevice { return "This device" }
-        if isOnline { return "Online now" }
-        guard let lastSeen else { return "Not opened yet" }
+    public func statusText(now: Date, calendar: Calendar = .current, locale: Locale = .current, bundle: Bundle = .main) -> String {
+        if isThisDevice { return String(localized: "This device", table: "DateWords", bundle: bundle) }
+        if isOnline { return String(localized: "Online now", table: "DateWords", bundle: bundle) }
+        guard let lastSeen else { return String(localized: "Not opened yet", table: "DateWords", bundle: bundle) }
         let sameYear = calendar.isDate(lastSeen, equalTo: now, toGranularity: .year)
         let style: Date.FormatStyle = sameYear
             ? .dateTime.month(.abbreviated).day().locale(locale)
             : .dateTime.month(.abbreviated).day().year().locale(locale)
-        return "Last opened \(lastSeen.formatted(style))"
+        let opened = lastSeen.formatted(style)
+        return String(localized: "Last opened \(opened)", table: "DateWords", bundle: bundle)
     }
 
     public func subtitle(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {

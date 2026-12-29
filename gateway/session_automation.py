@@ -593,6 +593,8 @@ def snapshot_automation(authority, adapter, event, identity):
     identities = event.metadata.get('automation_identities')
     if identities:
         envelope['automation']['identities'] = sorted(set(identities))
+    if event.card_answer is not None:
+        envelope['automation']['card_answer'] = deepcopy(event.card_answer)
     return {'text': event.text, 'native_text_v1': envelope}, entry
 
 
@@ -692,6 +694,8 @@ def snapshot_local_automation(authority, adapter, event, identity, entry):
         descriptor['identities'] = sorted(set(event.metadata['automation_identities']))
     if getattr(event, '_heartbeat_session_id', None):
         descriptor['heartbeat'] = event._heartbeat_session_id
+    if event.card_answer is not None:
+        descriptor['card_answer'] = deepcopy(event.card_answer)
     return {'text': event.text, 'local_automation_v1': descriptor}, entry
 
 
@@ -723,7 +727,7 @@ def restore_local_automation(authority, ref, row):
     event = MessageEvent(text=row['payload']['text'], source=live.source, internal=True,
         allow_gateway_control=False,  # a producer's text, as restore_native's automation branch
         message_id=descriptor['identity'], metadata={'gateway_session_key': live.route,
-            'gateway_session_id': entry.session_id})
+            'gateway_session_id': entry.session_id}, card_answer=deepcopy(descriptor.get('card_answer')))
     event.metadata.update(automation_notification_metadata(descriptor))
     event.metadata.update(automation_display_metadata(descriptor))
     if descriptor.get('turn_author') is not None:

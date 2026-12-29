@@ -142,7 +142,7 @@ private struct PublicProbeResultView: View {
                     )
                 }
                 if let expires = probe.certificateExpiresAt {
-                    SettingsTag(text: String(localized: "Certificate valid until \(expires)"), tone: .good)
+                    SettingsTag(text: DateSentence.certificate(validUntil: expires), tone: .good)
                 }
             }
         }
