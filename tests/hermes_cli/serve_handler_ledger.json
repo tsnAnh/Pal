@@ -2,12 +2,12 @@
  "counts": {
   "http": {
    "keep-host-wide": 1,
-   "undecided": 263
+   "undecided": 271
   },
   "rpc": {
-   "authority": 260,
+   "authority": 270,
    "keep-host-wide": 1,
-   "undecided": 196
+   "undecided": 197
   },
   "websocket": {
    "undecided": 5
@@ -266,7 +266,6 @@
   {"current_path": "hermes_cli.web_routers.webapp_access:restart_webapp_access; surface: web_access", "decision": "undecided", "handler": "POST /api/webapp-access/restart", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.webapp_access:start_webapp_access; surface: web_access", "decision": "undecided", "handler": "POST /api/webapp-access/start", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.webapp_access:stop_webapp_access; surface: web_access", "decision": "undecided", "handler": "POST /api/webapp-access/stop", "kind": "http", "ref": ""},
-  {"current_path": "hermes_cli.web_routers.webapp:evaluate_experiments", "decision": "undecided", "handler": "POST /api/webapp/experiments/evaluate", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.webapp:issue_socket_ticket", "decision": "undecided", "handler": "POST /api/webapp/socket-ticket", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.webapp:issue_window_ticket", "decision": "undecided", "handler": "POST /api/webapp/window-ticket", "kind": "http", "ref": ""},
   {"current_path": "hermes_cli.web_routers.ops:create_webhook", "decision": "undecided", "handler": "POST /api/webhooks", "kind": "http", "ref": ""},
@@ -388,9 +387,9 @@
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "claude_login.set_token", "kind": "rpc", "ref": "D3"},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "claude_login.status", "kind": "rpc", "ref": "D3"},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "cli.exec", "kind": "rpc", "ref": "D3"},
-  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "client.activity", "kind": "rpc", "ref": "D3"},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "client.activity", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "client.attention", "kind": "rpc", "ref": ""},
-  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "client.capabilities", "kind": "rpc", "ref": "D3"},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "client.capabilities", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "client.hello", "kind": "rpc", "ref": ""},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "clipboard.paste", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "codemode.set", "kind": "rpc", "ref": ""},
@@ -441,6 +440,9 @@
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.tools", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.cancel", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.manage", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.accept", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.dismiss", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.list", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.recover", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.status", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.submit", "kind": "rpc", "ref": ""},
@@ -651,6 +653,8 @@
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "prompt.resume_queue", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "prompt.steer_queued", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "prompt.submit", "kind": "rpc", "ref": ""},
+  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "provider.auth.refresh", "kind": "rpc", "ref": "D3"},
+  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "provider.auth.status", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "push.register", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "push.unregister", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "reach.outcome", "kind": "rpc", "ref": ""},

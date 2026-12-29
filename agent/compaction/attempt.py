@@ -471,8 +471,8 @@ def native_anthropic_tail_prices(compressor: Any):
     def prices(messages: list[dict[str, Any]]) -> list[int]:
         request_copies = [dict(m) if isinstance(m, dict) else m for m in messages]
         if rejected:
-            for copy in request_copies:
-                strip_rejected_thinking(copy, rejected)
+            for request_copy in request_copies:
+                strip_rejected_thinking(request_copy, rejected)
         return [
             _estimate_msg_budget_tokens(shadow) + thinking if isinstance(shadow, dict) else 0
             for shadow, thinking in native_anthropic_row_costs(request_copies)

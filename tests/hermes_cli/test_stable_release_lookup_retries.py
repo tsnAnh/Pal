@@ -9,7 +9,6 @@ whose upload-pack drops the first connection(s), the way GitHub's git backend do
 
 import json
 import subprocess
-import sys
 import time
 import urllib.error
 from types import SimpleNamespace
@@ -20,7 +19,7 @@ from hermes_cli import update_cmd_check
 
 # The real stable resolver runs; ``source_check._request`` below stands in for api.github.com.
 pytestmark = [pytest.mark.real_release_channels,
-              pytest.mark.skipif(sys.platform == "win32", reason="the flaky upload-pack is a shell script")]
+              pytest.mark.platforms("posix")]
 
 TAG = "v0.22.3"
 

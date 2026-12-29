@@ -82,6 +82,7 @@ def _pin_environment() -> None:
     # Third-party packages pick a native backend at import time from ``sys.platform``
     # (psutil loads ``_pslinux`` and its POSIX-only imports); load them for the real host first.
     import psutil
+    import zoneinfo
     sys.platform = "linux"  # skills index ``platforms:`` gate
 
     import hermes_time
