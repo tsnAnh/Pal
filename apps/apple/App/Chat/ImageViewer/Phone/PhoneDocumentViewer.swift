@@ -13,7 +13,7 @@ struct PhoneDocumentViewer: View {
     @State private var composer = ViewerComposerState()
     @State private var dictation = DictationController()
     @State private var saved: ViewerSavedDocument?
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     private var downloadable: Data? { saved?.id == state.file.id ? saved?.data : nil }
 

@@ -13,7 +13,7 @@ struct RoomView: View {
     @State private var showsDetails = false
     @State private var detailsZoom = false
     @State private var exported: RoomExportedFile?
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     let roster: RosterModel
     let router: AppRouter

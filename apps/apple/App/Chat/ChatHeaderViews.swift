@@ -78,7 +78,7 @@ enum ChatMenuItem: CaseIterable, Identifiable {
 struct ChatOptionsMenu: View {
     let model: ChatModel
     let router: AppRouter
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
 
     @Environment(\.hermesTheme) private var theme
 
@@ -107,7 +107,7 @@ struct ChatOptionsMenu: View {
     private func perform(_ item: ChatMenuItem) {
         switch item {
         case .find:
-            focused.wrappedValue = false
+            focused = false
             model.beginFinding()
         case .shareTemplate:
             router.perform(.shareAsTemplate, botName: model.bot.name)

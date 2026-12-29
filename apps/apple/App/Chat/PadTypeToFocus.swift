@@ -81,16 +81,16 @@ private struct PadKeyCatcher: UIViewRepresentable {
 
 private struct PadTypeToFocusComposer: ViewModifier {
     @Binding var draft: String
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     let blocked: () -> Bool
 
     func body(content: Content) -> some View {
         if UIDevice.current.userInterfaceIdiom == .pad {
             let suspended = blocked()
             content.background(
-                PadKeyCatcher(active: !focused.wrappedValue && !suspended, blocked: blocked) { text in
+                PadKeyCatcher(active: !focused && !suspended, blocked: blocked) { text in
                     draft += text
-                    focused.wrappedValue = true
+                    focused = true
                 }
             )
         } else {
@@ -100,7 +100,7 @@ private struct PadTypeToFocusComposer: ViewModifier {
 }
 
 extension View {
-    func typeToFocusComposer(draft: Binding<String>, focused: FocusState<Bool>.Binding, blocked: @escaping () -> Bool) -> some View {
+    func typeToFocusComposer(draft: Binding<String>, focused: Binding<Bool>, blocked: @escaping () -> Bool) -> some View {
         modifier(PadTypeToFocusComposer(draft: draft, focused: focused, blocked: blocked))
     }
 }
