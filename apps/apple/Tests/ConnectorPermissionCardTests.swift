@@ -87,6 +87,13 @@ struct ConnectorPermissionCardTests {
         #expect(SecureFormWording.recordSubtitle(denied, bot: "Juno") == "Juno can’t use Notion yet.")
     }
 
+    @Test func anAnswerGivenTodayIsStampedWithItsTimeAlone() {
+        let now = Date(timeIntervalSince1970: Self.morning)
+        #expect(SecureFormRecordCard.timeStyle(.permission, at: now, now: now) == .clock)
+        #expect(SecureFormRecordCard.timeStyle(.permission, at: now.addingTimeInterval(-3 * 86_400), now: now) == .separator)
+        #expect(SecureFormRecordCard.timeStyle(.secret, at: now, now: now) == .separator)
+    }
+
     @Test func aNotConnectedAnswerKeepsTheCardAndARepeatTapWhileSendingDoesNothing() throws {
         let form = SecureFormModel(request: try transcript(payload(connected: false)).request)
         #expect(form.beginDecision())
