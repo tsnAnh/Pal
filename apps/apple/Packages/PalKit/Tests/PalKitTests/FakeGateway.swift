@@ -125,8 +125,10 @@ final class FakeGateway: @unchecked Sendable {
             guard let self else { return }
             switch newState {
             case .ready:
+                let delay = readyDelay.withLock({ $0 })(index)
+                if delay == .zero { send(Self.readyFrame, over: connection) }
                 state.withLock { _ = $0.live.insert(index) }
-                sendReady(over: connection, index: index)
+                if let delay, delay != .zero { sendReady(over: connection, index: index, after: delay) }
                 receive(connection, index)
             case .failed, .cancelled:
                 state.withLock { _ = $0.live.remove(index) }
@@ -137,17 +139,13 @@ final class FakeGateway: @unchecked Sendable {
         connection.start(queue: queue)
     }
 
-    private func sendReady(over connection: NWConnection, index: Int) {
-        let ready: JSONValue = ["jsonrpc": "2.0", "method": "event", "params": ["type": "gateway.ready", "payload": [:]]]
-        guard let delay = readyDelay.withLock({ $0 })(index) else { return }
-        if delay == .zero {
-            send(ready, over: connection)
-            return
-        }
+    private static let readyFrame: JSONValue = ["jsonrpc": "2.0", "method": "event", "params": ["type": "gateway.ready", "payload": [:]]]
+
+    private func sendReady(over connection: NWConnection, index: Int, after delay: Duration) {
         let milliseconds = Int(delay.components.seconds * 1000 + delay.components.attoseconds / 1_000_000_000_000_000)
         queue.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [self] in
             guard state.withLock({ $0.live.contains(index) }) else { return }
-            send(ready, over: connection)
+            send(Self.readyFrame, over: connection)
         }
     }
 
