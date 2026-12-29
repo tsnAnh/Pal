@@ -1,7 +1,8 @@
-"""A queued prompt and the background results that arrived while the user waited run as ONE turn.
+"""A queued prompt and the process results that arrived while the user waited run as ONE turn.
 
 Before, ``_drain_queued_prompt`` dispatched the prompt and ``_run_post_turn_followups`` returned at once, so
-finished processes and subagents sat in the queue until that turn ended and then cost a second turn.
+finished processes sat in the queue until that turn ended and then cost a second turn. A delegated job
+reports in a turn of its own.
 """
 
 import queue
@@ -49,7 +50,7 @@ def _queued(events):
     return sorted(e.get("session_id") or e.get("delegation_id") for e in list(events.queue))
 
 
-def test_queued_prompt_runs_with_every_ready_result_as_one_labelled_turn(monkeypatch):
+def test_queued_prompt_runs_with_every_ready_process_result_as_one_labelled_turn(monkeypatch):
     events, ledger, status, calls = _rig(monkeypatch)
     session = _session({"text": "hello", "transport": None})
 
@@ -57,17 +58,17 @@ def test_queued_prompt_runs_with_every_ready_result_as_one_labelled_turn(monkeyp
 
     ((text, _author),) = calls
     assert text.startswith("[User message]\nhello\n\n[Internal notification, not user input]\n")
-    assert "Background process proc_a" in text and "SUBAGENT DONE" in text
-    assert "proc_h" not in text and "proc_x" not in text
-    # The tick keeps its own turn and the foreign result its owner: both go back for the poller.
-    assert _queued(events) == ["proc_h", "proc_x"]
-    assert ledger == [("complete", ""), ("complete", "claim-deleg-1")]
-    assert status.count("status.update") == 2  # one row per folded result, emitted once (dedup set)
-    assert len(session["_notification_emitted"]) == 2
+    assert "Background process proc_a" in text
+    assert "SUBAGENT DONE" not in text and "proc_h" not in text and "proc_x" not in text
+    # A delegated job and the tick keep their own turns and the foreign result its owner: all go back for the poller.
+    assert _queued(events) == ["deleg-1", "proc_h", "proc_x"]
+    assert ledger == [("complete", "")]
+    assert status.count("status.update") == 1  # one row per folded result, emitted once (dedup set)
+    assert len(session["_notification_emitted"]) == 1
 
 
-def test_refused_turn_hands_results_back_and_opt_out_and_bot_turns_stay_unfolded(monkeypatch):
-    events, ledger, _status, calls = _rig(monkeypatch, accepted=False, notifications_off=True)
+def test_refused_turn_hands_results_back_and_bot_turns_stay_unfolded(monkeypatch):
+    events, ledger, _status, calls = _rig(monkeypatch, accepted=False)
     bot = {"id": "bot-x", "is_bot": True}
     session = _session({"text": "from bot", "transport": None, "turn_author": bot},
                        {"text": "from user", "transport": None})
@@ -78,8 +79,18 @@ def test_refused_turn_hands_results_back_and_opt_out_and_bot_turns_stay_unfolded
     session["running"] = False
     assert server._drain_queued_prompt("r2", "sid", session) is True
     text, _author = calls[-1]
-    # Process wakes are opted out (status row only); the subagent result rides along, and the refused turn
-    # returns it to the queue with its delivery claim deferred, never completed.
-    assert "SUBAGENT DONE" in text and "proc_a" not in text
-    assert ledger == [("defer", "claim-deleg-1")]
+    assert "Background process proc_a" in text
+    assert ledger == []  # the refused turn returns the result to the queue, never completed
+    assert _queued(events) == ["deleg-1", "proc_a", "proc_h", "proc_x"]
+
+
+def test_opted_out_process_results_stay_a_status_row_and_never_join_the_prompt(monkeypatch):
+    events, _ledger, status, calls = _rig(monkeypatch, notifications_off=True)
+    session = _session({"text": "from user", "transport": None})
+
+    assert server._drain_queued_prompt("r", "sid", session) is True
+
+    ((text, _author),) = calls
+    assert text == "from user"
+    assert status.count("status.update") == 1
     assert _queued(events) == ["deleg-1", "proc_h", "proc_x"]

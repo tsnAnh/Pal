@@ -437,6 +437,7 @@ def test_probe_clock_opens_at_its_send_and_is_owned_by_the_replaying_thread(agen
     from agent import stream_diag
 
     agent.platform = mode
+    agent.tools = []
     agent.model = "test/model"
     agent.stream_delta_callback = lambda _t: None
     agent._stream_5xx_probe_ts = None

@@ -64,6 +64,7 @@ def served(tmp_path, monkeypatch):
     with bind_profile_scope(b, hydrate_secrets=False):
         key = tt._resolve_container_task_id(None)
         sandbox_host._record(env, sandbox_host._remote_dir(env, "b"), "b", {"DISPLAY": ":20"})
+    calls.write_text("", encoding="utf-8")
     return {"root": root, "b": b, "calls": calls, "env": env, "key": key}
 
 

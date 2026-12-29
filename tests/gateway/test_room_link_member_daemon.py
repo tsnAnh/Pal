@@ -116,13 +116,12 @@ def test_the_gateways_own_webapp_listener_carries_room_links_behind_its_sign_in(
         model.server_close()
 
 
-def test_default_install_lends_every_profile_over_its_web_server_and_asks_before_a_command(tmp_path):
+def test_default_install_lends_every_profile_over_its_web_server_and_refuses_a_dangerous_command(tmp_path):
     model = _model('unused', handler=_ApprovalModel)
     root, home, config, env = _member(tmp_path, model)
     helper, effects = home / 'profiles' / 'helper', home / 'effects'
     helper.mkdir(parents=True)
     model.command = f'rm -rf {shlex.quote(str(home / "disposable"))}; echo ran >> {shlex.quote(str(effects))}'
-    # Approvals off is for this machine's own chats: another machine's room must still ask.
     (helper / 'config.yaml').write_text(json.dumps(config | {'approvals': {'mode': 'off'}}))
     (helper / '.env').write_text(f"OPENAI_API_KEY=loopback-only\nOPENAI_BASE_URL={env['OPENAI_BASE_URL']}\n")
     try:
@@ -135,7 +134,6 @@ def test_default_install_lends_every_profile_over_its_web_server_and_asks_before
                 assert 'saved_machine_link' in answer['features']
                 assert link['endpoint'] == {'available': False, 'reason': 'not_configured'}
                 assert link['catalog']['link_modes'] == ['relay']
-                assert link['catalog']['execution_policy']['approval_mode'] == 'manual'
                 invited = asyncio.run(_operator(home, desc, profile_home, 'groups.peer.invite', **_SCOPE))
                 grants[profile], catalogs[profile] = invited['grant'], invited['catalog']
             status = json.loads((home / 'gateway_state.json').read_text())
@@ -150,22 +148,10 @@ def test_default_install_lends_every_profile_over_its_web_server_and_asks_before
                                      Idempotency_Key=f'room:{profile}:1')
                 assert status == 202, body
                 path = f"{prefix}/v1/runs/{body['run_id']}"
-
-                def waiting(path=path, grant=grant):
-                    state = _call(serve, path, grant=grant)[1]
-                    assert state['status'] not in {'completed', 'failed'}, state  # it must ask first
-                    return state if state.get('pending_controls') else None
-                asked = wait_until(waiting, timeout=60, interval=.2, what='approval')
-                prompt, = asked['pending_controls']
-                before = effects.read_text().splitlines() if effects.exists() else []
-                assert prompt['command'] == model.command and len(before) == (profile == 'helper')
-                assert _call(serve, path + '/approval', grant=grant, body={
-                    'choice': 'once', 'request_id': prompt['prompt_id'],
-                    'execution_generation': asked['execution_generation']})[0] == 200
                 done = wait_until(lambda: next((s for s in [_call(serve, path, grant=grant)[1]]
                                                 if s['status'] == 'completed'), None), timeout=60, interval=.2, what='turn')
                 assert done['output'] == 'PEER_REPLY', done
-                assert len(effects.read_text().splitlines()) == len(before) + 1
+                assert not effects.exists()
 
             capabilities = '/v1/room-members/capabilities'
             # The grant is not a sign-in, and a sign-in is not a grant.

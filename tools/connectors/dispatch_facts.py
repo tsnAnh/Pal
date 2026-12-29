@@ -15,7 +15,7 @@ import contextvars
 from dataclasses import dataclass
 from typing import Callable, Generator, Optional
 
-from tools.connectors.data_use import collect_data_use
+from tools.connectors.data_use import collect_data_use, record_data_use
 
 _untrusted: contextvars.ContextVar[Optional[list[str]]] = contextvars.ContextVar("connector_untrusted", default=None)
 _effect_unknown: contextvars.ContextVar[Optional[list[str]]] = contextvars.ContextVar(
@@ -56,3 +56,11 @@ def record_effect_unknown(name: str) -> None:
     sink = _effect_unknown.get()
     if sink is not None:
         sink.append(name)
+
+
+def record_facts(facts: DispatchFacts) -> None:
+    record_data_use(facts.data_use)
+    if facts.untrusted_source is not None:
+        record_untrusted(facts.untrusted_source)
+    if facts.effect_disposition == "unknown":
+        record_effect_unknown(facts.untrusted_source or "")

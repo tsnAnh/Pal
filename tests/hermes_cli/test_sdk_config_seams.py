@@ -256,7 +256,7 @@ def test_host_settings_read_only_listed_and_own_non_secret_keys(kit) -> None:
                 "browser.command_timeout", "web.backend", "gateway.trust_env", "gateway.max_inbound_media_bytes",
                 "voice.silence_threshold", "voice.voice_chat_mode", "auxiliary.vision.model",
                 "auxiliary.vision.base_url", "browser.snapshot_threshold") == [
-        "pl", "/work", "profile", "acme", 41, "exa", False, 134217728, 200, "auto", "m", "https://v.example/v1", None]
+        "pl", "/work", "profile", "acme", 41, "exa", False, 134217728, None, "auto", "m", "https://v.example/v1", None]
     assert read("terminal.voice_kit_image", "terminal.voice_kit_unset", "browser.voice-kit.user_id") == ["img", None, "u1"]
     refused = ["terminal.voice_kit_lab_image", "terminal.voice_kit_cfg_image",  # installed but off, only configured
                "terminal.voice_kit_api_key", "terminal.voice_kit_pro_image", "terminal.voice_kit_", "terminal.rival_image",
@@ -325,7 +325,7 @@ def test_settings_of_plugins_that_share_a_bare_id(tmp_path: Path, monkeypatch: p
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     (tmp_path / "config.yaml").write_text(yaml.safe_dump({
         "browser": {"camofox": {"user_id": "u"}, "firecrawl": {"region": "eu"}},
-        "terminal": {"singularity_image": "s.sif", "camofox_image": "c", "whatsapp_cloud_endpoint": "w"}}))
+        "terminal": {"singularity_image": "s.sif", "camofox_image": "c", "openai_codex_endpoint": "w"}}))
 
     def read(plugin_id: str, setting: str) -> object:
         ctx = _context(tmp_path, plugin_id.rpartition("/")[2], key=plugin_id)
@@ -347,7 +347,7 @@ def test_settings_of_plugins_that_share_a_bare_id(tmp_path: Path, monkeypatch: p
     assert read("extra/camofox", "browser.camofox.user_id") == "refused"
     # Bundled plugins count before they load, and come first.
     assert read("firecrawl", "browser.firecrawl.region") == "refused"
-    assert read("whatsapp", "terminal.whatsapp_cloud_endpoint") == "refused"
+    assert read("openai", "terminal.openai_codex_endpoint") == "refused"
 
 
 def test_settings_fall_back_to_the_declared_legacy_section_and_never_write_it(kit) -> None:
@@ -376,8 +376,7 @@ def test_the_plugins_section_outranks_the_legacy_one(tmp_path: Path, monkeypatch
     ("model", "model", False), ("mcp_servers", "mcp_servers", False), ("telegram", "telegram", False),
     *((name, name, False) for name in (
         "a2a", "a2a_agents", "a2a_served_agents", "bot_peers", "provider_routing", "file_tools", "worktree_sync",
-        "buzz", "google_chat", "irc", "line", "ntfy", "photon", "raft", "simplex", "teams", "whatsapp_cloud",
-        "disk-cleanup", "dashboard_auth")),
+        "discord", "slack", "problem-wake", "dashboard_auth")),
 ])
 def test_the_manifest_may_name_only_the_plugins_own_unreserved_section(
     tmp_path: Path, name: str, declared: object, ok: bool,
@@ -397,7 +396,7 @@ def test_every_bundled_platform_section_is_reserved_without_hiding_typos(
 ) -> None:
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     platforms = [path.parent.name for path in Path("plugins/platforms").glob("*/plugin.yaml")]
-    assert len(platforms) > 15
+    assert {"telegram", "discord", "slack"} <= set(platforms)
     (tmp_path / "config.yaml").write_text(yaml.safe_dump({name: {"token": "S3CRET"} for name in [*platforms, "a2a_agents"]}))
     for name in [*platforms, "a2a_agents"]:
         assert _context(tmp_path, name, legacy_config_key=name).get_config("token") is None, name

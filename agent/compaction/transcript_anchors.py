@@ -678,7 +678,8 @@ def _reply_insertion_index(
                 if (
                     isinstance(message, dict)
                     and message.get("role") == follower_role
-                    and (_durable_row_id(message) == follower_rid if follower_rid is not None
+                    and (_durable_row_id(message) == follower_rid
+                         if follower_uid is None or None not in (follower_rid, _durable_row_id(message))
                          else message_uid_or_none(message) == follower_uid)
                     and (is_compaction_summary_message(follower) or _strip_context_summary_handoff_message(message) is not None)
                 ):

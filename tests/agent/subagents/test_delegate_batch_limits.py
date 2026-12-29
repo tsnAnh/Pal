@@ -187,7 +187,7 @@ def test_agents_rows_name_each_running_task(monkeypatch):
         assert release.wait(30)
         return _entry(task_index)
 
-    _install(monkeypatch, {"max_concurrent_children": 2}, run)
+    _install(monkeypatch, {"max_concurrent_children": 2, "independent_completions": False}, run)
     monkeypatch.setattr(_Child, "get_activity_summary",
                         lambda self: {"api_call_count": 7, "current_tool": None, "last_activity_ts": 0})
     handle = json.loads(dt.delegate_task(tasks=_tasks(2), background=True, parent_agent=_parent()))

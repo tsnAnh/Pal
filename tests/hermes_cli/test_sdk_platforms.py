@@ -56,7 +56,7 @@ import os
 import weakref
 from hermes_sdk import Plugin
 from hermes_sdk.platform import (
-    ApprovalCard, ChatInfo, ClarifyCard, Inbound, Media, Outbound, Platform, Receipt,
+    ChatInfo, ClarifyCard, Inbound, Media, Outbound, Platform, Receipt,
 )
 
 plugin, group = Plugin(), Plugin()
@@ -96,9 +96,6 @@ class Courier:
             return Receipt(True, message_id=f'{card.clarify_id}:{card.multi_select}:{card.choices[1]}')
         if isinstance(card, Media):
             return Receipt(True, message_id=f'{card.kind}:{card.source}')
-        if isinstance(card, ApprovalCard):
-            actions = ','.join(action for _, action, _ in card.actions)
-            return Receipt(True, message_id=f'{os.getpid()}:card:{card.request_id}:{actions}')
         if message.chat_id == 'inbox':
             self.inbox.put_nowait(message.text)
         return Receipt(True, message_id=f'{os.getpid()}:{id(self)}:{message.thread_id}:{message.text}')
@@ -187,13 +184,11 @@ def test_transport_dispatches_after_connect_and_loses_a_failed_connection(instal
 
 @pytest.mark.parametrize("mode", _MODES)
 def test_each_adapter_owns_a_card_transport_until_it_is_dropped(install, mode):
-    _, pid = _loaded(install, mode)
+    _loaded(install, mode)
     adapters = [_adapter(), _adapter()]
 
     async def exercise() -> None:
         first, second = adapters
-        card = await second.send_exec_approval("room", "echo ok", "sk", allow_session=False, request_id="r1")
-        assert card.success and card.message_id == f"{pid}:card:r1:once,deny"
         image = await first.send_image("room", "https://example.invalid/letter.png")
         assert image.message_id == "image_url:https://example.invalid/letter.png"
         choices = ["one", "two"]

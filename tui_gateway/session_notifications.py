@@ -870,8 +870,8 @@ def _notif_dispatch_event(sid: str, session: dict, evt: dict, text: str) -> None
     complete_event_delivery(evt, claim)
 
 
-# Result kinds one turn may carry together; liveness ticks (heartbeat, watch_overflow_*) keep their own turns.
-_TURN_BATCH_TYPES = ("completion", "async_delegation", "watch_match", "watch_disabled")
+# Result kinds one turn may carry together; delegated jobs and liveness ticks (heartbeat, watch_overflow_*) keep their own turns.
+_TURN_BATCH_TYPES = ("completion", "watch_match", "watch_disabled")
 
 
 def _notif_handle_event(sid, session, evt, emitted, registry, fmt, deferred, completions=None, *, owned=False,

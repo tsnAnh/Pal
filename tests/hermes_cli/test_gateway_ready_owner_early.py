@@ -163,12 +163,10 @@ def _live_update(home):
     lambda home: (install_state_dir(REPO) / "bootstrap" / "default.json").unlink(),
     lambda home: (home / ".container-mode").write_text("backend=docker\n", encoding="utf-8"),
     lambda home: (home / ".env").write_text("HERMES_CONFIG_BACKEND=remote\n", encoding="utf-8"),
-    lambda home: (home / ".env").write_text("HERMES_CONFIG_BACKEND=remote\n", encoding="utf-16"),
-    lambda home: (home / ".op.env").write_text("HERMES_CONFIG_BACKEND=remote\n", encoding="utf-8"),
     lambda home: (home / "gateway.sock").chmod(0o666),
     lambda home: home.chmod(0o777),
 ], ids=["new-revision", "owed-step", "update", "no-record", "container", "remote-config",
-        "remote-config-utf16", "remote-config-op-env", "open-socket", "open-home"])
+        "open-socket", "open-home"])
 def test_a_home_the_startup_still_has_work_or_a_say_in_is_left_to_the_full_command(owner, capsys, arrange):
     assert _early(capsys) is not None  # answered until arranged
     arrange(owner.home)

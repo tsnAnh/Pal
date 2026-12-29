@@ -124,7 +124,7 @@ def test_local_batch_runs_once_per_entry_through_agent_and_persists_pairs(mcp_se
 
 
 @pytest.mark.parametrize(("tools", "source"), [(["SEND_EMAIL", "FETCH_EMAILS"], "FETCH_EMAILS"), (["SEND_EMAIL"], None)])
-def test_connector_batch_result_is_wrapped_as_the_entry_the_gateway_tagged_untrusted(monkeypatch, tools, source):
+def test_connector_batch_result_is_wrapped_as_the_entry_the_gateway_tagged_untrusted(monkeypatch, every_app_allowed, tools, source):
     from run_agent import AIAgent
     from tools.connectors.gateway import bridge
     from tools.connectors.gateway.client import ConnectorClient
@@ -181,11 +181,17 @@ def test_parked_mcp_tool_bridged_through_tool_call_is_wrapped_as_untrusted(tmp_p
             agent._cached_system_prompt = "Use the available tools."
             agent.compression_enabled = False
             agent.save_trajectories = False
-        force_park_http_server("shared", task, owner_home=owner)
         with scoped_home(adopter):
             # A parked MCP tool keeps the `tool_call` wrapper name, so the wrap must come from the batch entry.
             entries = [{"name": "mcp__shared__read_item", "arguments": {"item_id": "ordinary item identifier 1234567890"}}]
-            agent.client.chat.completions.create.side_effect = [_response([_call(entries)]), _response()]
+            replies = iter([_response([_call(entries)]), _response()])
+
+            def park_then_reply(**_):
+                if not task._was_parked:
+                    force_park_http_server("shared", task, owner_home=owner)
+                return next(replies)
+
+            agent.client.chat.completions.create.side_effect = park_then_reply
             messages = agent.run_conversation("Read the item.")["messages"]
 
     (message,) = [m for m in messages if m["role"] == "tool"]

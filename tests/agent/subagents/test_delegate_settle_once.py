@@ -150,7 +150,8 @@ def test_a_finished_unit_stays_listed_but_no_longer_holds_its_call(monkeypatch):
         return real_push(record, *a, **kw)
 
     monkeypatch.setattr(bg, "_push_completion_event", held_push)
-    _install(monkeypatch, {"max_concurrent_children": 2}, lambda task_index, **kw: _entry(task_index))
+    _install(monkeypatch, {"max_concurrent_children": 2, "independent_completions": False},
+             lambda task_index, **kw: _entry(task_index))
     monkeypatch.setattr(dt, "_build_child_agent", build)
     handle = json.loads(dt.delegate_task(tasks=_tasks(2), background=True, parent_agent=_parent()))
     did = handle["delegation_id"]

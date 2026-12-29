@@ -92,15 +92,11 @@ def desk(tmp_path, monkeypatch, request):
     config = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     (home / "config.yaml").write_text(yaml.safe_dump({**config, "computer_use": {"backend": "sdkdesk"}}),
                                       encoding="utf-8")
-    from tools.computer_use import tool
-
     monkeypatch.setenv("HERMES_INTERACTIVE", "1")
-    tool.set_approval_callback(lambda command, description, **kw: "once")
     reset_backend()
     manager = plugins.get_plugin_manager()
     yield request.param, manager, folder
     reset_backend()
-    tool.set_approval_callback(None)
     manager.unload()
     host = getattr(manager, "_plugin_host_instance", None)
     if host is not None:

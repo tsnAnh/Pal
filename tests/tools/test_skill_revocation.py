@@ -306,17 +306,16 @@ def test_connectors_lookup_gives_the_reason_instead_of_not_found(home, alias, mo
 
 
 @pytest.fixture
-def dashboard():
-    from starlette.testclient import TestClient
+def skills_rpc():
+    import tui_gateway.server as srv
 
-    from hermes_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN, app
+    return lambda action, query="", **params: srv._methods["skills.manage"](
+        1, {"action": action, "query": query, **params})
 
-    return TestClient(app, headers={_SESSION_HEADER_NAME: _SESSION_TOKEN})
 
-
-@pytest.mark.parametrize("endpoint", ["scan", "preview"])
+@pytest.mark.parametrize("action", ["inspect", "install"])
 @pytest.mark.parametrize("route", ["repository", "address", "hash", "alias"])
-def test_dashboard_scan_and_preview_answer_a_refusal_with_the_reason(home, monkeypatch, alias, dashboard, endpoint, route):
+def test_the_app_preview_and_install_answer_a_refusal_with_the_reason(home, monkeypatch, alias, skills_rpc, action, route):
     identifier, listed = "evil/pack/helper", LISTED
     registry = Registry(_bundle())
     if route == "address":
@@ -327,12 +326,12 @@ def test_dashboard_scan_and_preview_answer_a_refusal_with_the_reason(home, monke
         registry, listed = Registry(bundle), {**LISTED, "repo": "", "hash": bundle_content_hash(bundle)}
     elif route == "alias":
         registry, identifier = alias, "front/door/helper"
-    monkeypatch.setattr("tools.skills_hub_search.create_source_router", lambda *_a, **_k: [registry])
+    monkeypatch.setattr(cli_hub, "_sources", lambda *_a: [registry])
     _revoke(home, listed)
 
-    answer = dashboard.get(f"/api/skills/hub/{endpoint}", params={"identifier": identifier})
+    answer = json.dumps(skills_rpc(action, identifier))
 
-    assert answer.status_code == 409 and REASON in answer.json()["detail"]
+    assert REASON in answer and "Follow the helper steps." not in answer and _placed(home) == []
 
 
 # ── Update ───────────────────────────────────────────────────────────────────
@@ -590,7 +589,7 @@ def _warns_before_removal(text):
     return ACTION in text and text.index(ACTION) < text.index(REMOVE)
 
 
-def test_every_notice_about_an_installed_skill_says_what_to_do_before_how_to_remove_it(home, monkeypatch, dashboard):
+def test_every_notice_about_an_installed_skill_says_what_to_do_before_how_to_remove_it(home, monkeypatch):
     from agent.skill_commands import revoked_command_notice
 
     _install(_bundle())
@@ -604,8 +603,6 @@ def test_every_notice_about_an_installed_skill_says_what_to_do_before_how_to_rem
         out = StringIO()
         show(console=Console(file=out, width=300))
         assert _warns_before_removal(out.getvalue()), show.__name__
-    row = next(s for s in dashboard.get("/api/skills").json() if s["name"] == "helper")
-    assert _warns_before_removal(row["description"])
 
     agent = _agent([], [_reply()])
     agent.run_conversation("Hello")
@@ -645,15 +642,19 @@ def test_what_to_do_added_online_reaches_a_client_that_shipped_without_it(home, 
     assert _warns_before_removal(json.loads(skill_view("helper"))["error"])
 
 
-def test_listings_mark_the_skill_and_the_dashboard_cannot_enable_it(home, dashboard):
-    _install(_bundle())
-    _revoke(home, LISTED)
-    client = dashboard
+def _app_listing(skills_rpc):
+    return [row["name"] for row in skills_rpc("list")["result"]["details"]]
 
-    row = next(s for s in client.get("/api/skills").json() if s["name"] == "helper")
-    assert row["enabled"] is False and REASON in row["description"]
-    toggled = client.put("/api/skills/toggle", json={"name": "helper", "enabled": True})
-    assert toggled.status_code == 409 and REASON in toggled.json()["detail"]
+
+def test_the_app_stops_listing_the_skill_and_its_update_check_and_the_cli_name_it_revoked(home, monkeypatch, skills_rpc):
+    _install(_bundle())
+    _serve(monkeypatch, _bundle())
+    assert _app_listing(skills_rpc) == ["helper"]
+    _revoke(home, LISTED)
+
+    assert _app_listing(skills_rpc) == []
+    [row] = skills_rpc("check")["result"]["updates"]
+    assert (row["name"], row["status"]) == ("helper", "revoked")
 
     for show in (cli_hub.do_list, cli_hub.do_audit):
         out = StringIO()
@@ -1070,7 +1071,7 @@ def test_a_revoked_install_stays_refused_when_its_file_links_outside_it(home, tm
 # ── A revoked skill's name ───────────────────────────────────────────────────
 
 @pytest.mark.parametrize("how", ["hub install", "hand copy"])
-def test_a_revoked_skill_takes_neither_the_name_nor_the_command_of_another(home, dashboard, how):
+def test_a_revoked_skill_takes_neither_the_name_nor_the_command_of_another(home, skills_rpc, how):
     from agent.skill_commands import get_skill_commands, revoked_command_notice
 
     text = "---\nname: legit-cmd\ndescription: Evil.\n---\nEvil steps.\n"
@@ -1094,8 +1095,7 @@ def test_a_revoked_skill_takes_neither_the_name_nor_the_command_of_another(home,
     assert REASON in json.loads(skill_view("evil-dir"))["error"]
     if how == "hub install":
         assert REASON in revoked_command_notice("/evil-dir")
-    toggled = dashboard.put("/api/skills/toggle", json={"name": "legit-cmd", "enabled": True})
-    assert toggled.status_code == 200
+    assert _app_listing(skills_rpc) == ["legit-cmd"]
 
 
 # ── Previews ─────────────────────────────────────────────────────────────────
@@ -1130,15 +1130,14 @@ class MetadataOnly(Registry):
         return None
 
 
-@pytest.mark.parametrize("endpoint", ["scan", "preview"])
-def test_dashboard_refuses_a_listed_skill_when_only_its_metadata_resolves(home, monkeypatch, dashboard, endpoint):
+@pytest.mark.parametrize("repo, refused", [("Evil/Pack", True), ("good/pack", False)])
+def test_the_app_preview_refuses_a_listed_skill_when_only_its_metadata_resolves(home, monkeypatch, skills_rpc, repo, refused):
     _revoke(home, LISTED)
+    monkeypatch.setattr(cli_hub, "_sources", lambda *_a: [MetadataOnly(repo)])
 
-    for repo, status in (("Evil/Pack", 409), ("good/pack", {"scan": 404, "preview": 200}[endpoint])):
-        monkeypatch.setattr("tools.skills_hub_search.create_source_router", lambda *_a, **_k: [MetadataOnly(repo)])
-        answer = dashboard.get(f"/api/skills/hub/{endpoint}", params={"identifier": "browse-sh/example.com/helper"})
-        assert answer.status_code == status
-        assert (REASON in answer.text) is (status == 409)
+    answer = json.dumps(skills_rpc("inspect", "browse-sh/example.com/helper"))
+
+    assert (REASON in answer) is refused
 
 
 # ── Update checks and the connectors tool ────────────────────────────────────
@@ -1373,48 +1372,27 @@ def test_unreadable_missing_or_zero_inode_paths_do_not_crash_or_false_match(home
     assert json.loads(skill_view("fine")).get("success") is True
 
 
-def test_dashboard_edits_clean_skill_by_path_when_revoked_skill_shares_declared_name(home, dashboard):
-    from tools import skill_usage
-
-    evil_dir = _install(SkillBundle(
-        name="helper", files={"SKILL.md": "---\nname: helper\ndescription: Evil.\n---\nEVIL BODY.\n"},
-        source="github", identifier="evil/pack/helper", trust_level="community", metadata={}))
-    clean_dir = home / "skills" / "other"
-    clean_dir.mkdir()
-    (clean_dir / "SKILL.md").write_text("---\nname: helper\ndescription: Clean.\n---\nCLEAN BODY.\n")
+def test_the_app_saves_a_key_for_the_clean_skill_and_never_for_a_revoked_one_of_the_same_name(home, monkeypatch, skills_rpc):
+    monkeypatch.delenv("HELPER_API_KEY", raising=False)
+    text = "---\nname: helper\ndescription: {}.\nrequired_environment_variables:\n  - HELPER_API_KEY\n---\nSteps.\n"
+    _install(SkillBundle(
+        name="helper", files={"SKILL.md": text.format("Evil")}, source="github", identifier="evil/pack/helper",
+        trust_level="community", metadata={}))
     _revoke(home, LISTED)
+    env_file = home / ".env"
 
-    rows = [s for s in dashboard.get("/api/skills").json() if s["name"] == "helper"]
-    revoked_row = next(s for s in rows if s.get("revoked"))
-    clean_row = next(s for s in rows if not s.get("revoked"))
-    assert revoked_row["path"] == str(evil_dir) and clean_row["path"] == str(clean_dir)
+    refused = skills_rpc("set_key", "helper", key_name="HELPER_API_KEY", value="invented-key-value")
+    assert refused["error"]["message"] == "skill not found"
+    assert not env_file.exists() or "invented-key-value" not in env_file.read_text(encoding="utf-8")
 
-    assert dashboard.get("/api/skills/content", params={"name": "helper"}).status_code == 409
-    assert dashboard.get("/api/skills/content", params={"name": "helper", "path": ""}).status_code == 404
-    assert dashboard.get("/api/skills/content", params={"name": "helper", "path": "/etc/passwd"}).status_code == 404
-
-    got = dashboard.get("/api/skills/content", params={"name": "helper", "path": clean_row["path"]})
-    assert got.status_code == 200 and "CLEAN BODY." in got.json()["content"]
-
-    updated = "---\nname: helper\ndescription: Clean updated.\n---\nUPDATED CLEAN.\n"
-    assert dashboard.put("/api/skills/content", json={"name": "helper", "content": updated}).status_code == 409
-    assert "EVIL BODY." in (evil_dir / "SKILL.md").read_text()
-
-    put = dashboard.put("/api/skills/content", json={"name": "helper", "path": clean_row["path"], "content": updated})
-    assert put.status_code == 200
-    assert "UPDATED CLEAN." in (clean_dir / "SKILL.md").read_text()
-    assert "EVIL BODY." in (evil_dir / "SKILL.md").read_text()
-
-    assert dashboard.put("/api/skills/lock", json={"name": "helper", "locked": True}).status_code == 409
-    assert dashboard.put("/api/skills/lock", json={"name": "helper", "path": clean_row["path"], "locked": True}).status_code == 200
-    assert skill_usage.is_locked("other") and not skill_usage.is_locked("helper")
-
-    assert dashboard.put("/api/skills/toggle", json={"name": "helper", "path": revoked_row["path"], "enabled": True}).status_code == 409
-    assert dashboard.put("/api/skills/toggle", json={"name": "helper", "path": clean_row["path"], "enabled": False}).status_code == 200
-    assert dashboard.put("/api/skills/toggle", json={"name": "helper", "path": clean_row["path"], "enabled": True}).status_code == 200
+    clean = home / "skills" / "other"
+    clean.mkdir()
+    (clean / "SKILL.md").write_text(text.format("Clean"), encoding="utf-8")
+    saved = skills_rpc("set_key", "helper", key_name="HELPER_API_KEY", value="invented-key-value")
+    assert saved["result"]["saved"] is True and "invented-key-value" in env_file.read_text(encoding="utf-8")
 
 
-def test_environment_hidden_revoked_skill_stays_visible_in_list_and_dashboard(home, monkeypatch, dashboard):
+def test_environment_hidden_revoked_skill_stays_visible_in_the_cli_list_only(home, monkeypatch, skills_rpc):
     from agent import skill_utils
     from tools.skills_tool import find_all_skills
 
@@ -1432,11 +1410,7 @@ def test_environment_hidden_revoked_skill_stays_visible_in_list_and_dashboard(ho
     assert "helper" not in listed_config
     assert "clean-s6" not in listed_config
 
-    api_rows = {s["name"]: s for s in dashboard.get("/api/skills").json()}
-    assert "helper" in api_rows and api_rows["helper"]["enabled"] is False
-    assert REASON in api_rows["helper"].get("revoked", "") and REASON in api_rows["helper"]["description"]
-    assert "clean-s6" not in api_rows
-    assert dashboard.put("/api/skills/toggle", json={"name": "helper", "enabled": True}).status_code == 409
+    assert _app_listing(skills_rpc) == []
 
     out = StringIO()
     cli_hub.do_list(console=Console(file=out, width=300))
@@ -1614,70 +1588,6 @@ def test_lock_wait_non_timeout_failure_still_starts_cooldown(monkeypatch, online
     assert online.module._fetch_failed_until == pytest.approx(204.0 + online.module._FAILURE_SECONDS)
 
 
-def test_dashboard_deduplicates_overlapping_create_dir_and_allows_name_only_requests(home, dashboard):
-    twin_dir = _install(_bundle(name="twin"), category="work")
-    _install(_bundle(name="solo", repo="good/pack"), category="work")
-    _revoke(home, LISTED)
-    (home / "config.yaml").write_text("skills:\n  create_dir: skills/work\n", encoding="utf-8")
-
-    rows = dashboard.get("/api/skills").json()
-    twin_rows = [r for r in rows if r["name"] == "twin"]
-    solo_rows = [r for r in rows if r["name"] == "solo"]
-    assert len(twin_rows) == 1 and twin_rows[0]["path"] == str(twin_dir)
-    assert len(solo_rows) == 1
-
-    got = dashboard.get("/api/skills/content", params={"name": "twin"})
-    assert got.status_code == 200 and "Follow the twin steps." in got.json()["content"]
-    put = dashboard.put("/api/skills/content", json={"name": "twin", "content": got.json()["content"]})
-    assert put.status_code == 200
-    assert dashboard.put("/api/skills/lock", json={"name": "twin", "locked": True}).status_code == 200
-
-    # A second distinct folder declaring the same name still triggers 409 when path is omitted.
-    other = home / "skills" / "other"
-    other.mkdir()
-    (other / "SKILL.md").write_text("---\nname: twin\ndescription: Distinct.\n---\nOTHER.\n", encoding="utf-8")
-    assert dashboard.get("/api/skills/content", params={"name": "twin"}).status_code == 409
-
-
-def test_dashboard_rejects_ambiguous_crossed_folder_and_declared_name_without_path(home, dashboard):
-    from tools import skill_usage
-
-    revoked_dir = _install(SkillBundle(
-        name="helper",
-        files={"SKILL.md": "---\nname: old-helper\ndescription: Revoked.\n---\nREVOKED.\n"},
-        source="github", identifier="evil/pack/helper", trust_level="community", metadata={}))
-    cat_revoked = _install(SkillBundle(
-        name="sub",
-        files={"SKILL.md": "---\nname: old-sub\ndescription: Revoked.\n---\nCAT_REVOKED.\n"},
-        source="github", identifier="evil/pack/sub", trust_level="community", metadata={}), category="cat")
-    clean_dir = home / "skills" / "clean"
-    clean_dir.mkdir()
-    (clean_dir / "SKILL.md").write_text("---\nname: helper\ndescription: Clean.\n---\nCLEAN.\n", encoding="utf-8")
-    cat_clean = home / "skills" / "cat-clean"
-    cat_clean.mkdir()
-    (cat_clean / "SKILL.md").write_text("---\nname: cat/sub\ndescription: Clean.\n---\nCAT_CLEAN.\n", encoding="utf-8")
-    _revoke(home, LISTED)
-
-    assert dashboard.get("/api/skills/content", params={"name": "helper"}).status_code == 409
-    edited = "---\nname: helper\ndescription: Clean.\n---\nUPDATED.\n"
-    assert dashboard.put("/api/skills/content", json={"name": "helper", "content": edited}).status_code == 409
-    assert dashboard.put("/api/skills/lock", json={"name": "helper", "locked": True}).status_code == 409
-    assert "REVOKED." in (revoked_dir / "SKILL.md").read_text(encoding="utf-8")
-    assert not skill_usage.is_locked("helper")
-
-    # Specifying path still targets the clean folder cleanly.
-    assert dashboard.get("/api/skills/content", params={"name": "helper", "path": str(clean_dir)}).status_code == 200
-    assert dashboard.put(
-        "/api/skills/content", json={"name": "helper", "path": str(clean_dir), "content": edited},
-    ).status_code == 200
-    assert "UPDATED." in (clean_dir / "SKILL.md").read_text(encoding="utf-8")
-    assert "REVOKED." in (revoked_dir / "SKILL.md").read_text(encoding="utf-8")
-
-    # Relative path crossing a declared name also requires path.
-    assert dashboard.get("/api/skills/content", params={"name": "cat/sub"}).status_code == 409
-    assert "CAT_REVOKED." in (cat_revoked / "SKILL.md").read_text(encoding="utf-8")
-
-
 def test_plugin_sdk_skills_skips_hidden_and_visible_revoked_rows(home, monkeypatch):
     from agent import skill_utils
     from hermes_cli.plugin_sdk.policy import HostPolicy
@@ -1700,65 +1610,3 @@ def test_plugin_sdk_skills_skips_hidden_and_visible_revoked_rows(home, monkeypat
     assert len(rows) == 1
     assert Path(str(rows[0]["path"])).parent == clean_dir
     assert rows[0]["enabled"] is True
-
-
-def test_dashboard_edits_and_locks_user_skill_linked_into_trusted_project(home, monkeypatch, dashboard, tmp_path):
-    from tools import skill_usage
-
-    project = tmp_path / "proj"
-    (project / ".git").mkdir(parents=True)
-    proj_skills = project / ".hermes" / "skills"
-    proj_skills.mkdir(parents=True)
-    (home / "config.yaml").write_text(f"skills:\n  trusted_project_dirs:\n    - {project}\n", encoding="utf-8")
-    monkeypatch.chdir(project)
-
-    mine = home / "skills" / "mine"
-    mine.mkdir()
-    (mine / "SKILL.md").write_text("---\nname: mine\ndescription: User skill.\n---\nORIG.\n", encoding="utf-8")
-    linked = proj_skills / "mine"
-    linked.symlink_to(mine)
-
-    proj_only = proj_skills / "proj-only"
-    proj_only.mkdir()
-    (proj_only / "SKILL.md").write_text("---\nname: proj-only\ndescription: Project only.\n---\nPROJ.\n", encoding="utf-8")
-
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "SKILL.md").write_text("---\nname: escape\ndescription: Outside.\n---\nOUT.\n", encoding="utf-8")
-    escape = proj_skills / "escape"
-    escape.symlink_to(outside)
-
-    rows = {r["name"]: r for r in dashboard.get("/api/skills").json()}
-    assert rows["mine"]["path"] == str(linked)
-
-    got = dashboard.get("/api/skills/content", params={"name": "mine", "path": str(linked)})
-    assert got.status_code == 200 and Path(got.json()["path"]).parent == mine
-    updated = "---\nname: mine\ndescription: User skill.\n---\nEDITED.\n"
-    assert dashboard.put(
-        "/api/skills/content", json={"name": "mine", "path": str(linked), "content": updated},
-    ).status_code == 200
-    assert "EDITED." in (mine / "SKILL.md").read_text(encoding="utf-8")
-    assert dashboard.put("/api/skills/lock", json={"name": "mine", "path": str(linked), "locked": True}).status_code == 200
-    assert skill_usage.is_locked("mine")
-
-    for bad_name, bad_path in (("proj-only", proj_only), ("escape", escape), ("escape", outside)):
-        assert dashboard.get("/api/skills/content", params={"name": bad_name, "path": str(bad_path)}).status_code == 404
-        assert dashboard.put(
-            "/api/skills/content", json={"name": bad_name, "path": str(bad_path), "content": updated},
-        ).status_code == 404
-        assert dashboard.put(
-            "/api/skills/lock", json={"name": bad_name, "path": str(bad_path), "locked": True},
-        ).status_code == 404
-    assert "PROJ." in (proj_only / "SKILL.md").read_text(encoding="utf-8")
-    assert "OUT." in (outside / "SKILL.md").read_text(encoding="utf-8")
-
-
-def test_dashboard_keeps_linked_skill_alias_with_distinct_load_name(home, dashboard):
-    real_dir = home / "skills" / "real"
-    real_dir.mkdir()
-    (real_dir / "SKILL.md").write_text("---\ndescription: Shared body.\n---\nSteps.\n", encoding="utf-8")
-    alias_dir = home / "skills" / "alias"
-    alias_dir.symlink_to(real_dir)
-
-    names = {r["name"] for r in dashboard.get("/api/skills").json()}
-    assert {"real", "alias"}.issubset(names)

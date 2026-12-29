@@ -251,9 +251,6 @@ def test_pending_gateway_approval_blocks_dependency_generation_restart(monkeypat
     assert dge._approval_pending() is None
     assert dge.restart_blocker(runner) is None
     from approval.gateway_wait import _ApprovalEntry
-    suggestion = _ApprovalEntry({"kind": "schedule", "pattern_key": "cron_create"})
-    monkeypatch.setitem(gate._gateway_queues, "s6-test", [suggestion])
-    assert dge._approval_pending() is None
-    gate._gateway_queues["s6-test"].append(_ApprovalEntry({"command": "example"}))
+    monkeypatch.setitem(gate._gateway_queues, "s6-test", [_ApprovalEntry({"command": "example"})])
     assert dge._approval_pending() == "approval pending"
     assert dge.restart_blocker(runner) == "approval pending"

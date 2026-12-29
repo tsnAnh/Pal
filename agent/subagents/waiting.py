@@ -9,16 +9,19 @@ from agent.subagents.child_run import _close_child, _detach_child
 from agent.subagents.progress import _safe_progress
 from agent.subagents.registry import _forget_queued_subagent
 from agent.subagents.resumable import release_unstarted
+from persistence.authority.owner_stamp import RecordedOwner
 
 _STEER_HEADING = "Update from your parent, sent while this task waited to start:"
 
 
 @dataclass(frozen=True)
 class LinePlace:
-    """The job a restart puts back in line: its id, when it was asked for, and its subagents' own ids and toolsets."""
+    """The job a restart puts back in line: its id, when it was asked for, the dead process that left it,
+    and its subagents' own ids and toolsets."""
 
     delegation_id: str
     dispatched_at: float
+    left_by: RecordedOwner
     rebuild: tuple[dict[str, Any], ...] = ()
 
 

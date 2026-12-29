@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -396,7 +397,7 @@ async def test_ws_reader_stamps_client_activity_received_at_before_queueing(monk
     from gateway import session_presence
     _stub_ws_runtime(monkeypatch)
     now = [1000.0]
-    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0], time=time.time))
     monkeypatch.setattr(session_presence, 'time', SimpleNamespace(monotonic=lambda: now[0]))
 
     interrupt_started = asyncio.Event()
@@ -585,7 +586,7 @@ async def test_delayed_prompt_submit_cannot_resurrect_after_overtaking_away(monk
     from gateway import session_presence
     _stub_ws_runtime(monkeypatch)
     now = [1.0]
-    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0], time=time.time))
     monkeypatch.setattr(session_presence, 'time', SimpleNamespace(monotonic=lambda: now[0]))
 
     shell_started = asyncio.Event()
@@ -664,7 +665,7 @@ async def test_delayed_prompt_submit_cannot_clear_overtaking_can_alert_false(mon
     from gateway import session_presence
     _stub_ws_runtime(monkeypatch)
     now = [1.0]
-    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: now[0], time=time.time))
     monkeypatch.setattr(session_presence, 'time', SimpleNamespace(monotonic=lambda: now[0]))
 
     shell_started = asyncio.Event()
@@ -746,7 +747,7 @@ async def test_client_activity_explicit_null_can_alert_matches_omitted(tmp_path,
             'jsonrpc': '2.0', 'id': 1, 'method': 'client.activity',
             'params': {'sessions': ['s1'], 'idle_seconds': 2, 'basis': 'system', 'can_alert': None},
         })
-        assert resp == {'jsonrpc': '2.0', 'id': 1, 'result': {}}
+        assert (resp['id'], resp['result']) == (1, {})
         read = transport.client_presence.read_client(transport.client_presence._last_reported_at)
         assert read == (2.0, 'system', True)
 
@@ -754,7 +755,7 @@ async def test_client_activity_explicit_null_can_alert_matches_omitted(tmp_path,
             'jsonrpc': '2.0', 'id': 2, 'method': 'client.activity',
             'params': {'sessions': [], 'idle_seconds': 0, 'basis': 'system', 'can_alert': None},
         })
-        assert withdraw == {'jsonrpc': '2.0', 'id': 2, 'result': {}}
+        assert (withdraw['id'], withdraw['result']) == (2, {})
         assert transport.client_presence.read_client(transport.client_presence._last_reported_at) is None
 
         bad = await ac.dispatch({
@@ -774,7 +775,7 @@ async def test_overtaking_client_capabilities_not_overwritten_by_older_client_he
     from tui_gateway.connection_capabilities import apply_client_capabilities
     _stub_ws_runtime(monkeypatch)
     # Keep monotonic clock frozen so sequence tie-breaking is also exercised.
-    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: 100.0))
+    monkeypatch.setattr(ws_mod, 'time', SimpleNamespace(monotonic=lambda: 100.0, time=time.time))
 
     shell_started = asyncio.Event()
     shell_release = asyncio.Event()

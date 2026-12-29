@@ -57,7 +57,10 @@ def test_listener_replacement_and_crash_keep_the_open_session_and_accept_new_con
     port, report = _run(tmp_path, "isolated")
     assert report["api_origin"] == f"http://127.0.0.1:{port}"
     assert len(set(report["acceptors"])) == 3
-    assert report["same_session"] and report["new_connection"] == 200
+    assert report["same_session"]
+    assert report["native_reach_after"] == report["native_reach_before"] == {
+        "/api/status": 200, "/api/auth/providers": 200, "socket_ticket": 200,
+        "resumes_with_socket_ticket": True, "native_socket_answers": True}
     assert report["owner_marker_live"] is True
     assert report["old_credential_status"] != 200
     assert not (tmp_path / "state" / ".webapp-isolated-owner.json").exists()

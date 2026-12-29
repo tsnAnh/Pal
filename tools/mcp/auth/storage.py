@@ -29,7 +29,7 @@ except ImportError:
     msvcrt = None
 
 from hermes_cli.auth_store_read import read_store_text
-from hermes_constants import secure_parent_dir
+from hermes_constants import mkdir_under_hermes_home, secure_parent_dir
 from utils.files import atomic_json_write, atomic_write_bytes
 
 if TYPE_CHECKING:
@@ -107,8 +107,6 @@ async def acquire_refresh_fence(path: Path, *, timeout: float = _REFRESH_FENCE_T
     """
     lock_path = _refresh_lock_path(path)
     try:
-        from hermes_constants import mkdir_under_hermes_home
-
         mkdir_under_hermes_home(lock_path.parent)
         secure_parent_dir(lock_path)
         fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
@@ -236,8 +234,6 @@ def _read_json(path: Path) -> dict | None:
 def _write_json(path: Path, data: dict) -> None:
     """OAuth tokens/client info at 0600 from creation, parent tightened to 0700 (``secure_parent_dir``
     refuses ``/``, top-level dirs and the install tree — #25821, #93050)."""
-    from hermes_constants import mkdir_under_hermes_home
-
     mkdir_under_hermes_home(path.parent)
     _secure_token_dirs(path)
     atomic_json_write(path, data, mode=0o600, fsync_dir=True, default=str)
@@ -252,8 +248,6 @@ def _secure_token_dirs(path: Path) -> None:
 
 
 def _copy_private(origin: Path, target: Path) -> None:
-    from hermes_constants import mkdir_under_hermes_home
-
     mkdir_under_hermes_home(target.parent)
     _secure_token_dirs(target)
     temp = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -369,6 +363,8 @@ class HermesTokenStorage:
                 _copy_private(origin, target)
             origin.unlink(missing_ok=True)
             moved = True
+        if moved:
+            source._client_binding_lock_path().unlink(missing_ok=True)
         return moved
 
     _tokens_path = partialmethod(_path, ".json")
@@ -384,6 +380,13 @@ class HermesTokenStorage:
     _client_binding_path = partialmethod(_path, ".client-binding.json")
     _client_binding_lock_path = partialmethod(_path, ".client-binding.lock")
 
+    @staticmethod
+    def _create_private(path: Path) -> None:
+        if path.exists():
+            return
+        mkdir_under_hermes_home(path.parent)
+        path.touch(mode=0o600)
+
     @contextmanager
     def _binding_lock(self):
         """Serialize token adoption, saves and removal with client binding updates. Re-read the binding
@@ -392,6 +395,7 @@ class HermesTokenStorage:
         from hermes_cli.auth import _file_lock  # health: allow PLC0415 -- hermes_cli.auth is heavy; only binding writes need it
 
         lock_path = self._client_binding_lock_path()
+        self._create_private(lock_path)
         with _binding_lock_holders_guard:
             holder = _binding_lock_holders.setdefault(str(lock_path), threading.local())
         with _file_lock(lock_path, holder, _BINDING_LOCK_TIMEOUT_SECONDS,
@@ -604,8 +608,6 @@ class HermesTokenStorage:
         the refused client_id. Cleared by ``remove()`` so a fixed document gets a retry."""
         path = self._cimd_rejected_path()
         try:
-            from hermes_constants import mkdir_under_hermes_home
-
             mkdir_under_hermes_home(path.parent)
             path.touch()
         except OSError as exc:
@@ -721,7 +723,7 @@ class HermesTokenStorage:
             p.unlink(missing_ok=True)
 
     def purge(self) -> None:
-        for path in (*self.state_paths(), _refresh_lock_path(self._tokens_path())):
+        for path in (*self.state_paths(), self._client_binding_lock_path(), _refresh_lock_path(self._tokens_path())):
             path.unlink(missing_ok=True)
         if self._dir_parts:
             with contextlib.suppress(OSError):
@@ -745,8 +747,6 @@ class HermesTokenStorage:
         if not snapshot:
             return
         token_dir = self._directory()
-        from hermes_constants import mkdir_under_hermes_home
-
         mkdir_under_hermes_home(token_dir)
         _secure_token_dirs(token_dir / "x")
         for fname, data in snapshot.items():

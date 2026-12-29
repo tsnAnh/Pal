@@ -751,7 +751,7 @@ async def test_api_server_retry_adoption_read_preserves_unmerged_trailing_user_r
         db.close()
 
     assert [m["content"] for m in raw_for_adoption] == ["prior", "retry me"]
-    assert len(repaired_for_model) == 1 and "retry me" in repaired_for_model[0]["content"]
+    assert [m["content"] for m in repaired_for_model] == ["prior", "retry me"]
 
 
 def test_lease_adoption_preserves_earlier_unknown_after_trailing_user_adoption(tmp_path):

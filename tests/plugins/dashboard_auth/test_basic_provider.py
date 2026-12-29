@@ -71,6 +71,7 @@ class TestPasswordHashing:
             (kw["n"], kw["r"], kw["p"], len(kw["salt"]), kw["dklen"])) or real(pw, **kw))
         spec = importlib.util.spec_from_file_location("basic_auth_fresh_copy", basic.__file__)
         fresh = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, "basic_auth_fresh_copy", fresh)
         spec.loader.exec_module(fresh)
         assert costs == []
 

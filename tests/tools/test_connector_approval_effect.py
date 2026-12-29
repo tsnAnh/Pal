@@ -200,7 +200,7 @@ def test_a_worker_relayed_effect_reaches_an_older_client_with_its_one_call_choic
 
     stream = io.BytesIO()
     worker = WorkerControls.__new__(WorkerControls)
-    worker.route, worker.channel = "connector-effect-relay", WorkerChannel(stream)
+    worker.route, worker.channel, worker.agent = "connector-effect-relay", WorkerChannel(stream), None
     effect = effects.Effect(action="send", recipients=("ana@example.com",), reversible=False,
                             unreadable=("report.pdf",)).to_wire()
     worker.approval({"request_id": "r1", "command": "<gmail>", "description": "Send mail", "effect": effect, "pattern_key": "x"})

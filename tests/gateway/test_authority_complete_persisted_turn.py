@@ -105,7 +105,8 @@ def test_receipt_names_the_reply_when_compaction_summarized_the_opening_row(tmp_
     result = {'final_response': 'finished while away', 'messages': compacted}
 
     assert _persisted_turn(agent, history, result, 1) == {
-        'row_ids': row_ids[-3:], 'complete': False, 'final_assistant_row_id': row_ids[-1]}
+        'row_ids': row_ids[-3:], 'complete': False, 'final_assistant_row_id': row_ids[-1],
+        'final_assistant_message_uid': messages[-1]['message_uid']}
 
 
 @pytest.mark.asyncio

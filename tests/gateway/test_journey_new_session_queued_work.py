@@ -28,7 +28,7 @@ from tests.waiting import async_wait_until
 
 A_FOLLOWERS = ('A_FOLLOWER_1', 'A_FOLLOWER_2')
 # A's drain pops both waiting followers into one turn, in FIFO order.
-A_BATCH = '\n\n'.join(A_FOLLOWERS)
+A_BATCH = '\n'.join(A_FOLLOWERS)
 
 
 @pytest.mark.platforms('linux')

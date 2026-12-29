@@ -58,7 +58,7 @@ def _run(capsys, monkeypatch, *argv: str) -> str:
 
 
 # ``logs`` registers after plugin commands and ``status`` before them; ``pm`` never reaches the parser.
-@pytest.mark.parametrize("taken", ["logs", "status", "chat", "help", "gui", "pm"])
+@pytest.mark.parametrize("taken", ["logs", "status", "chat", "help", "pm"])
 def test_an_alias_never_takes_a_hermes_command(activate, monkeypatch, capsys, caplog, taken):
     manager = activate(desk=_commands(desk=(taken, "dsk"), extra=()))
     assert set(manager._cli_commands) == {"desk", "dsk", "extra"}

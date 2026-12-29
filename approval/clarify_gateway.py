@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from approval import notify_lease
 
@@ -134,12 +134,16 @@ def labelled_answer(choices: Optional[list], multi_select: bool, text: str) -> s
 
 def resolve_gateway_clarify(clarify_id: str, response: str) -> bool:
     """Unblock the waiter on ``clarify_id``; False if already resolved/expired/unknown."""
+    return _settle(clarify_id, lambda entry: (labelled_answer(entry.choices, entry.multi_select, str(response))
+                                              if response is not None else ""))
+
+
+def _settle(clarify_id: str, answer: Callable[[_ClarifyEntry], str]) -> bool:
     with _lock:
         entry = _entries.get(clarify_id)
         if entry is None or entry.event.is_set():
             return False
-        entry.response = (labelled_answer(entry.choices, entry.multi_select, str(response))
-                          if response is not None else "")
+        entry.response = answer(entry)
         entry.event.set()
         return True
 
@@ -277,7 +281,7 @@ def _attempt_text_response(entry: Optional[_ClarifyEntry], response: str) -> str
     coerced, reason = _coerce_text_response_detailed(entry, response)
     if coerced is None:
         return TEXT_REJECTED_SELECTION if reason == "invalid_selection" else TEXT_REJECTED_PROSE
-    if resolve_gateway_clarify(entry.clarify_id, coerced):
+    if _settle(entry.clarify_id, lambda _entry: coerced):
         return TEXT_RESOLVED
     return TEXT_NO_PENDING  # lost a race with a button/callback resolution — no work left
 

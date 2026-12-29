@@ -124,7 +124,6 @@ def test_rejected_cwd_is_not_saved_as_session_default(tmp_path: Path) -> None:
             session_key=session_key,
             workdir=None,
             command_cwd=str(tmp_path),
-            approval_note=None,
         )
         next_cwd = _resolve_command_cwd(
             workdir=None, default_cwd=str(tmp_path), session_key=session_key, env_type="fixturebox", env=shell,

@@ -545,12 +545,14 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
                WHERE delegation_id=? AND state='queued'""", (time.time(), delegation_id))
 
     def adopt_queued_delegation(
-        self, *, delegation_id: DelegationId, owner: OwnerStamp, task: JsonValue, state: Literal["running", "queued"],
+        self, *, delegation_id: DelegationId, left_by: RecordedOwner, owner: OwnerStamp, task: JsonValue,
+        state: Literal["running", "queued"],
     ) -> bool:
         return self._update_delivery("""UPDATE async_delegations
                SET state=?, owner_pid=?, owner_started_at=?, task_json=?, updated_at=?
-               WHERE delegation_id=? AND state='queued' AND NOT (owner_pid IS ? AND owner_started_at IS ?)""",
-            (state, owner.pid, owner.started_at, json.dumps(task), time.time(), delegation_id, owner.pid, owner.started_at))
+               WHERE delegation_id=? AND state='queued' AND owner_pid IS ? AND owner_started_at IS ?""",
+            (state, owner.pid, owner.started_at, json.dumps(task), time.time(), delegation_id,
+             left_by.pid, left_by.started_at))
 
     def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:
         return self._update_delivery("""UPDATE async_delegations SET task_json=?, updated_at=?
@@ -843,7 +845,7 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
             if not table_exists(conn, "async_delegations"):
                 return None
             return conn.execute("""SELECT owner_pid, owner_started_at FROM async_delegations
-                   WHERE state IN ('running', 'stalling', 'finalizing')""").fetchall()
+                   WHERE state IN ('queued', 'running', 'stalling', 'finalizing')""").fetchall()
         with translated():
             rows = self._ledger_probe_read(_read)
         return None if rows is None else tuple(RecordedOwner(pid=pid, started_at=started) for pid, started in rows)

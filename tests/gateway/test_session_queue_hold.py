@@ -1289,31 +1289,25 @@ async def test_input_refused_or_abandoned_before_its_write_leaves_nothing_to_hol
         assert not live.hold_successors and not live.held_requests
 
 
-def _parked_preflight(monkeypatch, wait):
+def _parked_preflight(monkeypatch):
     """One wait a chat message passes before its admission, parked in its worker: (entered, release)."""
     import threading
 
-    from gateway import session_config, session_inbox
-    from tui_gateway import server
-    owner, name = {'inbox': (session_inbox, '_continuable'), 'voice': (server, '_consume_typed_stop_phrase')}[wait]
-    entered, release, original = threading.Event(), threading.Event(), getattr(owner, name)
+    from gateway import session_inbox
+    entered, release, original = threading.Event(), threading.Event(), session_inbox._continuable
 
     def parked(*args, **kwargs):
         entered.set()
         assert release.wait(30)
         return original(*args, **kwargs)
-    monkeypatch.setattr(owner, name, parked)
-    if wait == 'voice':
-        monkeypatch.setattr(session_config, 'local_voice_enabled', lambda _session_id: True)
+    monkeypatch.setattr(session_inbox, '_continuable', parked)
     return entered, release
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('wait', ['inbox', 'voice'])
-async def test_a_stop_holds_a_message_still_in_its_checks_before_admission(tmp_path, monkeypatch, wait):
+async def test_a_stop_holds_a_message_still_in_its_checks_before_admission(tmp_path, monkeypatch):
     """The message was sent before the Stop, so it stays queued and does not lift that Stop. One sent
     after the Stop still resumes the queue, in order."""
-    from gateway.config import Platform
     db, authority = _authority(tmp_path, monkeypatch)
     interactive(authority.persistence)
     turn, conn = StoppableTurn(monkeypatch), _connection(authority)
@@ -1323,13 +1317,10 @@ async def test_a_stop_holds_a_message_still_in_its_checks_before_admission(tmp_p
     with db:
         queued = await _call(conn, 'prompt.submit', submission_id='queued', text='queued')
         assert 'error' not in queued, queued
-        entered, release = _parked_preflight(monkeypatch, wait)
+        entered, release = _parked_preflight(monkeypatch)
         try:
-            if wait == 'voice':  # only a local chat of the sender has a voice mode
-                live.source.platform, live.source.user_id = Platform.LOCAL, conn.actor.subject
             send = asyncio.create_task(_call(conn, 'prompt.submit', submission_id='checked', text='checked'))
             assert await asyncio.to_thread(entered.wait, 30)
-            live.source.platform = None  # the turns run on the test's own agent
             stopped = await _call(_connection(authority), 'session.interrupt', hold_queue=True,
                                   execution_generation=authority._handle(REF).execution_generation)
             assert 'error' not in stopped, stopped

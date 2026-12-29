@@ -114,9 +114,9 @@ def test_an_older_home_reads_a_new_member_as_not_set_up(skewed):
     home, laptop, _ = skewed
     recorded, link = RECORDED['with_an_address']['room_link'], laptop.call('groups.capabilities')['room_link']
     catalog = link['catalog']
-    # An older Hermes parses the catalog by exact fields: a new one would break it instead of refusing.
     assert set(catalog) == set(recorded['catalog'])
-    assert set(catalog['execution_policy']) == set(recorded['catalog']['execution_policy'])
+    assert set(catalog['execution_policy']) == set(recorded['catalog']['execution_policy']) - {'approval_mode'}
+    assert catalog['execution_policy']['version'] > recorded['catalog']['execution_policy']['version']
     # It offers a bot only with an available address, so it says the address is missing, as it did before.
     assert catalog['endpoint'] == {'available': False, 'reason': 'not_configured'}, catalog
 

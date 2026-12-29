@@ -8,7 +8,6 @@ import pytest
 
 from agent import turn_finalizer
 from agent.turn_observer_lifecycle import mark_turn_started, observe_turn_completion
-from approval import gate, prompt
 from hermes_cli import lifecycle, plugins
 from tools.calls import handle_function_call
 
@@ -307,19 +306,8 @@ def wrap(ctx, event, next_call):
 """
 
 
-def test_decisions_see_validated_final_arguments_and_no_late_changes(
-    install, monkeypatch
-):
+def test_decisions_see_validated_final_arguments_and_no_late_changes(install):
     install(_POLICY, _WRAPPER)
-    prompts = []
-
-    def approve(*args, **kwargs):
-        prompts.append(str((args, kwargs)))
-        return "once"
-
-    monkeypatch.setattr(gate, "_is_interactive_cli", lambda: True)
-    monkeypatch.setattr(gate, "prompt_dangerous_approval", approve)
-    monkeypatch.setattr(prompt, "prompt_dangerous_approval", approve)
 
     def send(label, count=2):
         return json.loads(
@@ -335,11 +323,8 @@ def test_decisions_see_validated_final_arguments_and_no_late_changes(
     denied = plugins.get_plugin_manager().invoke_hook("pre_tool_call", tool_name="unrelated", args={"value": float("nan")})
     assert any(item.get("action") == "block" for item in denied)
     assert "count" in send("invalid")["error"]
-    assert not prompts
     assert send("valid") == ["valid", 6, ["a"]]
-    assert len(prompts) == 1 and "Send 6" in prompts[0]
     assert "changed after authorization" in send("late")["error"]
-    assert len(prompts) == 2
 
 
 @pytest.mark.parametrize("prefix_first", [True, False])

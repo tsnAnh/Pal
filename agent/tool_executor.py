@@ -50,7 +50,7 @@ from agent.tool_yield_budget import batch_yield_budget
 from agent.tool_batch_publication import ConcurrentBatchLanding
 from agent.tool_dispatch_evidence import DISPATCH_INTERRUPTED, refuse_unrecorded_dispatch
 from agent.tool_dispatch_helpers import (
-    _NEVER_PARALLEL_TOOLS, _TerminalPostClaim, _blocked_tool_result, _bound_post_claim, _is_destructive_command,
+    _NEVER_PARALLEL_TOOLS, _TerminalPostClaim, _bind_worker_dispatch, _blocked_tool_result, _bound_post_claim, _is_destructive_command,
     _refused_request_result, _release_post_claim, _append_subdir_hint_to_multimodal, _plan_tool_batch_segments, _pruned_arguments_block,
     make_tool_result_message, untrusted_bridge_entry,
 )
@@ -826,7 +826,7 @@ def _run_agent_tool_execution_middleware(
         return state
     native, sdk = middleware.agent_tool_wrappers()
     from agent.tool_attempts import bind_attempt_recorder
-    _authorized_dispatch = bind_attempt_recorder(_authorized_dispatch)
+    _authorized_dispatch = _bind_worker_dispatch(bind_attempt_recorder(_authorized_dispatch))
     def _hermes_pipeline(relay_args: dict[str, Any]) -> Any:
         ids = tool_hook_ids(agent, effective_task_id, tool_call_id)
         try:

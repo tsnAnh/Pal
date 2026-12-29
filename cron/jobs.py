@@ -1280,14 +1280,14 @@ def compute_next_run(
 
 # --- Ticker heartbeat (liveness signal for `hermes cron status`) ---
 
-def _write_marker(name: str, text: str, tmp_prefix: str) -> None:
+def _write_marker(name: str, text: str, tmp_prefix: str, *, fsync: bool = True) -> None:
     """Atomic (never torn) best-effort marker write; failures swallowed so markers never break the
     tick."""
     cron_dir = _current_cron_store().cron_dir
     try:
         if not cron_dir.is_dir():
             ensure_dirs()
-        atomic_write_text(cron_dir / name, text, tmp_prefix=tmp_prefix, mode=0o600, fsync=False)
+        atomic_write_text(cron_dir / name, text, tmp_prefix=tmp_prefix, mode=0o600, fsync=fsync)
     except Exception:
         pass
 
@@ -1308,9 +1308,9 @@ def record_ticker_heartbeat(success: bool = False) -> None:
     # other proof of the scheduler (the in-process serve/Desktop ticker) checks the writer is alive.
     # Not fsynced: every served profile writes both stamps each minute, jobs or not, and a power loss that
     # drops one also ended the ticker it vouched for. The next tick rewrites them.
-    _write_marker("ticker_heartbeat", f"{time.time()} {os.getpid()}", ".hb_")
+    _write_marker("ticker_heartbeat", f"{time.time()} {os.getpid()}", ".hb_", fsync=False)
     if success:
-        _write_marker("ticker_last_success", str(time.time()), ".hb_")
+        _write_marker("ticker_last_success", str(time.time()), ".hb_", fsync=False)
 
 
 def _read_marker_fields(name: str) -> list[str]:

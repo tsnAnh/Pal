@@ -12,6 +12,7 @@ from tests.gateway.test_completion_admission import pending
 from tests.gateway.test_session_end_delegations import _PROCESS, _admissions, _deliver, _local, _notes
 from agent.subagents import background as delegation
 from gateway.session_authority import admission_row
+from gateway.session_cli_turn import cli_turn
 from persistence_assembly import close_stores_under
 from tests.fixtures.storage_read import session_row, transcript_rows
 from tests.fixtures.storage_seed import seed_session
@@ -35,7 +36,7 @@ def _turns(runner, authority, target, marker='RESULT_'):
     seen = []
 
     async def handle(event):
-        seen.append((event.text, len(_texts(authority, target, marker))))
+        seen.append((cli_turn(event.message_id).get('api_text') or event.text, len(_texts(authority, target, marker))))
         return 'ok'
     runner._handle_message = handle
     return seen

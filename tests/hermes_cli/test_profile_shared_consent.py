@@ -260,10 +260,8 @@ def test_fresh_config_refusal_leaves_name_free(profile_env, tmp_path, broken):
     assert install_distribution(str(src)).target_dir.name == "shared"
 
 
-@pytest.mark.parametrize("mode", ["install", "import", "remote"])
-def test_redacted_copy_refuses_saved_decisions_before_publication(profile_env, tmp_path, monkeypatch, mode):
-    if mode == "remote":
-        monkeypatch.setenv("HERMES_CONFIG_BACKEND", "remote")
+@pytest.mark.parametrize("mode", ["install", "import"])
+def test_redacted_copy_refuses_saved_decisions_before_publication(profile_env, tmp_path, mode):
     target = profiles.get_profile_dir("shared" if mode == "install" else "recipient")
 
     def publish(text):
@@ -452,13 +450,6 @@ def test_distribution_rejects_ambiguous_config_name(profile_env, tmp_path):
     with pytest.raises(ValueError, match="config.yaml"):
         install_distribution(str(src))
     assert not profiles.get_profile_dir("shared").exists()
-
-
-def test_remote_import_resets_local_archive(profile_env, tmp_path, monkeypatch):
-    monkeypatch.setenv("HERMES_CONFIG_BACKEND", "remote")
-    installed = _import(tmp_path, ["hooks_auto_accept"])
-    assert _consent(installed) == {}
-    assert "# shipped persona" in (installed / "config.yaml").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("verification", [False, True], ids=["initial", "verification"])

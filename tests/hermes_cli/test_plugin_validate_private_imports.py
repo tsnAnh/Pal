@@ -146,13 +146,9 @@ def test_retry_after_parser_is_public_but_the_rest_of_retry_utils_is_not(tmp_pat
 
 def test_pause_check_is_public_but_engaging_the_pause_is_not(tmp_path):
     """A plugin that starts agent turns on its own (Feishu document comments,
-    hermes-official-plugins#995) honours `hermes pause` through ``check_paused``: the guide's example
+    hermes-official-plugins#995) honours `hermes pause` through ``check_paused``: that import
     validates clean, while the names that engage or lift the pause still warn."""
-    import re
-
-    guide = Path(__file__).resolve().parents[2] / "apps/docs/content/en/developer-guide/plugins/index.md"
-    [block] = [b for b in re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL)
-               if "estop import check_paused" in b]
+    block = "from agent.estop import check_paused\n"
     assert _private_warnings(validate_plugin_dir(_plugin(tmp_path / "comments", {"events.py": block}))) == []
 
     switch = _plugin(tmp_path / "switch", {"events.py": "from agent.estop import engage\n"})

@@ -394,6 +394,10 @@ def test_import_refuses_a_worker_pin_before_creating_the_board(kanban_root, tmp_
     assert not kb.board_dir("copy").exists()
 
 
+def _triggers_and_views(conn):
+    return {tuple(row) for row in conn.execute("SELECT name, sql FROM sqlite_master WHERE type IN ('trigger', 'view')")}
+
+
 def test_archive_schema_objects_do_not_reach_the_imported_board(kanban_root, tmp_path):
     ids = _seed_board()
     archive = Path(kt.export_board("alpha", str(tmp_path / "alpha"))["archive"])
@@ -418,13 +422,14 @@ def test_archive_schema_objects_do_not_reach_the_imported_board(kanban_root, tmp
         tf.add(staged / "alpha", arcname="alpha")
 
     kanban_root("target")
+    kb.create_board("untouched")
+    with kbc.connect_closing(board="untouched") as conn:
+        own_objects = _triggers_and_views(conn)
     result = kt.import_board(str(edited))
 
     with kbc.connect_closing(board=result["board"]) as conn:
         assert conn.execute("SELECT COUNT(*) FROM kanban_notify_subs").fetchone()[0] == 0
-        assert conn.execute(
-            "SELECT name FROM sqlite_master WHERE type IN ('trigger', 'view')"
-        ).fetchall() == []
+        assert _triggers_and_views(conn) == own_objects
         # Later writes on the live board must not fire anything either.
         kb.add_comment(conn, ids["scratch"], "brooklyn", "after import")
         assert conn.execute("SELECT COUNT(*) FROM kanban_notify_subs").fetchone()[0] == 0

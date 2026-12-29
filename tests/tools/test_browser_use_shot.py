@@ -64,6 +64,9 @@ _FAKE_TRANSPORT = textwrap.dedent("""\
         if req.get("meta") == "set_session":
             state["target"] = req["target_id"]
             return {}
+        if req.get("meta") == "switch_tab":
+            state["target"] = req["target_id"]
+            return {"target_id": req["target_id"], "session_id": "S2"}
         if req.get("meta") == "tabs":
             return {"tabs": [{"targetId": tid} for tid in state.get("live", ["T1"])]}
         if req.get("meta") == "current_tab" or req.get("method") == "Page.captureScreenshot":

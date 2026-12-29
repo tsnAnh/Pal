@@ -212,7 +212,7 @@ async def test_queued_reply_follows_the_submitter_not_the_launch_or_last_viewer(
         assert current['messages'][:len(previous['messages'])] == previous['messages']
     hint = desktop['messages'][-1]['content']
     # Both texts in submission order, ahead of ONE switch notice for the turn's shared interface.
-    assert hint.startswith('video\n\narchive\n\n'), hint
+    assert hint.startswith('video\narchive\n\n'), hint
     assert hint.count('answered on a different interface') == 1, hint
     assert 'Markdown renders' in hint and 'MEDIA:/absolute/path/to/file' in hint
     assert tui['messages'][-1]['content'].startswith('inspect\n\n') and 'terminal UI (TUI)' in tui['messages'][-1]['content']

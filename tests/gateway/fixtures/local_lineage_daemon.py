@@ -8,7 +8,6 @@ import runpy
 import signal
 from types import SimpleNamespace
 
-from approval.yolo import with_session_yolo
 from persistence.conversation.lineage import CompressionChild
 from persistence.conversation.messages import NewMessage
 from session_rules.recovery import without_projected_orphans
@@ -40,7 +39,7 @@ def boundary(self, ref):
                 history = without_projected_orphans(copy.deepcopy(conversation(store, old)))
                 child = CompressionChild(
                     session_id=new_session_id(), source=store.sessions.get(old).source, model=agent.model,
-                    model_config=with_session_yolo(agent._session_init_model_config, old),
+                    model_config=agent._session_init_model_config,
                     system_prompt=agent._cached_system_prompt or '')
                 store.lineage.publish_compression_child(
                     old, child, [NewMessage.from_live(m) for m in history], compression_lock_holder=holder,

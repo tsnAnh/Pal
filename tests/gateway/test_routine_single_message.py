@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -51,6 +52,10 @@ async def routine(bot, monkeypatch):
     monkeypatch.setattr(stream, 'publish', record)
     monkeypatch.setattr(mailbox, 'find_canonical_live_owner', lambda home: dict(
         profile_home=str(bot.home), session_id=bot.chat, lease_id='x', live_session_id=bot.chat))
+
+    actor = bot.connection.actor
+    bot.connection.actor = replace(actor, capabilities=actor.capabilities | {'session:operator'})
+
     def over_the_wire(home, params):
         problems = canonical_param_problems(CANONICAL_METHODS['bot_relay.deliver'], params)
         assert not problems, problems
@@ -83,7 +88,7 @@ def _stored(routine):
 async def _bot_chat_run(routine, content=OUTPUT, **kwargs):
     from cron.scheduler_delivery import _deliver_to_bot_chat
     error = await asyncio.to_thread(_deliver_to_bot_chat, kwargs.pop('job', dict(JOB)), content, '', **kwargs)
-    assert error is None or ' queued (receipt ' in error, error
+    assert error is None or any(f' {held} (receipt ' in error for held in ('queued', 'claimed')), error
     await _drained(routine)
 
 

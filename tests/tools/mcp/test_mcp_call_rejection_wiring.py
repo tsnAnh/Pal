@@ -18,6 +18,7 @@ import pytest
 from tools.mcp import handlers
 from tools.mcp import models as mcp_models
 from tools.mcp.errors import _make_http_rejection_recorder
+from tools.mcp_tool_rpc_gate import RpcGate
 
 
 class _OpaqueError(Exception):
@@ -74,7 +75,7 @@ def test_utility_call_failure_names_recorded_http_rejection(monkeypatch, run_inl
         await _record_429_then_fail("resources/read")
 
     server = SimpleNamespace(name="quota", session=SimpleNamespace(read_resource=_read_resource),
-                             _rpc_lock=asyncio.Lock())
+                             _rpc_lock=RpcGate())
     monkeypatch.setattr(manager, "_get_connected_server_for_call", lambda name: server)
 
     _assert_names_rejection(handlers._make_read_resource_handler("quota", 5.0)({"uri": "file:///x"}))

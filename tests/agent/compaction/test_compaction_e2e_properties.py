@@ -856,9 +856,30 @@ class CompactionChatMachine(RuleBasedStateMachine):
             self.ledger.compactions += len(self.chat.compactions)
 
 
+def _play_every_rule(prepare_ahead: bool) -> None:
+    machine = CompactionChatMachine()
+    try:
+        machine.open_chat(context_length=48_000, prepare_ahead=prepare_ahead)
+        for turn in _heavy_turns(6):
+            machine.user_turn(turn=turn)
+            machine.transcript_holds()
+        machine.summary_model(down=True)
+        for turn in _heavy_turns(6, skill_first=False):
+            machine.user_turn(turn=turn)
+            machine.transcript_holds()
+        machine.provider_overflow(ask="finish the migration", stated=20_000)
+        machine.transcript_holds()
+        machine.slash_new()
+        machine.transcript_holds()
+    finally:
+        machine.teardown()
+
+
 def test_compaction_chat_state_machine() -> None:
     """Run the machine, then prove each rule ran on real state and both compaction paths were exercised."""
     CompactionChatMachine.ledger = ledger = MachineLedger(rules={}, splices={})
+    for prepare_ahead in (False, True):
+        _play_every_rule(prepare_ahead)
     run_state_machine_as_test(CompactionChatMachine, settings=settings(
         max_examples=8, stateful_step_count=6, deadline=None,
         suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],

@@ -6,9 +6,16 @@ import sys
 
 import pytest
 
+from gateway import systemd_scope
+
 pytestmark = pytest.mark.platforms("posix")
 
 SHOW = f"{sys.executable} -c 'import os; print(\"NICE=%d\" % os.nice(0))'"
+
+
+@pytest.fixture(autouse=True)
+def _in_gateway(monkeypatch):
+    monkeypatch.setattr(systemd_scope, "_is_supervised_gateway_process", lambda: True)
 
 
 def _foreground(command, tmp_path, monkeypatch):

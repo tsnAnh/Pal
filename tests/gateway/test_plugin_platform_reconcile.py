@@ -138,7 +138,7 @@ async def test_unrelated_pending_settings_stay_out_of_the_live_environment(tmp_p
     edit is in ``.env`` or in YAML the loader bridges. The rest stays pending for the watcher."""
     from gateway.run import _is_slack_ignored_channel
     others = {"OTHERCHAT_COLOR": "blue", "SLACK_IGNORED_CHANNELS": "C1", "UNRELATED_KEY": "x"}
-    for name in ("OWNCHAT_COLOR", "SIGNAL_REQUIRE_MENTION", *others):
+    for name in ("OWNCHAT_COLOR", "TELEGRAM_REQUIRE_MENTION", *others):
         monkeypatch.setenv(name, "")  # restored afterwards, whatever the reconcile writes
         monkeypatch.delenv(name)
     home = tmp_path / "home"
@@ -149,19 +149,19 @@ async def test_unrelated_pending_settings_stay_out_of_the_live_environment(tmp_p
     chats.clear()
 
     (home / ".env").write_text("".join(f"{k}={v}\n" for k, v in {"OWNCHAT_COLOR": "red", **others}.items()))
-    _edit(home, signal={"require_mention": True})
+    _edit(home, telegram={"require_mention": True})
     answer = await reconcile_plugin_platforms(runner, None, plugin)
     own = plugin != "no-platform"
     assert answer["applied"] is True and answer["restarted"] == ([OWN] if own else [])
     assert chats == ([f"-{OWN}", f"+{OWN}"] if own else [])
     assert os.environ.get("OWNCHAT_COLOR") == ("red" if own else None)
-    assert [name for name in (*others, "SIGNAL_REQUIRE_MENTION") if name in os.environ] == []
+    assert [name for name in (*others, "TELEGRAM_REQUIRE_MENTION") if name in os.environ] == []
     assert not _is_slack_ignored_channel(runner.config, "C1")
 
     chats.clear()
     await runner._reconcile_primary_platforms_if_changed()
     assert {name: os.environ.get(name) for name in others} == others
-    assert os.environ.get("SIGNAL_REQUIRE_MENTION") == "true"
+    assert os.environ.get("TELEGRAM_REQUIRE_MENTION") == "true"
     assert f"+{OTHER}" in chats and (f"+{OWN}" in chats) is not own
 
 

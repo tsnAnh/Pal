@@ -542,8 +542,8 @@ class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
         """``queued`` to ``running``, ``updated_at`` now; False, writing nothing, when the row is not ``queued``."""
         ...
 
-    def adopt_queued_delegation(self, *, delegation_id: DelegationId, owner: OwnerStamp, task: JsonValue, state: Literal["running", "queued"]) -> bool:
-        """Take over a ``queued`` row another process left in line: its owner, task payload and ``state`` are replaced in one write, ``updated_at`` now. False, writing nothing, when the row is not ``queued`` or ``owner`` already holds it, so of two processes restoring one line exactly one runs each job."""
+    def adopt_queued_delegation(self, *, delegation_id: DelegationId, left_by: RecordedOwner, owner: OwnerStamp, task: JsonValue, state: Literal["running", "queued"]) -> bool:
+        """Take over a ``queued`` row the dead process ``left_by`` left in line: its owner, task payload and ``state`` are replaced in one write, ``updated_at`` now. False, writing nothing, when the row is not ``queued`` or no longer ``left_by``'s, so of two processes restoring one line exactly one runs each job."""
         ...
 
     def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:
@@ -665,7 +665,7 @@ class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
         ...
 
     def list_active_delegation_owners(self) -> Optional[tuple[RecordedOwner, ...]]:
-        """One read: the owner stamp of every delegation in ``running``, ``stalling`` or ``finalizing``, NULLs kept, whatever its process state (the caller judges liveness); None when the store has no delegation ledger table (the read never creates one; a writable handle's own open may create the schema). A store failure raises."""
+        """One read: the owner stamp of every delegation in ``queued``, ``running``, ``stalling`` or ``finalizing``, NULLs kept, whatever its process state (the caller judges liveness); None when the store has no delegation ledger table (the read never creates one; a writable handle's own open may create the schema). A store failure raises."""
         ...
 
     def get_handoff(self, *, session_id: SessionId) -> Optional[HandoffState]:

@@ -62,7 +62,8 @@ class World:
 
     def token_files(self, home: Path) -> set[str]:
         base = home / "mcp-tokens"
-        return {p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()} if base.exists() else set()
+        files = {p.relative_to(base).as_posix() for p in base.rglob("*") if p.is_file()} if base.exists() else set()
+        return {name for name in files if not name.endswith(".client-binding.lock")}
 
     def put_tokens(self, name: str, home: Path, token: str = "tok", *, own: bool = False) -> None:
         from mcp.shared.auth import OAuthToken

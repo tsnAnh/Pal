@@ -24,7 +24,7 @@ from tests.waiting import async_wait_until
 
 FOLLOWERS = ('FOLLOWER_1', 'FOLLOWER_2', 'FOLLOWER_3')
 # The recovery drain pops every waiting follower into one turn, in FIFO order.
-BATCH = '\n\n'.join(FOLLOWERS)
+BATCH = '\n'.join(FOLLOWERS)
 
 
 class CompactingModel(BaseHTTPRequestHandler):

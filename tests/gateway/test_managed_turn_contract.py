@@ -186,7 +186,7 @@ async def test_stop_during_environment_preparation_prevents_bootstrap(tmp_path, 
             worker.interrupt()
     authority.adopt_agent = adopt
     ref = SimpleNamespace(session_id='sid')
-    row = {'admission_id': 'adm', 'generation': 3}
+    row = {'admission_id': 'adm', 'generation': 3, 'payload': {}}
     task = asyncio.create_task(managed.execute_managed(authority, ref, row, None))
     assert await asyncio.to_thread(started.wait, 5)
     authority.pending_stops['sid'] = 3

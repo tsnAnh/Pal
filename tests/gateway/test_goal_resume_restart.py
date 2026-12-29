@@ -219,7 +219,7 @@ async def test_resume_resolves_at_claim_without_rewriting_user_text(tmp_path, mo
             else:
                 assert row['payload']['text'] == original
             return
-        prefix = '' if button else original + '\n\n'
+        prefix = '' if button else original + '\n'
         assert row['payload']['text'] == prefix + '@file:notes\n\n' + original.replace('Goal: original', 'Goal: updated')
     finally:
         await conn.close()

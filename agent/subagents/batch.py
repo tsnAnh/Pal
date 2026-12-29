@@ -572,7 +572,7 @@ def _unit_fields(unit: _Batch, unit_id: Optional[str], call_task_indexes: Option
         interrupt_fn=_interrupt, delegation_id=unit_id,
         never_started=partial(_never_started_unit, unit),  # its worker was cancelled before it ran
         waiting=WaitingUnit(unit.parent_agent, unit.children, _respawn_of(unit)),
-        dispatched_at=unit.place.dispatched_at if unit.place else None,
+        place=unit.place,
         task_indexes=[i for (i, _, _) in unit.children] if len(unit.children) < len(unit.task_list) else None,
         call_task_indexes=call_task_indexes,
         # Persist locators before starting workers; live_paths omits failed writers and can be compressed.

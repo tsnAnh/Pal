@@ -238,6 +238,13 @@ def windows_hide_flags() -> int:
 _AGENT_JOB_NICE = 10
 
 
+def _runs_for_a_gateway() -> bool:
+    from agent.runtime_session_store import is_worker_process  # health: allow PLC0415 -- this module stays dependency-free for the update bootstrap
+    from gateway import systemd_scope  # health: allow PLC0415 -- this module stays dependency-free for the update bootstrap
+
+    return systemd_scope._is_supervised_gateway_process() or is_worker_process()
+
+
 def agent_job_prefix(command: str = "", *, program: str = "") -> list[str]:
     """argv prefix running an agent's own command (terminal, execute_code, cron script) at a lower
     CPU priority than the Hermes process that started it, so a busy build cannot keep that process
@@ -247,13 +254,16 @@ def agent_job_prefix(command: str = "", *, program: str = "") -> list[str]:
     Not ``preexec_fn``, unsafe in a threaded process. Not ``SCHED_IDLE``: a job holding the
     state.db write lock would then be descheduled for long. Hermes's own processes are never
     lowered, nor is a shell ``command`` that starts a Hermes server: it serves every chat, and an
-    unprivileged process can never raise its own priority again. Empty on Windows, without
-    ``nice``, and for a missing ``program``, so that the spawn itself fails and names it.
+    unprivileged process can never raise its own priority again. Empty outside a gateway and its
+    workers, on Windows, without ``nice``, and for a missing ``program``, so that the spawn itself
+    fails and names it.
     """
     if IS_WINDOWS:
         return []
     from hermes_platform.resolver import locate_command  # health: allow PLC0415 -- this module stays dependency-free for the update bootstrap
 
+    if not _runs_for_a_gateway():
+        return []
     if program and not locate_command(program).command:
         return []
     if command:

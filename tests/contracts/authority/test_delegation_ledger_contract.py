@@ -130,17 +130,18 @@ def test_a_queued_row_waits_until_it_is_started_once(backend, scope_a, clock):
 
 
 def test_a_waiting_row_of_a_dead_process_is_taken_over_once(backend, scope_a, clock):
-    # CONTRACT: a new owner takes a queued row in the state it asks for; a second take-over by it, or of a started row, writes nothing.
+    # CONTRACT: a new owner takes a queued row in the state it asks for; a second take-over from the same dead owner, or of a started row, writes nothing.
     coord = backend.open(scope_a).coordination
     waits, starts = (DelegationId(name) for name in ("d-waits", "d-starts"))
     for did in (waits, starts):
         coord.record_delegation_dispatch(delegation_id=did, origin_session="route-1", origin_ui_session_id="", parent_session_id=None,
                                          dispatched_at=NOW, owner=OWNER, task={"goal": "g"}, state="queued")
+    left_by = RecordedOwner(pid=OWNER.pid, started_at=OWNER.started_at)
     heir = OwnerStamp(pid=OWNER.pid + 1, started_at=OWNER.started_at)
-    assert coord.adopt_queued_delegation(delegation_id=waits, owner=heir, task={"goal": "again"}, state="queued")
-    assert not coord.adopt_queued_delegation(delegation_id=waits, owner=heir, task={"goal": "twice"}, state="queued")
-    assert coord.adopt_queued_delegation(delegation_id=starts, owner=heir, task={"goal": "now"}, state="running")
-    assert not coord.adopt_queued_delegation(delegation_id=starts, owner=OWNER, task={"goal": "late"}, state="running")
+    assert coord.adopt_queued_delegation(delegation_id=waits, left_by=left_by, owner=heir, task={"goal": "again"}, state="queued")
+    assert not coord.adopt_queued_delegation(delegation_id=waits, left_by=left_by, owner=heir, task={"goal": "twice"}, state="queued")
+    assert coord.adopt_queued_delegation(delegation_id=starts, left_by=left_by, owner=heir, task={"goal": "now"}, state="running")
+    assert not coord.adopt_queued_delegation(delegation_id=starts, left_by=left_by, owner=OWNER, task={"goal": "late"}, state="running")
     rows = {row.delegation_id: (row.state, row.task, row.owner_pid) for row in coord.list_inflight_delegations()}
     assert rows == {waits: ("queued", {"goal": "again"}, heir.pid), starts: ("running", {"goal": "now"}, heir.pid)}
 
@@ -514,6 +515,9 @@ def test_live_delegation_owners_are_the_active_rows_stamps(backend, scope_a, sco
     dispatch(coord, "d-running")
     coord.record_delegation_dispatch(delegation_id=DelegationId("d-legacy"), origin_session="route-1", origin_ui_session_id="ui-1",
                                      parent_session_id=None, dispatched_at=NOW, owner=OwnerStamp(pid=0, started_at=None), task={"goal": "g"})
+    coord.record_delegation_dispatch(delegation_id=DelegationId("d-queued"), origin_session="route-1", origin_ui_session_id="ui-1",
+                                     parent_session_id=None, dispatched_at=NOW, owner=OwnerStamp(pid=4242, started_at=9), task={"goal": "g"},
+                                     state="queued")
     # Each state's row carries its own owner stamp, so the answer shows which states were read.
     states = ("stalling", "finalizing", "completed", "error", "unknown")
     for started_at, state in enumerate(states, start=1):
@@ -521,7 +525,7 @@ def test_live_delegation_owners_are_the_active_rows_stamps(backend, scope_a, sco
         coord.record_delegation_dispatch(delegation_id=row, origin_session="route-1", origin_ui_session_id="ui-1", parent_session_id=None,
                                          dispatched_at=NOW, owner=OwnerStamp(pid=4242, started_at=started_at), task={"goal": "g"})
         coord.record_delegation_completion(delegation_id=row, state=state, completed_at=NOW, event={"type": state}, result={})
-    # CONTRACT: the stored owner stamp of every running, stalling or finalizing row, unset values kept, finished rows left out; the caller probes liveness.
+    # CONTRACT: the stored owner stamp of every queued, running, stalling or finalizing row, unset values kept, finished rows left out; the caller probes liveness.
     assert sorted(coord.list_active_delegation_owners(), key=repr) == sorted(
-        [RecordedOwner(4242, 777), RecordedOwner(4242, 1), RecordedOwner(4242, 2), RecordedOwner(0, None)], key=repr)
+        [RecordedOwner(4242, 777), RecordedOwner(4242, 1), RecordedOwner(4242, 2), RecordedOwner(4242, 9), RecordedOwner(0, None)], key=repr)
     assert backend.open(scope_b).coordination.list_active_delegation_owners() == ()

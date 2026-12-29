@@ -101,6 +101,34 @@ async def sockets_across_sign_out(runner, client, origin, ask):
     return report
 
 
+async def native_app_reach(runner, origin, sid):
+    import httpx
+    from websockets.asyncio.client import connect
+
+    from gateway.runtime_bootstrap import TicketStore
+    from hermes_cli import web_server
+    from tests.gateway.fixtures.local_recovery_probe import rpc
+
+    authority = runner.session_authority
+    if getattr(runner, "session_ticket_store", None) is None:
+        runner.session_ticket_store = TicketStore("webapp-listener", frozenset({authority.profile_id}))
+    async with httpx.AsyncClient(base_url=origin, timeout=10) as client:
+        client.headers["X-Hermes-Session-Token"] = web_server._SESSION_TOKEN
+        reach = {path: (await client.get(path)).status_code for path in ("/api/status", "/api/auth/providers")}
+        minted = await client.post("/api/webapp/socket-ticket?socket=gateway")
+    reach["socket_ticket"] = minted.status_code
+    native = runner.session_ticket_store.mint(
+        profile_id=authority.profile_id, subject="fixture-same-user", purpose="interactive")
+    socket = origin.replace("http:", "ws:") + "/api/ws"
+    async with connect(socket + "?native_dial=browser", origin=origin, subprotocols=[
+            "hermes-gateway-v1", f"hermes-gateway-ticket.{minted.json()['ticket']}"]) as ws:
+        reach["resumes_with_socket_ticket"] = (
+            await rpc(ws, "session.resume", session_id=sid))["result"]["session_id"] == sid
+    async with connect(socket, subprotocols=["hermes-gateway-v1", f"hermes-gateway-ticket.{native}"]) as ws:
+        reach["native_socket_answers"] = "result" in await rpc(ws, "session.list")
+    return reach
+
+
 async def probe(mode, port, dist, platform):
     import httpx
     from websockets.asyncio.client import connect
@@ -171,6 +199,7 @@ async def probe(mode, port, dist, platform):
 
                         report["owner_marker_live"] = has_isolated_owner_marker(home, os.getpid())
                         sid = created["result"]["session_id"]
+                        report["native_reach_before"] = await native_app_reach(runner, origin, sid)
                         acceptor = api.acceptor
                         first = acceptor.pid
                         second = await acceptor.replace(first)
@@ -180,8 +209,7 @@ async def probe(mode, port, dist, platform):
                         resumed = await rpc(ws, "session.resume", session_id=sid)
                         report["same_session"] = resumed["result"]["session_id"] == sid
                         report["acceptors"] = [first, second, third]
-                        async with httpx.AsyncClient(base_url=origin, timeout=10) as fresh:
-                            report["new_connection"] = (await fresh.get("/")).status_code
+                        report["native_reach_after"] = await native_app_reach(runner, origin, sid)
             launched = ask("webapp-launch")
             report["launch_ok"] = launched["ok"]
             if launched["ok"]:

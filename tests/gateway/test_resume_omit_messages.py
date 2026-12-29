@@ -176,7 +176,7 @@ async def test_omit_info_resume_builds_no_inventory_while_a_default_resume_still
     spawned.clear()
     lean = await resume(omit_messages=True, omit_info=True)
     assert spawned == []
-    assert lean['info'] == {'desktop_protocol': 'hermes-gateway-v1'}
+    assert lean['info'] == {'desktop_protocol': 'hermes-gateway-v1', 'turn_started_at': None}
     assert {key: value for key, value in lean.items() if key != 'info'}.keys() == default.keys() - {'info'}
     assert lean['session_id'] == default['session_id'] and lean['message_count'] == default['message_count']
     assert lean['subscription_id'] and lean['pending_connection'] == default['pending_connection']

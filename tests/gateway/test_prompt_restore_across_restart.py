@@ -209,16 +209,19 @@ async def test_a_worker_prompt_refusing_an_answer_still_takes_the_corrected_one(
 
 
 @pytest.mark.asyncio
-async def test_a_question_without_a_viewer_timeout_ends_with_its_turn(owner, tmp_path, monkeypatch):
+@pytest.mark.parametrize('window', [0, 600], ids=['unlimited', 'configured'])
+async def test_a_question_without_a_viewer_timeout_ends_with_its_turn(owner, tmp_path, monkeypatch, window):
+    monkeypatch.setattr(clarify_gateway, 'get_clarify_timeout', lambda: window)
     _runner, authority, ref = await owner()
     generation = await _running_turn(authority, ref)
     await _clarify(authority, ref, generation, 'q-chat', timeout_s=None)  # a messaging card carries none
     record = _record(authority, ref, 'q-chat')
-    assert record['deadline_at'] > record['created_at'], 'the record keeps the clarify wait window'
+    kept = record['created_at'] + window if window else None
+    assert record['deadline_at'] == kept, 'the record keeps the clarify wait window'
 
     _runner, authority = await _restart(tmp_path, monkeypatch, authority)
     [question] = (await authority.attach(ACTOR, ref, history=False)).prompts
-    assert question['prompt_id'] == 'q-chat' and question['remaining_s'] is not None
+    assert question['prompt_id'] == 'q-chat' and (question['remaining_s'] is not None) is bool(window)
     lost = _lost_admission(authority, ref)
     await authority.resolve_unknown(ACTOR, ref, lost.admission_id, lost.generation)  # Discard
     assert (await authority.attach(ACTOR, ref, history=False)).prompts == (), 'a discarded turn asks nothing'

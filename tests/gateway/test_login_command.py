@@ -72,7 +72,7 @@ async def test_a_dm_without_a_chat_id_is_refused(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("platform", ["ntfy", "raft", "a2a"])
+@pytest.mark.parametrize("platform", ["a2a"])
 async def test_broadcast_shaped_platforms_are_refused(monkeypatch, platform):
     runner = _runner(monkeypatch)
     flow = MagicMock()

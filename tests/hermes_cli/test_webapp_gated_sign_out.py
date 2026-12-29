@@ -704,8 +704,8 @@ def test_native_logout_ends_one_login_across_renewal_and_restart(gated, monkeypa
     pending = client.post("/api/webapp/socket-ticket?socket=gateway", headers=headers).json()["ticket"]
     root = "ws://hermes.lan:9120/api"
     with client.websocket_connect(f"{root}/ws?ticket={ticket}") as chat, \
-            client.websocket_connect(f"{root}/events?channel=desk&token={first[0]}") as events, \
-            client.websocket_connect(f"{root}/events?channel=other&token={other[0]}") as kept:
+            client.websocket_connect(f"{root}/console?token={first[0]}") as events, \
+            client.websocket_connect(f"{root}/console?token={other[0]}") as kept:
         assert _close_code(chat, 0.2) is None and _close_code(events, 0.2) is None
         response = client.post("/auth/native/logout", json={"token": renewed["refresh_token"], "login_id": renewed["login_id"]})
         assert response.status_code == 200 and response.json() == {"revoked": True}

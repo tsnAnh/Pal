@@ -45,7 +45,7 @@ __all__ = ["DelegationLedger"]
 
 _IN_FLIGHT = ("running", "queued")
 # The states whose owner may still be working (``list_active_delegation_owners``).
-_LIVE = ("running", "stalling", "finalizing")
+_LIVE = ("queued", "running", "stalling", "finalizing")
 
 
 def _json_value(value: Any) -> Any:
@@ -125,6 +125,16 @@ class DelegationLedger:
         if row is None or row["state"] != "queued":
             return False
         row.update(state="running", updated_at=time.time())
+        return True
+
+    def adopt_queued_delegation(self, *, delegation_id: DelegationId, left_by: RecordedOwner, owner: OwnerStamp, task: JsonValue, state: Literal["running", "queued"]) -> bool:
+        stored_task = _json_value(task)
+        row = self._ledger().get(str(delegation_id))
+        if (row is None or row["state"] != "queued"
+                or (row["owner_pid"], row["owner_birth"]) != (left_by.pid, left_by.started_at)):
+            return False
+        row.update(state=state, owner_pid=owner.pid, owner_birth=owner.started_at, task=stored_task,
+                   updated_at=time.time())
         return True
 
     def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:

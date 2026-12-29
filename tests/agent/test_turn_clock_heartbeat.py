@@ -88,8 +88,8 @@ def test_a_refused_waiter_leaves_the_holders_clock_and_label(monkeypatch, store,
 def test_a_successor_admitted_at_the_release_keeps_its_clock_and_label(monkeypatch, store):
     release_row, successors = DurableTurnLease._release_row, []
 
-    def release_to_a_waiting_successor(lease):
-        release_row(lease)
+    def release_to_a_waiting_successor(lease, session_id):
+        release_row(lease, session_id)
         successors.append(_hold_as(store, "successor", "successor working"))
 
     monkeypatch.setattr(DurableTurnLease, "_release_row", release_to_a_waiting_successor)

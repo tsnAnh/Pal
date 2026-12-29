@@ -444,15 +444,14 @@ def _settled_api_result(authority, admission_id):
     saved = admission_result(store, admission_id)
     if saved is None:
         current = store.admissions.get(admission_id=admission_id)
-        if current.outcome in ('cancelled', 'interrupted'):
+        expired = store.admissions.result_expired(admission_id=admission_id)
+        if current.outcome == 'cancelled' or (current.outcome == 'interrupted' and not expired):
             # ``interrupted``: its text was steered into a turn that then did not complete.
             return {'final_response': '', 'interrupted': True, 'completed': False}, {}
         if current.outcome == 'steered':
             # Delivered into the running turn (``if_busy: steer``): that turn's run carries the answer.
             return {'final_response': '', 'completed': True, 'steered': True}, {}
-        if store.admissions.result_expired(admission_id=admission_id):
-            raise AuthorityRefusal('result_expired')
-        raise AuthorityRefusal('unknown_execution')
+        raise AuthorityRefusal('result_expired' if expired else 'unknown_execution')
     return saved['result'], saved['usage']
 
 

@@ -348,11 +348,18 @@ class WorkerControls:
 
     def approval(self, data):
         from agent.interim_delivery import show_approval_context
-        from approval.gate import ack_gateway_approval
+        from approval.gate import observe_gateway_settle
+        prompt_id = data['request_id']
         if self.agent is not None:
             show_approval_context(self.agent)
         self.channel.send('approval', data={k: v for k, v in data.items() if k in APPROVAL_FRAME_FIELDS})
-        ack_gateway_approval(self.route, data['request_id'])
+
+        def settled(_reason):
+            self.channel.send('prompt_settled', prompt_id=prompt_id)
+
+        # Register after sending, so even an immediate answer cannot withdraw a not-yet-sent card.
+        if not observe_gateway_settle(self.route, prompt_id, settled):
+            settled(None)
 
     def clarify(self, questions):
         """clarify_tool's batch contract: ``callback(questions) -> {answers, outcome, notice?}``.

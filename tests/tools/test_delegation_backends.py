@@ -544,7 +544,7 @@ def test_a_route_cap_that_leaves_no_tool_refuses_that_task_only(tmp_path, monkey
     caps = {"bad": "file", "absent": ["browser"], "disabled": ["file"], "mixed": {"file": True, 1: True},
             "unavailable": ["probe-unavailable"], "orchestrate": ["delegation"]}
     options = [{"name": n, "description": n, **base, "toolsets": cap} for n, cap in caps.items()] + [OPTIONS[0]]
-    _, manager = _home(tmp_path, monkeypatch, {"backend": "probe-options",
+    _, manager = _home(tmp_path, monkeypatch, {"backend": "probe-options", "max_concurrent_children": 6,
                                                "backends": {"probe-options": {"options": options}}})
     try:
         from agent.subagents.spawn import delegate_task

@@ -61,7 +61,7 @@ def _stamp(home, age_s):
 def test_listing_keeps_saved_jobs_when_the_config_backend_is_unavailable(root, monkeypatch):
     _create("default", "saved")
     monkeypatch.setenv("HERMES_CONFIG_BACKEND", "unavailable-test-backend")
-    assert _listed(monkeypatch) == {"saved": False}
+    assert _listed(monkeypatch) == {"Saved": False}
 
 
 def test_on_a_single_profile_host_accepted_and_refused_jobs_are_both_external(root, monkeypatch):
@@ -69,11 +69,11 @@ def test_on_a_single_profile_host_accepted_and_refused_jobs_are_both_external(ro
     with pytest.raises(CronSchedulerRegistrationError):
         _create("default", "refused")
 
-    assert _listed(monkeypatch) == {"accepted": True, "refused": True}
+    assert _listed(monkeypatch) == {"Accepted": True, "Refused": True}
     _stamp(root, 3600)  # left from before the provider was selected
-    assert _listed(monkeypatch) == {"accepted": True, "refused": True}
+    assert _listed(monkeypatch) == {"Accepted": True, "Refused": True}
     _stamp(root, 0)  # the built-in ticker is standing in for the provider
-    assert _listed(monkeypatch) == {"accepted": False, "refused": False}
+    assert _listed(monkeypatch) == {"Accepted": False, "Refused": False}
 
 
 def test_on_a_two_profile_host_no_job_is_external_even_without_a_recent_heartbeat(root, monkeypatch):

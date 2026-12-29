@@ -104,6 +104,7 @@ def test_only_open_approval_replays_after_resolved_waits(monkeypatch):
     monkeypatch.setattr('approval.context._get_approval_timeout', lambda: 4)
     channel = _orphaned_channel()
     worker = WorkerControls.__new__(WorkerControls)
+    worker.agent = None
     worker.route, worker.channel, worker.finish = 'detached-test', channel, threading.Event()
 
     def settle(data):

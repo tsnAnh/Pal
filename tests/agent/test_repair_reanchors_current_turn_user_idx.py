@@ -388,8 +388,8 @@ def test_run_conversation_keeps_history_when_the_turn_merges_after_a_notice(tmp_
         saved = db.admissions.settled_result(admission_id=claim.admission_id).result["result"]
         assert "_merged_turn_spans" not in json.dumps(saved)
         assert sum(str(m.get("content")).count(notice) for m in saved["messages"]) == 1
-        assert [m["content"] for m in saved["messages"][response_turn_start_index(history, notice, saved):]] == [
-            "new answer"]
+        assert [m["content"] for m in saved["messages"][response_turn_start_index(history, notice, saved):]
+                if m.get("display_kind") != "hidden"] == ["new answer"]
 
         assert current_turn_token() == outer != agent._current_turn_token  # the token is scoped to its turn
 

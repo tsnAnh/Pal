@@ -6,8 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from gateway.config import Platform
 from gateway.run_turn_followup_ack import _cancel_abandoned_tasks
 from gateway.run_turn_runner import TurnRunner
+from gateway.session import SessionSource
 from gateway.turn_context import TurnAbandoned, TurnContext
 from tests.gateway.test_agent_cache import _make_runner
 
@@ -17,7 +19,7 @@ ROUTE = {"model": "m", "runtime": {}}
 
 def _turn(runner, generation):
     ctx = TurnContext(session_key=SK, session_id="s1", run_generation=generation, user_config={},
-                      enabled_toolsets=[])
+                      enabled_toolsets=[], source=SessionSource(platform=Platform.TELEGRAM, chat_id="1"))
     return TurnRunner(runner, ctx)
 
 

@@ -211,12 +211,13 @@ class TestOuterErrorRetryBound:
 
         raiser = _make_local_frame_raiser(turns_mod.__file__, module_name="session_rules.turns")
         boom = TypeError("unexpected content block in session_rules.turns")
+        real, sent = turns_mod._starts_with_summary_prefix, loop_agent.client.chat.completions.create
 
         with (
             patch.object(
                 turns_mod,
                 "_starts_with_summary_prefix",
-                side_effect=lambda *a, **k: raiser(boom),
+                side_effect=lambda *a, **k: raiser(boom) if sent.called else real(*a, **k),
             ),
             patch.object(loop_agent, "_persist_session"),
             patch.object(loop_agent, "_save_trajectory"),

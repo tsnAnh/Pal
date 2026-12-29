@@ -46,7 +46,7 @@ def terminal(text: str, monkeypatch, tmp_path) -> dict:
     raw = environment_output._finalize_wait_result(collector, collector.render(), 0)
     return json.loads(terminal_tool_result.finalize_foreground_result(
         command="make", result=raw, env=None, env_type="local", effective_task_id="t", task_id="t", session_id="t",
-        session_key="", workdir="/", command_cwd="/", approval_note=None))
+        session_key="", workdir="/", command_cwd="/"))
 
 
 @pytest.mark.parametrize("side", ["head", "tail"])

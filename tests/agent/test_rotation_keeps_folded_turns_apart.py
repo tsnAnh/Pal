@@ -1,8 +1,7 @@
-"""A prompt sent after an unanswered one is folded into it in memory, while each keeps its own stored row.
+"""A prompt sent after an unanswered one stays its own message, in memory and in the store.
 
-Compaction and session rebuilds save the live transcript. Writing the fold over the first row stored the follow-up
-twice, and the next request, reload and transcript all repeated it. Which text is saved is decided by message identity: a user
-may really send the same words twice.
+Compaction and session rebuilds save the live transcript: neither may lose one of the two or store it twice. Which
+text is saved is decided by message identity: a user may really send the same words twice.
 """
 
 import copy
@@ -49,8 +48,8 @@ def _user_rows(db, sid):
             and "COMPACTION" not in m["content"]]
 
 
-def _folded_session(tmp_path, sid, follow_up):
-    """``(db, agent, messages)`` after the follow-up was folded into the unanswered prompt before it."""
+def _unanswered_session(tmp_path, sid, follow_up):
+    """``(db, agent, messages)`` with the follow-up stored right after an unanswered prompt."""
     db = storage_handle(tmp_path)
     seed_session(db, sid, "desktop")
     seed_messages(db, sid, {"role": "user", "content": "question"}, {"role": "assistant", "content": "answer"},
@@ -60,14 +59,14 @@ def _folded_session(tmp_path, sid, follow_up):
     messages = conversation(db, sid, ConversationRequest(include_row_ids=True))
     messages.append({"role": "user", "content": follow_up})
     assert agent._flush_messages_to_session_db(messages, messages[:-1])
-    agent._persist_user_message_idx = len(messages) - 2
-    assert repair_message_sequence(agent, messages) == 1
+    agent._persist_user_message_idx = len(messages) - 1
+    assert repair_message_sequence(agent, messages) == 0
     return db, agent, messages
 
 
 @pytest.mark.parametrize("follow_up", ["also check the tests", "please continue"])
-def test_compaction_stores_each_folded_turn_once(tmp_path, follow_up):
-    db, agent, messages = _folded_session(tmp_path, "FOLD", follow_up)
+def test_compaction_stores_each_unanswered_turn_once(tmp_path, follow_up):
+    db, agent, messages = _unanswered_session(tmp_path, "FOLD", follow_up)
     before = _user_rows(db, "FOLD")
     assert [text for _, text in before] == ["question", "please continue", follow_up]
 
@@ -75,9 +74,8 @@ def test_compaction_stores_each_folded_turn_once(tmp_path, follow_up):
         messages, _ = agent._compress_context(messages, "sys", approx_tokens=120_000)
         assert agent.session_id == "FOLD"  # compaction keeps the session id
         active = conversation(db, "FOLD")
-        # The live chat holds the fold once: one row carrying both requests, never the follow-up a second time.
         users = [m["content"] for m in active if m["role"] == "user" and "COMPACTION" not in m["content"]]
-        assert users == [f"please continue\n\n{follow_up}"]
+        assert users == ["please continue", follow_up]
         assert [m["content"] for m in active].count("answer") <= 1
         # Each original request keeps its own archived row.
         assert set(before) <= set(_user_rows(db, "FOLD"))
@@ -85,8 +83,8 @@ def test_compaction_stores_each_folded_turn_once(tmp_path, follow_up):
         agent._persist_user_message_idx = len(messages) - 1
 
 
-def test_rebuilding_a_missing_session_replays_both_folded_requests(tmp_path):
-    db, agent, messages = _folded_session(tmp_path, "REPLAY", "also check the tests")
+def test_rebuilding_a_missing_session_replays_both_unanswered_requests(tmp_path):
+    db, agent, messages = _unanswered_session(tmp_path, "REPLAY", "also check the tests")
     _drop_row(db, "REPLAY")
     messages.append({"role": "assistant", "content": "done"})
     assert agent._flush_messages_to_session_db(messages, messages[:-1])
@@ -94,14 +92,14 @@ def test_rebuilding_a_missing_session_replays_both_folded_requests(tmp_path):
     assert text.count("please continue") == text.count("also check the tests") == 1
 
 
-def test_a_folded_turn_with_no_row_of_its_own_is_still_saved(tmp_path):
+def test_a_follow_up_with_no_row_of_its_own_is_still_saved(tmp_path):
     db = storage_handle(tmp_path)
     seed_session(db, "UNSAVED", "desktop")
     agent = _build_agent_with_db(db, "UNSAVED")
     messages = [{"role": "user", "content": "please continue"}]
     assert agent._flush_messages_to_session_db(messages)
     messages.append({"role": "user", "content": "also check the tests"})
-    assert repair_message_sequence(agent, messages) == 1
+    assert repair_message_sequence(agent, messages) == 0
 
     assert agent._flush_messages_to_session_db(messages)
-    assert "also check the tests" in _user_rows(db, "UNSAVED")[-1][1]
+    assert [text for _, text in _user_rows(db, "UNSAVED")] == ["please continue", "also check the tests"]

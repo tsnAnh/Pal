@@ -114,7 +114,7 @@ def _stop_after_sleeps(monkeypatch, runner, count, *, minutes_apart=False):
     monkeypatch.setattr(asyncio, "sleep", _bounded_sleep)
 
 
-async def _watch_through_retry(monkeypatch, runner):
+async def _watch_through_retry(monkeypatch, runner, reports=1):
     """Wait for each batch to settle; advance only the failed attempt's backoff."""
     from tests.waiting import async_wait_until
 
@@ -127,9 +127,9 @@ async def _watch_through_retry(monkeypatch, runner):
 
     watcher = asyncio.create_task(runner._async_delegation_watcher(interval=0.05))
     try:
-        await async_wait_until(lambda: settled(1), timeout=30, what="failed delivery settled")
+        await async_wait_until(lambda: settled(reports), timeout=30, what="failed delivery settled")
         clock.now += 60
-        await async_wait_until(lambda: settled(2), timeout=30, what="retry settled")
+        await async_wait_until(lambda: settled(reports + 1), timeout=30, what="retry settled")
     finally:
         runner._running = False
         await watcher
@@ -1270,7 +1270,7 @@ def test_failed_async_delivery_releases_its_claim_and_retries(
     )
     runner = _runner(adapter)
 
-    asyncio.run(_watch_through_retry(monkeypatch, runner))
+    asyncio.run(_watch_through_retry(monkeypatch, runner, reports=len(events)))
 
     texts = [call.args[0].text for call in adapter.handle_message.await_args_list]
     assert [sum(f"Result for {e['delegation_id']}" in text for text in texts) for e in events] == [2, 1]

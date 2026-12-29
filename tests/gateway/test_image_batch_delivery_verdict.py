@@ -113,7 +113,7 @@ class _RecordingAdapter(_NativeAdapter):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("image_url, link_shown", [("file:///srv/cat.png", False), ("https://example.com/cat.png", True)])
-async def test_failed_image_batch_tells_the_user_once(image_url, link_shown):
+async def test_failed_image_batch_stays_out_of_the_chat_and_is_logged(image_url, link_shown, caplog):
     from gateway.platforms.event import MessageEvent
     from gateway.session import SessionSource
 
@@ -123,10 +123,8 @@ async def test_failed_image_batch_tells_the_user_once(image_url, link_shown):
 
     await adapter._send_image_batch(event, [(image_url, "")], {}, 0.0, lambda _result: None)
 
-    # Upload refused: one notice. Native send refused but the URL went out as text: no second notice.
-    notices = [t for t in adapter.texts if "Couldn't deliver the image" in t]
-    assert (adapter.texts == [image_url]) is link_shown
-    assert len(notices) == (0 if link_shown else 1)
+    assert adapter.texts == ([image_url] if link_shown else [])
+    assert any("not delivered" in record.getMessage() for record in caplog.records)
 
 
 @pytest.mark.asyncio

@@ -337,17 +337,25 @@ def test_settled_suppressed_fire_can_be_pruned_with_exact_retry_tombstone(owner,
     asyncio.run(probe())
 
 
-def _tick_counts(owner, authority, db, job, value):
+def _tick_counts(owner, authority, db, job, value, *, ended=1):
     """One scheduler tick of *job* with the monitor source answering *value*."""
     from cron import scheduler
 
     async def tick():
         (owner.home / 'monitor-value').write_text(value)
         _make_due(job['id'])
-        assert await asyncio.to_thread(scheduler.tick, verbose=False) == 1
+        assert await asyncio.to_thread(scheduler.tick, verbose=False) == ended
         await _settled(authority)
         return _counts(owner.home, db)
     return tick()
+
+
+async def _replay_deferred(authority):
+    """What the watcher does with a fire a drain refused: submit it again, then book how it ended."""
+    from cron.scheduler_authority import reconcile_pending
+    await asyncio.to_thread(reconcile_pending)
+    await _settled(authority)
+    await asyncio.to_thread(reconcile_pending)
 
 
 def _grew(counts, by):
@@ -376,14 +384,16 @@ def test_unchanged_monitor_ticks_admit_nothing_and_a_change_runs_the_agent_once(
             for _ in range(3):
                 assert await _tick_counts(owner, authority, db, monitor, 'steady') == baseline
             assert asked() == requests and counter.read_text() == '4'
-            # A change the owner refuses (draining) is not consumed: the next healthy tick runs it.
+            # A change the owner refuses (draining) is not consumed: the waiting fire runs it after the drain.
             runner._draining = True
-            await _tick_counts(owner, authority, db, monitor, 'moved')
+            await _tick_counts(owner, authority, db, monitor, 'moved', ended=0)
             runner._draining = False
             assert asked() == requests
-            after = await _tick_counts(owner, authority, db, monitor, 'moved')
-            assert after == _grew(baseline, 1) and changed_runs(requests), 'refused change was lost'
-            assert counter.read_text() == '6', 'the monitor source ran again owner-side'
+            await _replay_deferred(authority)
+            after = _counts(owner.home, db)
+            assert after == _grew(baseline, 1) and len(changed_runs(requests)) == 1, 'refused change was lost'
+            assert await _tick_counts(owner, authority, db, monitor, 'moved') == after
+            assert len(changed_runs(requests)) == 1, 'the replayed change alerted again'
             # A workdir edit between the firer's gates and admission: the owner re-checks against the
             # pre-fire baseline, so the change still runs once.
             real, edits = scheduler._apply_monitor_gate, []
@@ -518,6 +528,10 @@ def test_an_admitted_identity_is_never_gated_again(owner, monkeypatch):
             _make_due(jobs['wake']['id'])
             await asyncio.to_thread(scheduler.tick, verbose=False)
             await _settled(authority)
+            deferred, = (owner.home / 'cron' / 'admissions').glob('*.json')
+            record = json.loads(deferred.read_text())
+            deferred.write_text(json.dumps(record | {'deferred': {**record['deferred'], 'since': '2020-01-01T00:00:00+00:00'}}))
+            await _replay_deferred(authority)  # drained for too long: the fire ends as skipped
             runner._draining = False
             refused = next(r for r in executions.list_executions(job_id=jobs['wake']['id']) if r['status'] == 'failed')
             journal = journal_path(jobs['wake']['id'], refused['id'])

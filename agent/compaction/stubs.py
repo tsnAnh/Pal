@@ -335,7 +335,7 @@ def _is_native_refusal(tool_name: str, body: Any) -> bool:
     if tool_name == "terminal":
         return body.get("output") == "" and (
             body.get("executed") is False
-            or (body.get("exit_code") in (-1, 1) and body.get("status") == "blocked")
+            or (body.get("exit_code") in (-1, 1) and body.get("status") in ("blocked", "pending_approval"))
         )
     return False
 
@@ -1243,14 +1243,16 @@ def _summarize_refused_tool_result(
     error = payload.get("error") if isinstance(payload.get("error"), str) else ""
     if not error and content.lstrip().startswith("BLOCKED"):
         error = content.strip()
-    if error and (status == "blocked" or error.lstrip().startswith("BLOCKED")):
+    if status == "pending_approval":
+        outcome = "awaiting the user's approval, not run"
+    elif error and (status == "blocked" or error.lstrip().startswith("BLOCKED")):
         outcome = "BLOCKED, not run"
         if "NOT consented" in error:
             outcome += "; the user did NOT consent, do not retry or reach the same outcome another way"
     elif (outcome := unfinished_outcome(tool_name, content, disposition)) is None:
         return None
     target = _str_arg(args, "command") or _str_arg(args, "path")
-    if not target and not outcome.startswith("BLOCKED"):
+    if not target and not outcome.startswith(("BLOCKED", "awaiting")):
         target = stub_arguments(args).strip()
     target = f" `{target if len(target) <= 60 else target[:57] + '...'}`" if target else ""
     return f"[{tool_name}]{target} {outcome}"[:_PRUNE_MIN_CHARS - 1]

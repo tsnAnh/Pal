@@ -304,7 +304,10 @@ _HANDLER_MODULES = (
     'session_viewer_automation', 'session_reactions', 'session_clarify_lock', 'session_connector_access_controls',
     'session_secure_form_methods', 'session_connections', 'session_connection_retry', 'session_handoff',
     'session_control_actions', 'session_legacy_bridge', 'session_stored_reads', 'session_inbox', 'session_worktrees',
-    'session_detached_workers',
+    'session_detached_workers', 'session_account_controls', 'session_bot_admin_controls',
+    'session_bot_settings_controls', 'session_codemode_controls', 'session_connectors_controls',
+    'session_cron_controls', 'session_display_controls', 'session_library_controls', 'session_mcp_controls',
+    'session_metrics_controls', 'session_skills_controls', 'session_vault_controls',
 )
 
 

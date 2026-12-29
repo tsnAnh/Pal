@@ -1823,7 +1823,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         retained = load_completed_results() if include_retained else {}
         now = self._clock()
         with self._lock:
-            listed = {sid: s for sid, s in self._finished.items() if not self._listing_expired(s, now)}
+            listed = {sid: s for sid, s in self._finished.items() if sid in retained or not self._listing_expired(s, now)}
             sessions = {**retained, **listed, **self._running}
         if not include_internal:
             sessions = {sid: s for sid, s in sessions.items() if not s.internal}

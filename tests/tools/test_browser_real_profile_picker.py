@@ -346,7 +346,7 @@ class TestRunningBrowserFollowsTheChoice:
     def test_a_copy_another_process_browses_with_is_left_alone(self, env, monkeypatch):
         env.choose(real_profile_pin="Default")
         env.rp.real_profile_cdp()
-        monkeypatch.setattr(env.launcher, "_browser_running_on", lambda d: d.endswith("@Default"))
+        monkeypatch.setattr(env.launcher, "chromium_running_on", lambda d: d.endswith("@Default"))
         env.choose(real_profile_pin="Profile 2")
         env.rp.real_profile_cdp()
 
@@ -406,7 +406,7 @@ class TestRunningBrowserFollowsTheChoice:
     def test_the_released_versions_copy_is_not_rebuilt_for_another_profile(self, env, monkeypatch):
         """An older Hermes may still run on it: the other profile gets its own dir, and this one stays whole."""
         self._released_copy(env)
-        monkeypatch.setattr(env.launcher, "_browser_running_on", lambda d: d.endswith("chrome"))
+        monkeypatch.setattr(env.launcher, "chromium_running_on", lambda d: d.endswith("chrome"))
         env.choose(real_profile_pin="Profile 2")
         env.rp.real_profile_cdp()
 
@@ -527,7 +527,7 @@ class TestRunningBrowserFollowsTheChoice:
     def test_only_browsers_on_copies_no_longer_chosen_count_as_superseded(self, env, monkeypatch):
         env.choose(real_profile_pin="Default")
         env.rp.real_profile_cdp()
-        monkeypatch.setattr(env.launcher, "_browser_running_on", lambda d: d.endswith("@Default"))
+        monkeypatch.setattr(env.launcher, "chromium_running_on", lambda d: d.endswith("@Default"))
         (env.store / "chrome@Default" / "DevToolsActivePort").write_text("4001\n/devtools/browser/x")
         assert env.rp.superseded_copy_endpoints() == set()
 

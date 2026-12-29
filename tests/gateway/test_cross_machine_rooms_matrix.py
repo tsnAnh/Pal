@@ -235,7 +235,7 @@ def test_a_toolset_changed_on_the_member_does_not_end_the_room(up):
     once(laptop, 'OLD-TOOLS', 'NEW-TOOLS')
 
 
-def test_a_member_with_approvals_off_asks_before_it_runs(up):
+def test_a_member_refuses_a_flagged_command_its_owner_never_allowed(up):
     home, studio = up('home', 'studio')
     studio.configure(approvals={'mode': 'off'})
     try:
@@ -243,18 +243,12 @@ def test_a_member_with_approvals_off_asks_before_it_runs(up):
         doomed, ran = studio.home / 'disposable', studio.home / 'ran'
         doomed.mkdir()
         studio.model.run_command('DANGER', f'rm -rf {shlex.quote(str(doomed))}; echo ran >> {shlex.quote(str(ran))}')
-        room.say('DANGER')
-        action, = home.wait('groups.state', lambda s: s['driver_status']['pending_actions'],
-                            what='the room to ask for approval', room_id=room.id)
-        assert action['kind'] == 'approval', action
+        assert room.answer(room.say('DANGER')) == 'STUDIO'
         assert doomed.exists() and not ran.exists()
-        home.call('groups.approve', room_id=room.id, choice='once', **{
-            k: action[k] for k in ('member_id', 'task_id', 'execution_generation', 'request_id')})
-        assert room.answer('DANGER') == 'STUDIO'
-        assert ran.read_text().split() == ['ran'] and not doomed.exists()
+        assert home.call('groups.state', room_id=room.id)['driver_status']['pending_actions'] == []
         once(studio, 'DANGER')
     finally:
-        studio.configure(approvals={'mode': 'manual'})
+        studio.configure(approvals={})
 
 
 def test_a_member_whose_chat_an_older_hermes_split_still_answers(up):

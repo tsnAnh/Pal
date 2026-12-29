@@ -10,6 +10,7 @@ import pytest
 
 from terminal_backends.environment_output import _finalize_wait_result, _new_output_collector
 from tools.mcp import handlers, manager
+from tools.mcp_tool_rpc_gate import RpcGate
 from tools.terminal_tool_result import finalize_foreground_result
 
 
@@ -32,7 +33,7 @@ def test_binary_resource(backend, tmp_path, monkeypatch, flow):
         text = handlers._render_call_tool_result(result, 'demo', for_model=True)
     else:
         session = SimpleNamespace(read_resource=AsyncMock(return_value=SimpleNamespace(contents=[block])))
-        server = SimpleNamespace(session=session, _rpc_lock=asyncio.Lock())
+        server = SimpleNamespace(session=session, _rpc_lock=RpcGate())
         monkeypatch.setattr(manager, '_get_connected_server_for_call', lambda name: server)
         monkeypatch.setattr(handlers, '_dispatch', lambda name, sv, op, call, *a, **kw: asyncio.run(call()))
         monkeypatch.setattr(handlers, '_check_call_admission', lambda *a: None)
@@ -54,7 +55,7 @@ def test_foreground_overflow(backend, tmp_path, monkeypatch):
     obj = json.loads(finalize_foreground_result(
         command='show', result=result, env=SimpleNamespace(),
         env_type=backend if backend in ('local', 'ssh') else 'docker', effective_task_id='session',
-        task_id='session', session_id='session', session_key='k', workdir=None, command_cwd=None, approval_note=None))
+        task_id='session', session_id='session', session_key='k', workdir=None, command_cwd=None))
     assert 'start' in obj['output'] and 'end' in obj['output'] and obj['output_total_chars'] == len(output)
     path, = tmp_path.rglob('out-*.log')
     assert path.read_text() == output

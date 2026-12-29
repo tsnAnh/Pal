@@ -35,7 +35,7 @@ def test_docker_live_transcript_visibility(monkeypatch, tmp_path, persistent):
     record = {"owner_agent_session_id": "parent", "agent": child, "subagent_id": "child"}
     monkeypatch.setattr(registry, "_active_subagents", {"child": record})
     listed = registry._list_payload(batch.parent_agent)["subagents"][0]
-    dispatched = _dispatched_payload(batch, [(batch, batch.live_deleg_id)])
+    dispatched = _dispatched_payload(batch, [(batch, {"delegation_id": batch.live_deleg_id})])
     completed = _execute_and_aggregate(batch)
     assert batch.live_writers[0].path.is_file()
     assert bool(dispatched.get("live_transcripts_hint")) == persistent

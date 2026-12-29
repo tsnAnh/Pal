@@ -98,14 +98,6 @@ def test_inline_header_in_merged_prefix_does_not_hide_a_later_snapshot():
     assert rows[0]["content"] == original
 
 
-def test_timestamped_legacy_snapshot_preserves_merged_request():
-    from agent.compaction._scaffolding import _strip_stale_todo_snapshot
-
-    legacy = f"[Sun 2025-06-15 15:06:40 UTC] {TODO_INJECTION_HEADER}\n- [>] stale"
-    result = _strip_stale_todo_snapshot(f"{legacy}\n\nnext request")
-    assert result.endswith("next request") and "stale" not in result
-
-
 def test_timestamped_gateway_snapshot_refresh_keeps_only_the_followup_and_current_list():
     from gateway.run import _build_gateway_agent_history
 

@@ -88,7 +88,8 @@ def prompt_safe_entry(entry: str, target: str, *, warn: bool = False) -> str:
 def entries_in_prompt(prompt: str, target: str) -> Optional[list[str]]:
     """Inverse of ``MemoryStore._render_block``: the entries *prompt* shows for *target*, [] without a block. The
     header's own character count bounds the block; None when it does not fit the text that follows."""
-    head = rf"═{{46}}\n{re.escape(MEMORY_BLOCK_HEADERS[target])} \[\d+% — ([\d,]+)/[\d,]+ chars\]\n═{{46}}\n"
+    head = (rf"═{{46}}\n{re.escape(MEMORY_BLOCK_HEADERS[target])} \[\d+% — ([\d,]+)/[\d,]+ chars\]\n═{{46}}\n"
+            rf"(?:{re.escape(MEMORY_FRESHNESS_RULE)}\n)?")
     if not (blocks := list(re.finditer(head, prompt))):
         return []
     size, start = int(blocks[-1][1].replace(",", "")), blocks[-1].end()

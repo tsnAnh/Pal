@@ -49,7 +49,7 @@ from agent.subagents.unit_results import (
 )
 
 if TYPE_CHECKING:
-    from agent.subagents.waiting import WaitingUnit
+    from agent.subagents.waiting import LinePlace, WaitingUnit
 
 logger = logging.getLogger(__name__)
 
@@ -231,9 +231,9 @@ def _persist_dispatch(record: dict[str, Any], *siblings: dict[str, Any]) -> None
     task_payload = _durable_task(record)
     others = [(item["delegation_id"], _durable_task(item)) for item in siblings]
     with _DB_LOCK, _ledger() as store:
-        if record.get("_restored"):
+        if (place := record.get("_place")) is not None:
             if not store.coordination.adopt_queued_delegation(
-                    delegation_id=record["delegation_id"], owner=owner, task=task_payload,
+                    delegation_id=record["delegation_id"], left_by=place.left_by, owner=owner, task=task_payload,
                     state="queued" if waits else "running"):
                 raise AuthorityRefusal("admission_conflict", field="delegation_id")
         else:
@@ -1150,14 +1150,14 @@ def _dispatch_record(
     parent_session_id: Optional[str], now: float, limit: int, origin_ui_session_id: str,
     origin_session_id: str, interrupt_fn: Optional[Callable[[], None]],
     progress_fn: Optional[Callable[[], tuple]],
-    waiting: Optional[WaitingUnit] = None, dispatched_at: Optional[float] = None,
+    waiting: Optional[WaitingUnit] = None, place: Optional[LinePlace] = None,
     task_indexes: Optional[list[int]] = None, call_task_indexes: Optional[list[int]] = None,
     task_transcripts: Optional[dict[str, str]] = None,
     never_started: Optional[Callable[[str], dict[str, Any]]] = None, children: tuple = (),
 ) -> dict[str, Any]:
     """The in-memory record of one single (``goals is None``) or batch unit. ``never_started(why)``: the result of a
     unit that was handed out but whose worker was cancelled before its runner ran; it releases what the runner would
-    have and reports each task. ``dispatched_at``: a job a restart puts back at its old place, whose ledger row
+    have and reports each task. ``place``: a job a restart puts back at its old place, whose ledger row
     already exists."""
     is_batch = goals is not None
     return {
@@ -1166,7 +1166,7 @@ def _dispatch_record(
         "session_key": session_key, "origin_ui_session_id": origin_ui_session_id,
         "origin_session_id": origin_session_id, "parent_session_id": parent_session_id,
         **_capture_routing_origin(),
-        "status": "queued", "dispatched_at": dispatched_at or now, "completed_at": None,
+        "status": "queued", "dispatched_at": place.dispatched_at if place else now, "completed_at": None,
         "interrupt_fn": interrupt_fn, **({"is_batch": True} if is_batch else {}), "progress_fn": progress_fn,
         # Recovery may run under a different terminal policy from dispatch.
         **({"task_transcripts": dict(task_transcripts), "hide_transcript_paths": not show_transcript_paths()}
@@ -1180,7 +1180,7 @@ def _dispatch_record(
         "_context": contextvars.copy_context(),
         # Stale-monitor bookkeeping (see _stale_monitor_loop).
         "_progress_token": None, "_progress_ts": now, "_interrupted_at": None,
-        "_waiting": waiting, "_limit": limit, "_started_at": now, "_restored": dispatched_at is not None,
+        "_waiting": waiting, "_limit": limit, "_started_at": now, "_place": place,
         "_never_started": never_started, "_children": tuple(children),
         "_home": hermes_home_key(get_hermes_home())}  # the profile that dispatched it (``active_count(home=...)``)
 
@@ -1327,7 +1327,7 @@ def dispatch_async_delegation_batch(
     origin_ui_session_id: str = "", origin_session_id: str = "", interrupt_fn: Optional[Callable[[], None]] = None,
     max_async_children: int = DEFAULT_MAX_RUNNING_JOBS, delegation_id: Optional[str] = None,
     progress_fn: Optional[Callable[[], tuple]] = None, when_full: WhenFull = "wait",
-    waiting: Optional[WaitingUnit] = None, dispatched_at: Optional[float] = None,
+    waiting: Optional[WaitingUnit] = None, place: Optional[LinePlace] = None,
     task_indexes: Optional[list[int]] = None, call_task_indexes: Optional[list[int]] = None,
     task_transcripts: Optional[dict[str, str]] = None,
     never_started: Optional[Callable[[str], dict[str, Any]]] = None,
@@ -1337,7 +1337,7 @@ def dispatch_async_delegation_batch(
     background job: ``runner`` runs its tasks and returns the combined ``{"results": [...],
     "total_duration_seconds": N}`` dict. The unit counts as ONE running job (in-unit parallelism is
     bounded separately) and produces a SINGLE completion event carrying per-task ``results``.
-    ``waiting`` is what steers, stops and restores it while it waits; ``dispatched_at`` keeps a restored job's place.
+    ``waiting`` is what steers, stops and restores it while it waits; ``place`` is a restored job's.
     ``registration`` is the per-unit hand-off seam: the ``submit`` of an
     open ``registered_batch`` that already recorded this unit. With it only ``delegation_id`` and ``runner`` are
     used and every other argument is ignored; without it the unit registers on its own."""
@@ -1346,7 +1346,7 @@ def dispatch_async_delegation_batch(
         return registration(delegation_id, runner)
     unit = dict(delegation_id=delegation_id, model=model, interrupt_fn=interrupt_fn, progress_fn=progress_fn,
                 task_indexes=task_indexes, call_task_indexes=call_task_indexes, task_transcripts=task_transcripts,
-                never_started=never_started, children=children, waiting=waiting, dispatched_at=dispatched_at)
+                never_started=never_started, children=children, waiting=waiting, place=place)
     with registered_batch(
         [unit], goals=goals, context=context, toolsets=toolsets, role=role, session_key=session_key,
         parent_session_id=parent_session_id, origin_ui_session_id=origin_ui_session_id, origin_session_id=origin_session_id,

@@ -15,7 +15,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import shutil
 
 import pytest
 
@@ -54,36 +53,14 @@ def _agent_copy(home: Path, key: str, body: str, *, linked: bool = False) -> Pat
     return copy
 
 
-def _kanban_copy(home: Path) -> Path:
-    from hermes_cli.plugins import get_bundled_plugins_dir
-
-    bundled = get_bundled_plugins_dir() / "kanban" / "dashboard"
-    stale = home / "plugins" / "kanban" / "dashboard"
-    (stale / "dist").mkdir(parents=True)
-    shutil.copy(bundled / "manifest.json", stale / "manifest.json")
-    (stale / "plugin_api.py").write_text(_STALE, encoding="utf-8")
-    (stale / "dist" / "index.js").write_text("// the stale user copy\n", encoding="utf-8")
-    return stale.parent
-
-
-def _load(kind: str, key: str):
-    """What a start does: agent plugins discovered and loaded, dashboard plugins discovered and mounted."""
-    from fastapi import FastAPI
-
-    from hermes_cli import web_server_dashboard as dashboard
+def _load(key: str):
+    """What a start does: agent plugins discovered and loaded."""
     from hermes_cli.plugins import PluginManager
-    from hermes_cli.plugins_cmd import _get_disabled_set, _get_enabled_set
 
-    if kind == "agent":
-        manager = PluginManager()
-        manager.discover_and_load(force=True)
-        plugin = manager._plugins.get(key)
-        return None if plugin is None else (plugin.manifest.source, plugin.enabled)
-    plugin = next(p for p in dashboard._discover_dashboard_plugins() if p["name"] == key)
-    app = FastAPI()
-    with dashboard._plugin_api_mount_lock:
-        dashboard._mount_one_plugin_api(app, plugin, _get_enabled_set(), _get_disabled_set())
-    return plugin["source"], dashboard._plugin_api_mounted(app, key)
+    manager = PluginManager()
+    manager.discover_and_load(force=True)
+    plugin = manager._plugins.get(key)
+    return None if plugin is None else (plugin.manifest.source, plugin.enabled)
 
 
 def _names(copy: Path):
@@ -115,10 +92,10 @@ def _doctor(home: Path) -> tuple[list, str]:
 _EMPTY = "def register(ctx):\n    raise RuntimeError()\n"  # a failure whose message is empty
 
 
-def _generic(key: str, kind: str, case: str = ""):
+def _generic(key: str, case: str):
     """main's own warning for that attempt, left exactly as it is."""
     needle = {"noreg-skipped": "has no register() function", "gate-skipped": f"Plugin '{key}' skipped: "}.get(
-        case, f"Failed to load plugin {key} API routes" if kind == "dashboard" else "Failed to load plugin '")
+        case, "Failed to load plugin '")
     return lambda text: needle in text
 
 
@@ -138,24 +115,23 @@ def _host_restart_reload(home: Path, copy: Path) -> None:
 
     manager = PluginManager()
     manager.discover_and_load(force=True)
-    assert manager._plugins["disk-cleanup"].enabled
+    assert manager._plugins["problem-wake"].enabled
     host = manager._plugin_host()
     try:
         (copy / "__init__.py").write_text('raise RuntimeError("HOST-RELOAD-FAILURE")\n', encoding="utf-8")
         host._proc.terminate()
-        wait_until(lambda: getattr(manager._plugins.get("disk-cleanup"), "load_failed", False), timeout=30)
+        wait_until(lambda: getattr(manager._plugins.get("problem-wake"), "load_failed", False), timeout=30)
     finally:
         host.shutdown()
 
 
-@pytest.mark.parametrize("case", ["agent-stale", "dashboard-stale", "category-stale", "linked-stale", "empty-stale",
+@pytest.mark.parametrize("case", ["agent-stale", "category-stale", "linked-stale", "empty-stale",
                                   "host-reload-stale", "noreg-skipped", "gate-skipped", "bundled-after-removal",
                                   "excluded-user-only", "healthy", "disabled"])
 def test_a_failing_override_keeps_mains_warning_and_adds_one_line_naming_its_path(case, caplog, monkeypatch):
     home = Path(os.environ["HERMES_HOME"])
-    kind = "dashboard" if case == "dashboard-stale" else "agent"
-    key = {"dashboard-stale": "kanban", "category-stale": "web/firecrawl", "bundled-after-removal": "web/firecrawl",
-           "excluded-user-only": "cron_providers/chronos"}.get(case, "disk-cleanup")
+    key = {"category-stale": "web/firecrawl", "bundled-after-removal": "web/firecrawl",
+           "excluded-user-only": "cron_providers/chronos"}.get(case, "problem-wake")
     isolation = "host" if case == "host-reload-stale" else "in_process"
     plugins = {"disabled": [key]} if case == "disabled" else {"enabled": [key]}
     (home / "config.yaml").write_text(json.dumps({"plugins": {"isolation": isolation, **plugins}}), encoding="utf-8")
@@ -163,12 +139,12 @@ def test_a_failing_override_keeps_mains_warning_and_adds_one_line_naming_its_pat
             "bundled-after-removal": _HEALTHY}.get(case, _STALE)
     if case == "bundled-after-removal":
         _bundled_failing_firecrawl(home, monkeypatch)
-    copy = _kanban_copy(home) if kind == "dashboard" else _agent_copy(home, key, body, linked=case == "linked-stale")
+    copy = _agent_copy(home, key, body, linked=case == "linked-stale")
     if case == "noreg-skipped":  # noreg.py: imports fine, has no register()
         (copy / "__init__.py").write_text("pass\n", encoding="utf-8")
     if case == "gate-skipped":  # gate.py: needs a newer Hermes
         monkeypatch.setattr("hermes_cli.plugins_manifest.running_hermes_version", lambda: "1.0.0")  # a parseable one
-        (copy / "plugin.yaml").write_text('name: disk-cleanup\nversion: 1.0.0\nrequires_hermes: ">=9999.0.0"\n',
+        (copy / "plugin.yaml").write_text('name: problem-wake\nversion: 1.0.0\nrequires_hermes: ">=9999.0.0"\n',
                                          encoding="utf-8")
     if case == "excluded-user-only":
         # excluded.py: a user-only plugin under a category name the agent scanner excludes for bundled plugins
@@ -189,7 +165,7 @@ def test_a_failing_override_keeps_mains_warning_and_adds_one_line_naming_its_pat
             manager.discover_and_load(force=True)
             assert (manager._plugins[key].manifest.source, manager._plugins[key].enabled) == ("bundled", False)
         else:
-            state = _load(kind, key)
+            state = _load(key)
             if case == "healthy":
                 assert state == ("user", True)  # a working override wins, as always
             elif case == "disabled":
@@ -197,7 +173,7 @@ def test_a_failing_override_keeps_mains_warning_and_adds_one_line_naming_its_pat
             else:
                 assert state == ("user", False), state  # off, as on main: never switched to the bundled copy
     messages = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    generic = [m for m in messages if _generic(key, kind, case)(m)]
+    generic = [m for m in messages if _generic(key, case)(m)]
     remedy = [m for m in messages if m.startswith("Your copy of ")]
     if case in ("healthy", "disabled"):
         assert not generic and not remedy, messages
@@ -216,35 +192,28 @@ def test_a_failing_override_keeps_mains_warning_and_adds_one_line_naming_its_pat
         assert any("RuntimeError" in m for m in generic), generic  # an empty message still names the failure
 
 
-@pytest.mark.parametrize("case", ["agent-failed", "empty-error", "noreg-skipped", "dashboard", "linked",
+@pytest.mark.parametrize("case", ["agent-failed", "empty-error", "noreg-skipped", "linked",
                                   "shared-plugins-dir", "healthy"])
 def test_doctor_lists_every_accepted_override_of_the_active_profile(case):
     home = Path(os.environ["HERMES_HOME"])
-    if case == "dashboard":
-        _config(home, enabled=["kanban"])
-        copy = _kanban_copy(home)
-        issues, shown = _doctor(home)
-        assert _names(copy)(shown) and "overrides the built-in copy" in shown and "dashboard log" in shown, shown
-        assert not issues, issues  # neutral: its load errors are the dashboard process's to report
-        return
     if case == "shared-plugins-dir":
         # Two profiles share one plugins dir: red uses the copy (it fails), off has it disabled.
         red, off = home / "profiles" / "red", home / "profiles" / "off"
         red.mkdir(parents=True)
-        _config(red, enabled=["disk-cleanup"])
-        copy = _agent_copy(red, "disk-cleanup", _STALE)
+        _config(red, enabled=["problem-wake"])
+        copy = _agent_copy(red, "problem-wake", _STALE)
         off.mkdir(parents=True)
         _link(off / "plugins", red / "plugins")
-        _config(off, disabled=["disk-cleanup"])
+        _config(off, disabled=["problem-wake"])
         issues, _shown = _doctor(red)
         assert [i for i in issues if _names(copy)(i) and _REMEDY in i], issues
         issues, shown = _doctor(off)  # after red's failure, in the same process
-        assert _names(off / "plugins" / "disk-cleanup")(shown) and "profiles" in shown, shown  # off's own path
+        assert _names(off / "plugins" / "problem-wake")(shown) and "profiles" in shown, shown  # off's own path
         assert not issues, "a profile that does not load the copy is not told it failed"
         return
-    _config(home, enabled=["disk-cleanup"])
+    _config(home, enabled=["problem-wake"])
     body = {"healthy": _HEALTHY, "empty-error": _EMPTY, "noreg-skipped": "pass\n"}.get(case, _STALE)
-    copy = _agent_copy(home, "disk-cleanup", body, linked=case == "linked")
+    copy = _agent_copy(home, "problem-wake", body, linked=case == "linked")
     issues, shown = _doctor(home)
     assert _names(copy)(shown), "doctor lists the accepted override"
     failed = [i for i in issues if _names(copy)(i) and _REMEDY in i and "failed to load" in i]

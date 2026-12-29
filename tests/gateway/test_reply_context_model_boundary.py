@@ -7,6 +7,7 @@ import contextlib
 from types import SimpleNamespace
 
 from gateway.run_turn_runner import TurnRunner
+from gateway.turn_context import TurnContext
 
 REPLY = {"author": "assistant", "excerpt": "the earlier answer", "message_id": "a1"}
 NOTE = ("[Reply context] The user is replying to your earlier reply. Quoted excerpt:\n"
@@ -14,14 +15,14 @@ NOTE = ("[Reply context] The user is replying to your earlier reply. Quoted exce
 
 
 def _ctx(*, message: str, reply_to=None):
-    return SimpleNamespace(
+    return TurnContext(
         session_key="s", session_id="s",
         source=SimpleNamespace(chat_id="c", user_id="u", user_name="U", is_bot=False),
         _loop_for_step=None, _status_chat_id=None, _status_thread_metadata={},
         _status_adapter_pinned=None, _status_adapter_resolver=None,
         title_user_message=None, persist_user_display_kind=None,
         persist_user_display_metadata={"reply_to": reply_to} if reply_to else None,
-        moa_config=None, inbound_message_id=None, mute_notification_reply=False,
+        inbound_message_id=None, mute_notification_reply=False,
         reply_expected=None, message=message,
     )
 
@@ -30,7 +31,6 @@ def _runner(monkeypatch, ctx, run_message):
     monkeypatch.setattr("approval.gate.register_gateway_notify", lambda *args: None)
     monkeypatch.setattr("approval.gate.unregister_gateway_notify", lambda *args: None)
     monkeypatch.setattr("approval.clarify_gateway.clear_session", lambda *args: None)
-    monkeypatch.setattr("gateway.session_onboarding.arm_onboarding_turn", lambda *args, **kwargs: None)
     monkeypatch.setattr("agent.notification_presentation.notification_turn",
                         lambda *args, **kwargs: contextlib.nullcontext())
     runner = object.__new__(TurnRunner)

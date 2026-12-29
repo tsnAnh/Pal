@@ -9,6 +9,10 @@ from persistence_assembly import close_stores_under
 from tests.gateway.test_session_client_env import _home, _owner
 
 
+def _refusal(reply):
+    return reply['error']['data']['reason'], reply['error']['data']['fields']
+
+
 @pytest.mark.asyncio
 async def test_desktop_surface_aliases_create_gui_sessions_and_other_labels_stay_refused(tmp_path, monkeypatch):
     from gateway.session_policy import restore_policy
@@ -24,7 +28,7 @@ async def test_desktop_surface_aliases_create_gui_sessions_and_other_labels_stay
             session_id = replies[source]['result']['session_id']
             policy = restore_policy(owner.persistence.bindings.receipt(session_id).policy)
             assert (policy.source, policy.platform) == ('gui', 'desktop')
-        assert replies['kanban']['error']['data'] == {'reason': 'invalid_params', 'fields': ['source']}
+        assert _refusal(replies['kanban']) == ('invalid_params', ['source'])
         # A SUBSET of the Hermes-Relay app's frame (``GatewayChatClient.kt``): its ``cols``/``source``/``title``
         # keys. ``cols`` is typed like session.resume's. The full frame also sends ``reasoning_effort`` and
         # ``fast``, which the contract does not declare and still refuses (``reasoning_effort`` pinned below).
@@ -34,7 +38,7 @@ async def test_desktop_surface_aliases_create_gui_sessions_and_other_labels_stay
         for extra, problem in (({'cols': 'wide'}, 'cols'), ({'reasoning_effort': 'high'}, 'reasoning_effort')):
             refused = await connection.dispatch({'id': problem, 'method': 'session.create', 'params': {
                 'source': 'webui', 'cwd': str(home), 'toolsets': [], **extra}})
-            assert refused['error']['data'] == {'reason': 'invalid_params', 'fields': [problem]}, refused
+            assert _refusal(refused) == ('invalid_params', [problem]), refused
     finally:
         await connection.close()
         close_stores_under(owner.persistence.scope.profile_dir)
