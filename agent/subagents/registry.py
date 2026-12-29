@@ -322,7 +322,6 @@ def _waiting_in_line(parent_agent: Any) -> dict[str, tuple[str, dict[str, Any]]]
     return found
 
 def _starting(parent_agent: Any) -> list[dict[str, Any]]:
-    """List entries of this conversation's subagents whose job started and whose own run has not registered yet."""
     from agent.subagents.background import running_units  # health: allow PLC0415 -- background imports this module through progress
     return [{"subagent_id": child._subagent_id, "goal": task["goal"], "model": getattr(child, "model", None),
              "status": "starting", "accepting_steer": False}
@@ -336,7 +335,6 @@ def _goal_key(goal: Any) -> str:
     return " ".join(str(goal or "").split()).casefold().rstrip(".!?")
 
 def live_jobs(parent_agent: Any) -> list[dict[str, Any]]:
-    """This conversation's own jobs that are running, starting or waiting, one row per subagent."""
     own_id = getattr(parent_agent, "_subagent_id", None)
     return [{"subagent_id": e["subagent_id"], "goal": str(e.get("goal") or "")[:_JOB_GOAL_CHARS],
              "status": e["status"], **({"place_in_line": e["place_in_line"]} if e.get("place_in_line") else {})}
@@ -344,8 +342,6 @@ def live_jobs(parent_agent: Any) -> list[dict[str, Any]]:
             if not isinstance(e.get("parent_id"), str) or e["parent_id"] == own_id]
 
 def refuse_live_duplicates(task_list: list[dict[str, Any]], routes: list[Any], parent_agent: Any) -> list[Any]:
-    """*routes* with each task that repeats the goal of one of this conversation's running or waiting jobs refused
-    alone. Identical goals inside one call stay allowed: nothing of theirs is live yet."""
     live = {_goal_key(e.get("goal")): e for e in _list_payload(parent_agent)["subagents"]
             if e["status"] != "waiting_to_resume"}
     live.pop("", None)

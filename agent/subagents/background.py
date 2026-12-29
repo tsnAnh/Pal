@@ -1113,7 +1113,6 @@ def waiting_units() -> list[tuple[str, int, WaitingUnit, dict[str, Any]]]:
 
 
 def running_units() -> list[tuple[WaitingUnit, dict[str, Any]]]:
-    """``(unit, record snapshot)`` of every started unit of subagents that has not ended."""
     with _records_lock:
         return [(r["_waiting"], dict(r)) for r in _records.values()
                 if r["status"] in _LIVE_STATES and r.get("_waiting") is not None]

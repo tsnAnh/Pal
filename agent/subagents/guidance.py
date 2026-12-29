@@ -1,5 +1,3 @@
-"""The system-prompt rules that have a bot answer quick work itself and hand longer work to a background job."""
-
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -29,7 +27,6 @@ DELEGATION_GUIDANCE = (
 
 
 def delegation_guidance(agent: Any) -> Optional[str]:
-    """``DELEGATION_GUIDANCE`` for sessions whose background results can come back after the turn ends."""
     if "delegate_task" not in agent.valid_tool_names or getattr(agent, "_delegate_depth", 0):
         return None
     from tools.delegate_task_tool import session_joins_delegation  # health: allow PLC0415 -- it imports the spawn path, which builds agents
