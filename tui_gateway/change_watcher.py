@@ -228,8 +228,8 @@ def _skin_home_for(profile_id) -> str | None:
     """The profile home a peer's skin follows, or None for the launch home (the ambient scope)."""
     with contextlib.suppress(Exception):
         home = Path(str(profile_id))
-        if home.is_absolute() and home.is_dir() and home.resolve() != Path(_hermes_home).resolve():
-            return str(home)
+        if home.is_absolute() and home.is_dir() and (resolved := home.resolve()) != Path(_hermes_home).resolve():
+            return str(resolved)
     return None
 
 

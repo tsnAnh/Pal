@@ -973,8 +973,8 @@ def _action_offer(a: dict[str, Any]) -> str:
     instant = _one_run_at(job)
     run_at = instant.isoformat() if instant is not None else None
     # A relative time ("in 30m") means the moment shown, not that long after the person accepts.
-    spec = {**request, "schedule": run_at or request["schedule"], "created_by": CREATED_BY_AGENT,
-            "agent_edited_fields": None}
+    spec = {**request, "schedule": run_at or request["schedule"], "deliver": job["deliver"],
+            "created_by": CREATED_BY_AGENT, "agent_edited_fields": None}
     record, refused = suggestions.try_add_suggestion(
         title=shown["title"], description=f"{shown['when']}. {shown['sends_to']}.", source=suggestions.BOT_SOURCE,
         job_spec={key: value for key, value in spec.items() if value is not None or key == "origin"},

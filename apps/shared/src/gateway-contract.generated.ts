@@ -7563,6 +7563,7 @@ export interface CanonicalTimelineTool {
   args?: Record<string, unknown> | null
   result?: unknown
   uid?: string | null
+  offer_id?: string | null
 }
 export interface CanonicalPendingAdmission {
   admission_id: string

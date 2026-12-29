@@ -9,6 +9,7 @@ import pytest
 from agent.turn_author import owner_turn
 from approval.context import reset_current_observability_context, set_current_observability_context
 from cron import jobs, suggestions
+from cron.offer_text import offer_sends_to
 from gateway import session_context
 from hermes_time import now
 from tools.cronjob_tools import _cronjob_handler
@@ -53,6 +54,19 @@ def test_an_offer_schedules_nothing_and_shows_the_whole_job(home):
     assert view["id"] == result["offer_id"] and view["session_id"] == "sess" and view["status"] == "pending"
     assert view["task"] == PROMPT and view["tool_call_id"] == "call"
     assert "8:00 AM" in view["when"] and "3 runs" in view["when"]
+
+
+@pytest.mark.parametrize("chat,place", [
+    ({"platform": "local", "chat_id": "chat-1"}, "This chat"), ({}, "Saved in the routine's history")])
+def test_a_waiting_offer_names_the_place_its_routine_sends_to(home, chat, place):
+    tokens = session_context.set_session_vars(**chat)
+    try:
+        told = offer()
+    finally:
+        session_context.clear_session_vars(tokens)
+    [view] = suggestions.pending_views()
+    job = suggestions.accept_suggestion(told["offer_id"])
+    assert [told["sends_to"], view["sends_to"], offer_sends_to(job)] == [place] * 3
 
 
 def test_an_offer_that_create_would_refuse_is_refused(home):

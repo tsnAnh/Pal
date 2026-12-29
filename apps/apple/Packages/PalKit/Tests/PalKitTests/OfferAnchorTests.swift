@@ -23,6 +23,7 @@ struct OfferAnchorTests {
     func followsItsTurn(name: String) {
         let entries = [user("u1"), reply("a1", "", calls: ["c1"], name: name), reply("a2", "Every weekday?"), user("u2"), reply("a3", "Later")]
         #expect(anchor("c1", entries) == "a2")
+        #expect(anchor("c1", [user("u1"), reply("a2", "Every weekday?", calls: ["c1"], name: name), user("u2")]) == "a2")
     }
 
     @Test("words sent to a working bot do not split the offer from the reply")

@@ -167,6 +167,20 @@ def test_viewers_of_the_bot_hear_every_move_of_an_offer(bots, monkeypatch):
     assert heard() == [(before, "dismissed")]
 
 
+def test_a_viewer_hears_an_offer_when_the_gateway_home_is_reached_through_a_link(bots, tmp_path, monkeypatch):
+    linked = tmp_path / "linked"
+    linked.symlink_to(bots, target_is_directory=True)
+    monkeypatch.setenv("HERMES_HOME", str(linked))
+    monkeypatch.setattr(server, "_hermes_home", linked)
+    heard: list[dict] = []
+    viewer = SimpleNamespace(skin_home=server._skin_home_for(str((bots / "profiles" / "scout").resolve())), write=heard.append)
+    monkeypatch.setattr(server, "_live_transports", [viewer])
+    for spelling in (bots, linked):
+        monkeypatch.setattr("hermes_cli.profiles.get_profile_dir", lambda name, root=spelling: root / "profiles" / name)
+        server._broadcast_profile_event("cron.offers.changed", {"profile": "scout", "offers": []}, "scout")
+    assert len(heard) == 2
+
+
 def test_an_offer_that_runs_out_with_no_file_write_is_announced_when_it_does(bots, monkeypatch):
     home = get_profile_dir("scout")
     feed = cron_offers.OfferFeed()
