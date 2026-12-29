@@ -198,6 +198,7 @@ def test_hard_ceiling_still_enforced_when_idle_timeout_is_disabled(monkeypatch):
         _compression_commit_fence_stack=[],
         _active_turn_lease=None,
     )
+    agent._compress_attempt = cf.CompressionFacadeMixin._compress_attempt.__get__(agent)
     # Call unbound method via CompressionFacadeMixin
     msgs = [{"role": "user", "content": "hello"}]
     cf.CompressionFacadeMixin._compress_context(agent, msgs, "sys")

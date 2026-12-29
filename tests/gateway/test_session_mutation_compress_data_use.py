@@ -39,7 +39,7 @@ def test_cold_compress_protects_replayed_summary(monkeypatch):
     with closing(open_persistence(profile_scope(), eager=True)) as store:
         seed_session(store, "s1", "cli")
         seed_messages(store, "s1", *history)
-        authority = SimpleNamespace(runner=runner, persistence=store, profile_id=str(store.scope.profile_dir))
+        authority = SimpleNamespace(runner=runner, persistence=store, profile_id=str(store.scope.profile_dir), sessions={})
         asyncio.run(prepare_compress(authority, live, {}, {"snapshot": snapshot}))
 
     [(messages, requirements)] = requests
