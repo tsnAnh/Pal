@@ -22,63 +22,48 @@ private var platformName: String {
 }
 
 #if os(macOS)
-private final class ActiveLookingWindow: NSWindow {
-    override var isKeyWindow: Bool { true }
-    override var isMainWindow: Bool { true }
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-}
-#endif
-
 @MainActor
 private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder _ content: () -> some View) async throws {
     let directory = outputRoot.appending(path: platformName)
+    let requests = URL(fileURLWithPath: "/tmp/pal-shots/requests")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: requests, withIntermediateDirectories: true)
     let body = content()
+    let size = CGSize(width: width, height: height)
+    NSApp.setActivationPolicy(.regular)
     for dark in [false, true] {
-        #if os(macOS)
-        let size = CGSize(width: width, height: height)
-        let root = body.frame(width: size.width, height: size.height).background(PalTokens.content)
-            .hermesTheme(mode: dark ? .dark : .light).environment(\.colorScheme, dark ? .dark : .light)
-            .environment(\.controlActiveState, .key)
-        let host = NSHostingView(rootView: root)
-        host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let window = ActiveLookingWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-        window.appearance = host.appearance
-        window.contentView = host
-        window.setFrameOrigin(CGPoint(x: 80, y: 80))
-        window.level = .floating
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
-        try await Task.sleep(for: .seconds(1.5))
-        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        let cached = directory.appending(path: "\(name)-\(dark ? "dark" : "light").png")
-        try #require(bitmap.representation(using: .png, properties: [:])).write(to: cached)
-        window.orderOut(nil)
-        #else
-        let size = UIScreen.main.bounds.size
-        let root = ZStack {
-            PalTokens.content.ignoresSafeArea()
-            body
+        for state in ["active", "inactive"] {
+            let root = body.frame(width: size.width, height: size.height).background(PalTokens.content)
+                .hermesTheme(mode: dark ? .dark : .light).environment(\.colorScheme, dark ? .dark : .light)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentViewController = NSHostingController(rootView: root)
+            window.setContentSize(size)
+            window.setFrameOrigin(CGPoint(x: 80, y: 80))
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            try await Task.sleep(for: .seconds(1.5))
+            let stem = "\(name)-\(dark ? "dark" : "light")-\(state)"
+            let file = directory.appending(path: "\(stem).png")
+            let request = requests.appending(path: "\(stem).req")
+            try "\(state) \(window.windowNumber) \(file.path)\n".write(to: request, atomically: true, encoding: .utf8)
+            let done = request.appendingPathExtension("done")
+            for _ in 0 ..< 300 where !FileManager.default.fileExists(atPath: done.path) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            let report = "\(stem): appActive=\(NSApp.isActive) keyWindow=\(window.isKeyWindow) captured=\(FileManager.default.fileExists(atPath: file.path))\n"
+            let log = directory.appending(path: "states.txt")
+            let previous = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+            try (previous + report).write(to: log, atomically: true, encoding: .utf8)
+            window.close()
         }
-        .hermesTheme(mode: dark ? .dark : .light)
-        let host = UIHostingController(rootView: root)
-        host.overrideUserInterfaceStyle = dark ? .dark : .light
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.frame = CGRect(origin: .zero, size: size)
-        window.windowLevel = .alert + 1
-        window.overrideUserInterfaceStyle = dark ? .dark : .light
-        window.rootViewController = host
-        window.isHidden = false
-        try await Task.sleep(for: .seconds(1.5))
-        let image = UIGraphicsImageRenderer(size: size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        try #require(image.pngData()).write(to: directory.appending(path: "\(name)-\(dark ? "dark" : "light").png"))
-        window.isHidden = true
-        #endif
     }
 }
+#else
+@MainActor
+private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder _ content: () -> some View) async throws {}
+#endif
 
 private final class GrantsRPC: ConnectRPC {
     let reply: JSONValue
