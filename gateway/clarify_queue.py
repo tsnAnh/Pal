@@ -89,6 +89,7 @@ class Question:
     details: dict | None = None
     context: str | None = None
     in_chat: bool = False
+    card_answer: dict | None = None
 
     @property
     def subject(self) -> str:
@@ -185,7 +186,7 @@ def _write(root: Path, record: Question) -> None:
     fields = asdict(record)
     if record.savable:  # a rolled-back build refuses unknown fields, so only the rare False is written
         del fields["savable"]
-    for name in ("details", "context", "in_chat"):  # unset ones stay out for the same rollback reason
+    for name in ("details", "context", "in_chat", "card_answer"):  # unset ones stay out for the same rollback reason
         if not fields[name]:
             del fields[name]
     atomic_json_write(root / f"{record.prompt_id}.json", fields, mode=0o600)
@@ -354,6 +355,12 @@ def _answer_line(record: Question, answer: str) -> str:
     return clarify_answer_message.answer_line(None if skipped else _value(record, answer), skipped)
 
 
+def _card_answer(record: Question, answer: str) -> dict | None:
+    value = _value(record, answer) if answer.strip() else None
+    choices = value if isinstance(value, list) else [value] if value else []
+    return {"question_id": record.prompt_id, "question": record.question, "choices": choices} if choices else None
+
+
 def _remember(home: Path, record: Question, answer: str) -> None:
     if not record.savable or record.origin is Origin.WEBHOOK or not answer.strip():
         return
@@ -376,7 +383,8 @@ def _resolve(home: Path, prompt_id: str, answer: str | None) -> tuple[Question, 
         line = clarify_answer_message.EXPIRED if expired else _answer_line(record, answer)
         siblings = sum(1 for other in _pending(home)
                        if other.batch_id == record.batch_id and other.prompt_id != prompt_id)
-        record = replace(record, message=_message(record, line, siblings))
+        record = replace(record, message=_message(record, line, siblings),
+                         card_answer=None if expired else _card_answer(record, answer))
         _write(root, record)
     return record, expired
 
@@ -400,18 +408,19 @@ def answer(authority, session_id: str, prompt_id: str, response) -> dict:
     return {"status": "already_resolved" if expired else "resolved", "prompt_id": prompt_id}
 
 
-async def bot_delivery(authority, params: dict) -> dict:
+async def bot_delivery(authority, params: dict, *, card_answer: dict | None = None) -> dict:
     from gateway.session_bot import deliver
     chat = bot_chat(authority)
     actor = SessionActor((chat and chat.user_id) or host_owner_subject(), authority.profile_id,
                          frozenset({"session:create", "session:read", "session:submit"}), "clarify-queue")
     return await deliver(SimpleNamespace(authority=authority, actor=actor),
-                         {"profile": served_profile_name(_home(authority)), **params})
+                         {"profile": served_profile_name(_home(authority)), **params}, card_answer=card_answer)
 
 
 async def _deliver(authority, record: Question) -> None:
     receipt = await bot_delivery(authority, {
-        "id": hashlib.sha256(record.prompt_id.encode()).hexdigest(), "message": record.message})
+        "id": hashlib.sha256(record.prompt_id.encode()).hexdigest(), "message": record.message},
+        card_answer=record.card_answer)
     if receipt.get("refused") is True:
         logger.warning("Owner answer %s was refused for good (%s)", record.prompt_id, receipt.get("reason"))
 

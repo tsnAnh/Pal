@@ -1155,6 +1155,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 kwargs["persist_user_message"] = persist_user_message_override
             if ctx.persist_user_display_kind and _accepts_keyword(agent.run_conversation, "synthetic_turn"):
                 kwargs["synthetic_turn"] = True
+            if ctx.card_answer is not None and _accepts_keyword(agent.run_conversation, "card_answer"):
+                kwargs["card_answer"] = ctx.card_answer
             typed = None if ctx.persist_user_display_kind else ctx.typed_message
             if typed is not None and _accepts_keyword(agent.run_conversation, "typed_message"):
                 kwargs["typed_message"] = typed
