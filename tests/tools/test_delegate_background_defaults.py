@@ -3,6 +3,7 @@ failed subagent named once, in the result message."""
 
 from __future__ import annotations
 
+import json
 import queue
 import threading
 import time
@@ -13,7 +14,7 @@ import pytest
 from gateway.session_context import set_session_vars
 from agent.subagents import background as async_delegation
 from agent.subagents.config import _get_max_concurrent_children, _get_max_running_jobs
-from agent.subagents.batch import _Batch, _execute_and_aggregate
+from agent.subagents.batch import _Batch, _dispatch_background, _execute_and_aggregate
 from terminal_backends.process_registry import process_registry
 
 
@@ -79,6 +80,36 @@ def _batch(children, *, live_home=None, unit_id=None):
         live_writers=[], live_paths=[], origin_wake_sid="", origin_ui_session_id="", origin_owner_transport=None,
         origin_owner_session_record=None, origin_session_history_delivery=False, overall_start=time.monotonic(),
         live_home=live_home, unit_id=unit_id)
+
+
+def test_jobs_with_browser_tools_run_together_and_none_is_stopped_as_stalled(home, monkeypatch):
+    monkeypatch.setattr(async_delegation, "_STALE_CHECK_INTERVAL", 0.03)
+    monkeypatch.setattr(async_delegation, "_STALE_IDLE_SECONDS", 0.4)
+    monkeypatch.setattr(async_delegation, "_STALL_GRACE_SECONDS", 0.2)
+    at_once, most_at_once, lock = [], [], threading.Lock()
+
+    def run(task_index, goal, child=None, **_kw):
+        with lock:
+            at_once.append(child)
+            most_at_once.append(len(at_once))
+        until = time.monotonic() + 1.2
+        while time.monotonic() < until and not child._interrupt_requested:
+            child.steps += 1
+            child.pause.wait(0.02)
+        with lock:
+            at_once.remove(child)
+        return {"task_index": task_index, "status": "completed", "summary": goal, "api_calls": 1,
+                "duration_seconds": 1.2, "model": "m", "exit_reason": "completed"}
+
+    monkeypatch.setattr("agent.subagents.spawn._run_single_child", run)
+    children = [_Child({"browser_navigate"}) for _ in range(3)]
+    for child in children:
+        child.steps, child.pause = 0, threading.Event()
+        child.get_activity_summary = lambda child=child: {"api_call_count": child.steps}
+        assert json.loads(_dispatch_background(_batch([child], live_home=home)))["state"] == "running"
+    reports = [process_registry.completion_queue.get(timeout=10) for _ in children]
+    assert [r["status"] for report in reports for r in report["results"]] == ["completed"] * 3
+    assert max(most_at_once) == 3
 
 
 @pytest.fixture
