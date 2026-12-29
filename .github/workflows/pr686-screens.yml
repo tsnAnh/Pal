@@ -9,9 +9,17 @@ permissions:
 
 jobs:
   screens:
-    name: screens (mac)
+    name: screens (${{ matrix.name }})
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iphone
+            destination: generic/platform=iOS Simulator
+          - name: mac
+            destination: generic/platform=macOS
     defaults:
       run:
         working-directory: apps/apple
@@ -22,13 +30,18 @@ jobs:
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
           command -v xcodegen >/dev/null || brew install xcodegen
+          if [ '${{ matrix.name }}' = iphone ]; then
+            echo "DEST=platform=iOS Simulator,id=$(python3 scripts/ci/swift_test.py simulator)" >> "$GITHUB_ENV"
+          else
+            echo "DEST=platform=macOS" >> "$GITHUB_ENV"
+          fi
           echo 'BUILD=xcodebuild build-for-testing -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO' >> "$GITHUB_ENV"
-          echo 'RUN=xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData -parallel-testing-enabled NO -testLanguage vi -testRegion VN' >> "$GITHUB_ENV"
+          echo 'RUN=xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData -parallel-testing-enabled NO' >> "$GITHUB_ENV"
       - name: Build
         run: |
           xcodegen generate
-          $BUILD -destination 'generic/platform=macOS' -quiet
-      - name: Capture real on-screen windows, active and inactive
+          $BUILD -destination '${{ matrix.destination }}' -quiet
+      - name: Capture the Apps page
         run: |
           mkdir -p /tmp/pal-shots/requests
           (
@@ -37,7 +50,6 @@ jobs:
                 [ -f "$request" ] || continue
                 [ -f "$request.done" ] && continue
                 read -r state window out < "$request"
-                if [ "$state" = inactive ]; then open -a Finder; sleep 1.5; fi
                 screencapture -x -o -l "$window" "$out" || screencapture -x "$out" || true
                 touch "$request.done"
               done
@@ -46,22 +58,30 @@ jobs:
             done
           ) &
           status=0
-          $RUN -destination 'platform=macOS' -only-testing:PalTests/PermissionScreensRender > /tmp/render.log 2>&1 || status=$?
+          $RUN -destination "$DEST" -testLanguage vi -testRegion VN -only-testing:PalTests/PermissionScreensRender > /tmp/render.log 2>&1 || status=$?
           touch /tmp/pal-shots/stop
           wait
           grep -E 'error:|✘|Test run' /tmp/render.log | head -40
-          cat /tmp/pal-shots/*/*/states.txt || true
           rm -rf /tmp/pal-shots/requests /tmp/pal-shots/stop
           exit $status
-      - name: Timestamp, record and string tests in English
+      - name: New and touched tests in English
         if: always()
         run: |
-          xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData -parallel-testing-enabled NO -destination 'platform=macOS' -only-testing:PalTests/ChatTimestampLanguageTests -only-testing:PalTests/ConnectorPermissionCardTests -only-testing:PalTests/PermissionStringsTests -only-testing:PalTests/ChatRowMemoTests > /tmp/tests.log 2>&1 || status=$?
-          grep -E '✘|✔ Test run|Test run with' /tmp/tests.log | head -40
-          exit ${status:-0}
+          status=0
+          $RUN -destination "$DEST" -only-testing:PalTests/ConnectorAccessAppsTests -only-testing:PalTests/ConnectorAccessSettingsTests -only-testing:PalTests/ConnectorSetupRouteTests > /tmp/tests.log 2>&1 || status=$?
+          grep -E 'error:|✘|✔ Test run|Test run with' /tmp/tests.log | head -40
+          exit $status
+      - name: PalKit socket and access tests
+        if: always() && matrix.name == 'mac'
+        working-directory: apps/apple/Packages/PalKit
+        run: |
+          status=0
+          swift test --filter 'GatewaySharing|ConnectorAccess|ConnectorGrants|ConnectDesk' > /tmp/palkit.log 2>&1 || status=$?
+          grep -E 'error:|✘|Test run with' /tmp/palkit.log | head -40
+          exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: pr686-screens-mac
+          name: pr686-screens-${{ matrix.name }}
           path: /tmp/pal-shots
           retention-days: 30
