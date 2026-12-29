@@ -168,6 +168,7 @@ class MessageEvent:
     # Hermes wrote this turn's text itself (goal continuation, heartbeat) yet it is not ``internal``: it
     # still passes user authorization. Saved on the row so a notice never reads as typed words.
     machine_turn: bool = False
+    card_answer: Optional[dict[str, Any]] = field(default=None, kw_only=True, repr=False, compare=False)
 
     # Process-local admission receipt, never routing metadata or execution acknowledgement.
     _gateway_accepted: bool = field(default=False, init=False, repr=False, compare=False)
@@ -333,6 +334,7 @@ class MessageEvent:
 
     def absorb_debounced_text(self, other: "MessageEvent") -> None:
         """This held (debounced) turn now carries *other*'s text as well."""
+        self.card_answer = None
         if other.text:
             self.text = f"{self.text}\n{other.text}" if self.text else other.text
         self.allow_gateway_control = self.allow_gateway_control and other.allow_gateway_control
@@ -346,6 +348,7 @@ class MessageEvent:
         actor: ``user_id`` "" exports none, so a narrowed approval binds to approvers and admins only
         instead of to the first sender while it carries the second sender's text. Literal text from
         either input (``allow_gateway_control`` off) keeps the merged turn literal."""
+        self.card_answer = None
         self.absorb_reply_expected(other)
         self.attachment_notices = [*self.attachment_notices, *other.attachment_notices]
         self.shares_files = self.shares_files or other.shares_files

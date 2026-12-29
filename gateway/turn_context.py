@@ -48,6 +48,7 @@ class TurnContext:
     _progress_reply_to: Optional[Any] = None
     message: Optional[str] = None  # the only rebindable field
     typed_message: Optional[str] = None
+    card_answer: Optional[dict] = None
     # turn parameters / config snapshots (read-only in run_sync)
     history: Any = None
     context_prompt: Optional[str] = None
