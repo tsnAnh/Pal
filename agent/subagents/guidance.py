@@ -27,9 +27,9 @@ DELEGATION_GUIDANCE = (
 
 
 def delegation_guidance(agent: Any) -> Optional[str]:
-    if "delegate_task" not in agent.valid_tool_names or getattr(agent, "_delegate_depth", 0):
+    if "delegate_task" not in agent.valid_tool_names or agent_is_wake(agent) or agent_is_oneshot(agent):
         return None
-    from tools.delegate_task_tool import session_joins_delegation  # health: allow PLC0415 -- it imports the spawn path, which builds agents
-    if agent_is_wake(agent) or agent_is_oneshot(agent) or session_joins_delegation(agent):
-        return None
-    return DELEGATION_GUIDANCE
+    if not isinstance(hands_off := getattr(agent, "_delegation_hands_off", None), bool):
+        from agent.subagents.batch import delegations_detach  # health: allow PLC0415 -- it imports the spawn path, which builds agents
+        hands_off = agent._delegation_hands_off = delegations_detach(agent)
+    return DELEGATION_GUIDANCE if hands_off else None

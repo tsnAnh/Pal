@@ -54,8 +54,7 @@ _DESCRIPTION_DELIVERY = (
     "Otherwise runs in the background: dispatch returns live transcript paths and results re-enter "
     "as a new message when subagents finish{delivery}. Background results are delivered only "
     "BETWEEN your turns: finish whatever does not depend on them, then give a one-line status and END YOUR TURN. Never "
-    "wait or poll on transcripts, artifact files, or CI for a child. Here, work longer than one or two short lookups "
-    "or edits goes to a child before you start exploring it. A follow-up goes to the child that has the work: "
+    "wait or poll on transcripts, artifact files, or CI for a child. A follow-up goes to the child that has the work: "
     "action='steer' while it runs or waits, action='continue' once its result has arrived.\n\n"
 )
 _ONESHOT_DESCRIPTION_DELIVERY = "Parallel children are joined and their results return in this tool call.\n\n"

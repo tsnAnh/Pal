@@ -8,6 +8,7 @@ import pytest
 from agent.subagents import background
 from agent.subagents.spawn import delegate_task
 from agent.completion_notices.rendering import _format_async_delegation
+from gateway.session_context import clear_session_vars, set_session_vars
 from terminal_backends.process_registry import process_registry
 from tests.agent.test_owner_proactive_guidance import _agent, _stable
 from tests.tools.test_delegate_continue import _parent, _ScriptedModel
@@ -39,17 +40,52 @@ def test_every_bot_surface_is_told_how_to_hand_off_work(platform):
     assert "split it into parallel subagents" not in stable
 
 
-@pytest.mark.parametrize("overrides", [
-    dict(platform="cli", valid_tool_names=["terminal"]),
-    dict(platform="cron"),
-    dict(platform="subagent", _delegate_depth=1),
-    dict(platform="cli", _oneshot_session=True),
-    dict(platform="telegram", tools=[{"type": "function", "function": {
+def _kanban_worker(monkeypatch):
+    monkeypatch.setenv("HERMES_KANBAN_TASK", "made-up-card")
+    return []
+
+
+def _stateless_api_request(monkeypatch):
+    return set_session_vars(platform="api_server", session_id="made-up-request", async_delivery=False)
+
+
+@pytest.fixture
+def bound_session(request, monkeypatch):
+    tokens = request.param(monkeypatch) if request.param else []
+    yield
+    if tokens:
+        clear_session_vars(tokens)
+
+
+@pytest.mark.parametrize("overrides, bound_session", [
+    (dict(platform="cli", valid_tool_names=["terminal"]), None),
+    (dict(platform="cron"), None),
+    (dict(platform="subagent", _delegate_depth=1), None),
+    (dict(platform="cli", _oneshot_session=True), None),
+    (dict(platform="telegram", tools=[{"type": "function", "function": {
         "name": "delegate_task", "description": "Parallel children are joined and their results return in this "
-        "tool call.\n\n"}}]),
-], ids=["no-delegation", "scheduled-run", "job", "one-shot", "joined-gateway"])
-def test_sessions_that_cannot_get_a_result_later_are_not_told_to_hand_off(overrides):
+        "tool call.\n\n"}}]), None),
+    (dict(platform="cli"), _kanban_worker),
+    (dict(platform="api_server"), _stateless_api_request),
+], ids=["no-delegation", "scheduled-run", "job", "one-shot", "joined-gateway", "kanban-worker", "stateless-api"],
+    indirect=["bound_session"])
+def test_sessions_that_cannot_get_a_result_later_are_not_told_to_hand_off(overrides, bound_session):
     assert HEADING not in _stable(_agent(**{"valid_tool_names": TOOLS, **overrides}))
+
+
+@pytest.mark.parametrize("async_delivery, told", [(True, True), (False, False)], ids=["chat", "stateless"])
+def test_a_rebuilt_prompt_keeps_the_rules_the_session_started_with(async_delivery, told):
+    agent = _agent(platform="api_server", valid_tool_names=TOOLS)
+    tokens = set_session_vars(platform="api_server", session_id="made-up-request", async_delivery=async_delivery)
+    try:
+        assert (HEADING in _stable(agent)) is told
+    finally:
+        clear_session_vars(tokens)
+    tokens = set_session_vars(platform="api_server", session_id="made-up-request", async_delivery=not async_delivery)
+    try:
+        assert (HEADING in _stable(agent)) is told
+    finally:
+        clear_session_vars(tokens)
 
 
 def test_the_tool_text_says_what_a_job_must_be_given():
