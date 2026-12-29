@@ -30,7 +30,10 @@ _CRON_RUN_HEARTBEAT_INTERVAL = 10.0
 # mask the gateway watchdog forever — pre-#76502 the parent was at least reaped at ~1800s.
 _CRON_RUN_HEARTBEAT_CEILING = 6 * 3600.0
 
-from approval.context import get_current_turn_id
+from agent.delegation_context import is_delegated_child_context
+from approval.context import (
+    _is_cron_approval_context, _is_single_query_approval_context, _is_unattended_platform_approval_context,
+    _is_unattended_turn_approval_context, get_current_turn_id)
 from cron.job_provenance import (
     AGENT_EDITED_FIELDS, CREATED_BY_AGENT, OWNER_TEXT_FIELDS, TARGET_FIELDS, with_agent_edits)
 from cron.executions import get_execution, latest_execution
@@ -55,6 +58,7 @@ from cron.offer_text import OFFER_PLACES, delivery_tokens, offer_fields
 from cron.constants import NOT_RUNNABLE_ERROR
 from cron.extra_fire import release_unstarted_manual_claim
 from cron.prompt_scan import _scan_cron_prompt
+from cron.scheduler import CronSchedulerRegistrationError, create_job_with_scheduler_registration
 from cron.job_args import (
     _apply_continuity,
     _canonical_skills,
@@ -76,6 +80,7 @@ from cron.job_args import (
 from cron.inbox import default_deliver as _inbox_default_deliver
 from cron.inbox import script_job_error as _inbox_script_job_error
 from cron import scheduler_preflight, scheduler_provider, suggestions
+from gateway.session_context import current_turn_event
 from tools.registry import registry, tool_error
 
 
@@ -874,7 +879,6 @@ def _action_create(a: dict[str, Any]) -> str:
     if error is not None:
         return error
     deliver = _normalize_deliver_param(a["deliver"])
-    from cron.scheduler import CronSchedulerRegistrationError, create_job_with_scheduler_registration
     try:
         job = create_job_with_scheduler_registration(**request)
     except CronSchedulerRegistrationError as exc:
@@ -896,13 +900,6 @@ def _action_create(a: dict[str, Any]) -> str:
 
 def _offer_context_refusal() -> Optional[str]:
     """Why this turn may not offer a routine: only the owner's own live chat turn may."""
-    from agent.delegation_context import is_delegated_child_context
-    from approval.context import (
-        _is_cron_approval_context, _is_single_query_approval_context,
-        _is_unattended_platform_approval_context, _is_unattended_turn_approval_context,
-    )
-    from gateway.session_context import current_turn_event
-
     if _is_cron_approval_context():
         return "A scheduled run cannot offer a routine; nothing was offered."
     if is_delegated_child_context():

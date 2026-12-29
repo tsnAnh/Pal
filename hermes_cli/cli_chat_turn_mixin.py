@@ -851,7 +851,6 @@ class CLIChatTurnMixin:
             )
             already_streamed = (
                 (self._stream_started and self._stream_box_opened) or _interrupted_streamed
-                or bool(turn.result and turn.result.get("shown_before_card"))  # its box printed above the job card
             ) and not is_error_response
             # A gateway refusal is Hermes's own copy (quoted user text, a /discard line to copy):
             # markdown stripping or rendering would rewrite the quote and merge the lines.

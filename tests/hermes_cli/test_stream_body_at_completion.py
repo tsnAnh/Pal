@@ -90,7 +90,7 @@ def test_the_reply_is_whole_on_screen_at_its_completion_and_printed_once(streami
     conn, client, screen, (last, each_once) = streaming_gateway
     cli = _cli(monkeypatch, screen)
     agent = GatewayAgent(connection=conn, session_id=SID, stream_delta_callback=cli._stream_delta)
-    agent.reply_before_card_callback = cli._reply_before_card
+    agent.flush_reply_callback = cli._flush_stream
     out = []
     worker = threading.Thread(target=lambda: out.append(agent.run_conversation("hi")), daemon=True)
     worker.start()
@@ -115,7 +115,7 @@ def test_credit_notice_prints_after_closed_reply_box(streaming_gateway, monkeypa
     cli = _cli(monkeypatch, screen)
     cli._pending_credit_notices = [("warn", "Low credits: 10 remaining")]
     agent = GatewayAgent(connection=conn, session_id=SID, stream_delta_callback=cli._stream_delta)
-    agent.reply_before_card_callback = cli._reply_before_card
+    agent.flush_reply_callback = cli._flush_stream
     out = []
     worker = threading.Thread(target=lambda: out.append(agent.run_conversation("hi")), daemon=True)
     worker.start()
@@ -150,10 +150,10 @@ def test_flush_error_at_completion_does_not_discard_completed_turn(monkeypatch):
         cli = _cli(monkeypatch, screen)
         agent = GatewayAgent(connection=conn, session_id=SID, stream_delta_callback=cli._stream_delta)
 
-        def broken_flush(_unstreamed=""):
+        def broken_flush():
             raise OSError("broken pipe")
 
-        agent.reply_before_card_callback = broken_flush
+        agent.flush_reply_callback = broken_flush
         result = agent.run_conversation("hi")
         assert client.at_receipt is not None, "prompt.receipt was skipped after flush error"
         assert result["final_response"] == "twelve chars"
@@ -189,7 +189,7 @@ def test_credit_notice_prints_after_closed_reply_box_on_disconnect(monkeypatch):
         cli = _cli(monkeypatch, screen)
         cli._pending_credit_notices = [("warn", "Low credits: 10 remaining")]
         agent = GatewayAgent(connection=conn, session_id=SID, stream_delta_callback=cli._stream_delta)
-        agent.reply_before_card_callback = cli._reply_before_card
+        agent.flush_reply_callback = cli._flush_stream
         result = agent.run_conversation("hi")
         assert result.get("failure_reason") == "gateway_connection"
 

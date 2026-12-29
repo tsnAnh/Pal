@@ -45,6 +45,7 @@ from typing import Any, Dict, NamedTuple
 from uuid import uuid4
 
 from session_rules.recovery import NO_EFFECT_TOOL_NAMES, tool_may_have_side_effect
+from agent.compaction.attempt import _SKILL_SAFETY_SUFFIX, without_skill_safety_rule
 from agent.redaction.exact_stream import redact_exact_values
 import hermes_constants
 from hermes_constants import hermes_home_key
@@ -691,7 +692,6 @@ def has_archive_pointer(content: str) -> bool:
     (the pointer is the only way back to the body)."""
     if len(content) >= 2_000 or ARCHIVE_POINTER_SEP not in content:
         return False
-    from agent.compaction.attempt import without_skill_safety_rule  # health: allow PLC0415 -- tail imports results
     return _ARCHIVE_POINTER_RE.search(without_skill_safety_rule(content)) is not None
 
 
@@ -700,8 +700,6 @@ def _with_pointer(content: Any, display_path: str) -> Any:
     pointer = f"{ARCHIVE_POINTER_SEP}{display_path}"
     if isinstance(content, list):
         return [*content, {"type": "text", "text": pointer.strip(" —")}]
-    from agent.compaction.attempt import _SKILL_SAFETY_SUFFIX
-
     head, sep, rule = str(content).partition(_SKILL_SAFETY_SUFFIX)
     return f"{head}{pointer}{sep}{rule}"
 
@@ -1404,7 +1402,7 @@ def is_guardrail_refusal(result: Any) -> bool:
     return isinstance(data, dict) and data.get(GUARDRAIL_REFUSAL_KEY) is True
 
 
-# Set by a tool whose call the USER declined on an approval card (a schedule card's Deny). The call
+# Set by a tool whose call the USER declined on an approval card. The call
 # did what it should: it asked and got an answer. Counting it as a failure lets three denied jobs
 # trip the loop guardrail's "keep using tools" warning, the opposite of "never retry it".
 USER_DECLINED_KEY = "declined"

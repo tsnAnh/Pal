@@ -758,7 +758,7 @@ class CLIAgentSetupMixin:
             self.agent.control_update_callback = self._mark_automation_stale
             from hermes_cli.gateway_tools_notify import paint_viewer_turn
             self.agent.viewer_turn_callback = lambda event: paint_viewer_turn(self, event)
-            self.agent.reply_before_card_callback = getattr(self, "_reply_before_card", None)
+            self.agent.flush_reply_callback = getattr(self, "_flush_stream", None)
             self.agent.inline_diff_callback = self._print_inline_diff  # ty: ignore[missing-attribute]
             # Direct, like the cache repaint timer: -q and partial hosts have no app to repaint.
             self.agent.usage_update_callback = lambda: (app := getattr(self, "_app", None)) and app.invalidate()

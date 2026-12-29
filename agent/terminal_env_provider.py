@@ -16,6 +16,7 @@ from typing import IO, Literal, Protocol
 
 from agent.provider_base import ProviderBase
 from hermes_sdk.commands import CliUI  # at runtime: the plugin host rebuilds the argument from this annotation
+from tools.yield_contract import Adopter
 
 
 class ProcessHandle(Protocol):
@@ -55,7 +56,7 @@ class TerminalEnvironment(Protocol):
     def execute(
         self, command: str, cwd: str = "", *, timeout: int | None = None, stdin_data: str | None = None,
         rewrite_compound_background: bool = True, bounded_capture: bool = False,
-        yield_handler: Callable[[ProcessHandle, str, str], dict[str, object]] | None = None,
+        yield_adopter: Adopter | None = None,
         allow_cwd_fallback: bool = False,
     ) -> dict[str, object]:
         """Run one command and return its result."""

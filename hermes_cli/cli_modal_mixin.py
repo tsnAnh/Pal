@@ -17,9 +17,8 @@ import webbrowser
 from agent.i18n import t
 from approval.slash_confirm import gate_on, persist_opt_out, typed_choice
 from hermes_cli.callbacks import prompt_for_secret
-from hermes_cli.cli_approval_kinds import BatchJob, approval_card, batch_answer
-from hermes_cli.cli_approval_panel import approval_panel_layout
-from typing import Any, Optional
+from hermes_cli.cli_approval_panel import approval_outcome_label
+from typing import Optional
 
 _CONSENT_TIMEOUT_S = 300
 _TIMED_OUT = object()  # sentinel returned by _poll_modal_queue when the deadline passes
@@ -1210,68 +1209,40 @@ class CLIModalMixin:
             _cprint(f"\n{_DIM}  {t('cli.secret.sudo_skipped')}{_RST}")
         return result
 
-    def _approval_callback(self, command: str, description: str, *, title: str = "", why: str | None = None,
-                           kind: str = "command", jobs: list | None = None, optional: bool = False,
-                           settled=None, **_scope) -> str:
-        """Owner-decision consent (outbound send, payment, spend limit, sampling, a proposed job) through
-        the prompt_toolkit UI (agent thread).
-
-        ``why`` is shown under the description, the panel's truncatable tail, so it never pushes the
-        command or choices off.
-
-        Choices: once / deny, plus 'view' for long text; ``kind`` picks the card copy
-        (``hermes_cli/cli_approval_kinds.py``). ``jobs`` (a
-        batched schedule card) adds per-job toggles; the answer then carries the kept jobs as
-        ``include``. ``_approval_lock`` serializes concurrent requests (parallel delegation subtasks)
-        so the shared ``_approval_state`` / ``_approval_deadline`` aren't clobbered. ``optional``: a job
-        suggestion, which a typed message dismisses. ``settled`` (a gateway session) says the card was withdrawn or answered elsewhere: the panel closes, answering nothing.
+    def _approval_callback(self, command: str, description: str, *, title: str = "", settled=None, **_scope) -> str:
+        """Owner-decision consent (outbound send, payment, spend limit, sampling) through the
+        prompt_toolkit UI (agent thread). Choices: once / deny, plus 'view' for long text.
+        ``_approval_lock`` serializes concurrent requests (parallel delegation subtasks)
+        so the shared ``_approval_state`` / ``_approval_deadline`` aren't clobbered. ``settled`` (a gateway
+        session) says the card was withdrawn or answered elsewhere: the panel closes, answering nothing.
         """
         from cli import _DIM, _RST, _cprint
-        from hermes_cli.cli_tui_mixin import _approval_panel_rows
 
-        card = approval_card(kind)
-        subject = card.subject(command, description)[0]
         with self._approval_lock:
             response_queue = queue.Queue()
-            batch = BatchJob.parse(jobs or ())
-            kept: set[int] = {job.index for job in batch}
-            state: dict[str, Any] = {
+            self._approval_state = {
                 "command": command,
-                "description": f"{description}\n{why}" if why else description,
+                "description": description,
                 "title": title,
-                "kind": kind,
-                "optional": optional,
-                "choices": card.choices(self._approval_choices(command)),
+                "choices": self._approval_choices(command),
                 "selected": 0,
-                "body_printed": False,
-                "response_queue": response_queue,
-                **({"jobs": batch, "kept": kept} if batch else {})}
-            # The job goes to scrollback only when the panel's row budget cuts it (a short pane cuts even one
-            # long line), so it is shown once, never above the panel and again inside it. ``body_printed``
-            # records it, because a resize re-lays the panel and only a printed job may be "printed above".
-            if card.body_is_description and approval_panel_layout(state, _approval_panel_rows()).body_cut:
-                _cprint(f"\n{subject}\n")
-                state["body_printed"] = True
-            # Published only now, so no paint sees the panel before ``body_printed`` is settled.
-            self._approval_state = state
+                "response_queue": response_queue}
             self._approval_deadline = _time.monotonic() + _CONSENT_TIMEOUT_S
-            self._ring_bell(prompt=True, context=t("cli.approval.bell_context"), detail=subject)
+            self._ring_bell(prompt=True, context=t("cli.approval.bell_context"), detail=command)
             self._paint_now()
 
             result = self._poll_modal_queue(response_queue, "_approval_deadline", settled=settled)
-            if batch and result not in (_TIMED_OUT, _SETTLED):
-                result = batch_answer(result, kept)
             self._approval_state = None
             self._approval_deadline = 0
             self._paint_now()
             if result is _SETTLED:
                 return "cancelled"
             if result is _TIMED_OUT:
-                _cprint(f"\n{_DIM}  {card.timeout_label(bool(batch))}{_RST}")
+                _cprint(f"\n{_DIM}  {t('cli.approval.timeout_denying')}{_RST}")
                 self._persist_prompt_summary(
-                    card.icon, t(card.label_key), subject, t("cli.approval.timed_out_no_response"))
+                    "⚠", t("cli.approval.label"), command, t("cli.approval.timed_out_no_response"))
                 return "timeout"
-            self._persist_prompt_summary(card.icon, t(card.label_key), subject, card.outcome_label(result, len(batch)))
+            self._persist_prompt_summary("⚠", t("cli.approval.label"), command, approval_outcome_label(result))
             return result
 
     def _approval_choices(self, command: str) -> list[str]:

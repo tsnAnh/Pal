@@ -137,7 +137,7 @@ class CallGrant:
         self.background_id: Optional[str] = None
         self.grant = grant
         self.active = True
-        self.route = route  # what an approval card checks live (approval.boundary._device_availability)
+        self.route = route
         self._reauthorize = reauthorize
 
     def current(self) -> Optional[str]:

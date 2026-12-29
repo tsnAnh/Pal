@@ -186,6 +186,20 @@ def _no_provider_configured(exc: BaseException) -> bool:
     return any(isinstance(link, AuthError) and link.code == NO_PROVIDER_CONFIGURED for link in _cause_chain(exc))
 
 
+def _with_api_request_options(reasoning_config, service_tier):
+    from gateway.session_api_turn import api_execution
+    api = api_execution.get()
+    if api is not None:
+        from gateway.platforms.api_server import _request_reasoning_config, _request_service_tier, _REQUEST_OPTION_MISSING
+        requested_reasoning = _request_reasoning_config(api['settings'].get('model_options'))
+        if requested_reasoning is not None:
+            reasoning_config = requested_reasoning
+        tier = _request_service_tier(api['settings'].get('model_options'))
+        if tier is not _REQUEST_OPTION_MISSING:
+            service_tier = tier
+    return reasoning_config, service_tier
+
+
 def _resolution_failure_identity(exc: Exception, policy, runner) -> dict[str, str]:
     """Best-effort ``{"provider", "model"}`` for a pre-agent resolution failure so ``error_surface``
     can classify OAuth vs API-key recovery instead of defaulting to "Update API key"."""
@@ -1677,16 +1691,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         reasoning_config = one_turn_reasoning(self, reasoning_config)  # `/model --once --reasoning X`
         service_tier = (policy.current_service_tier(runner, ctx.session_key) if policy else
             runner._resolve_session_service_tier(source=ctx.source, session_key=ctx.session_key))
-        from gateway.session_api_turn import api_execution
-        api = api_execution.get()
-        if api is not None:
-            from gateway.platforms.api_server import _request_reasoning_config, _request_service_tier, _REQUEST_OPTION_MISSING
-            requested_reasoning = _request_reasoning_config(api['settings'].get('model_options'))
-            if requested_reasoning is not None:
-                reasoning_config = requested_reasoning
-            tier = _request_service_tier(api['settings'].get('model_options'))
-            if tier is not _REQUEST_OPTION_MISSING:
-                service_tier = tier
+        reasoning_config, service_tier = _with_api_request_options(reasoning_config, service_tier)
         # The tier stays turn-local (turn_route): one runner serves concurrent turns of every profile.
         runner._reasoning_config = reasoning_config
         stream_consumer, stream_delta_cb, interim_cb, want_interim = self._setup_stream_consumer(platform_key)

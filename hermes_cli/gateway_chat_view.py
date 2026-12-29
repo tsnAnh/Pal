@@ -89,25 +89,6 @@ def lost_admission(snapshot, admission_id):
     return lost
 
 
-
-def approval_answer(prompt, answer):
-    """`/approve <id> <choice> [1,3]`. A batched schedule card (one that lists ``jobs``) is answered
-    with the jobs kept: the listed subset, else every job it showed. The gateway refuses an allow of
-    a job list that names none."""
-    choice, _, picked = answer.strip().partition(" ")
-    jobs = [job["index"] for job in prompt.get("jobs") or ()]
-    if not jobs or choice == "deny":
-        return {"choice": choice}
-    if not picked.strip():
-        return {"choice": choice, "include": jobs}
-    try:
-        include = [int(part) for part in picked.replace(" ", "").split(",") if part]
-    except ValueError:
-        raise GatewayClientError(f"Pick jobs by number, e.g. /approve {prompt['prompt_id']} {choice} 1,3") from None
-    if not include or set(include) - set(jobs):
-        raise GatewayClientError(f"This card lists jobs {', '.join(map(str, jobs))}")
-    return {"choice": choice, "include": include}
-
 class GatewayChatView:
     def __init__(self, client, snapshot, *, quiet=False, emitter=None, usage_file=None, resumed=False,
                  program_resume=False, resume_flags=()):
@@ -164,16 +145,10 @@ class GatewayChatView:
 
     def show_prompt(self, prompt):
         print(f"\n{prompt.get('description') or prompt.get('question') or 'Approval required'}", file=sys.stderr)
-        # A schedule card's ``command`` is the gate's synthetic ``<cronjob_manage> (...)`` label: the
-        # description above already is the job.
-        if prompt.get("command") and prompt.get("approval_kind") not in ("schedule", "schedule_edit"):
+        if prompt.get("command"):
             print(prompt["command"], file=sys.stderr)
-        for job in prompt.get("jobs") or ():
-            print(f"  {job['index']}. {job.get('summary') or job.get('name')}", file=sys.stderr)
         command = "/approve" if prompt["kind"] == "approval" else "/answer"
-        subset = " [1,3 to keep only those jobs]" if prompt.get("jobs") else ""
-        print(f"{command} {prompt['prompt_id']} <{'|'.join(prompt.get('choices', [])) or 'answer'}>{subset}",
-              file=sys.stderr)
+        print(f"{command} {prompt['prompt_id']} <{'|'.join(prompt.get('choices', [])) or 'answer'}>", file=sys.stderr)
 
     async def render(self):
         while True:
@@ -425,7 +400,7 @@ class GatewayChatView:
                 raise GatewayClientError("No matching pending control; resume to refresh")
             await self.client.rpc(expected + ".respond", session_id=self.session_id,
                 execution_generation=prompt["execution_generation"], prompt_id=prompt_id,
-                **(approval_answer(prompt, answer) if expected == "approval" else {"answer": answer}))
+                **({"choice": answer} if expected == "approval" else {"answer": answer}))
             return True
         if command == "/discard":
             snapshot = await self.client.rpc("session.resume", session_id=self.session_id)

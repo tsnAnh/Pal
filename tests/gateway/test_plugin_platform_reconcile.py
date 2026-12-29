@@ -234,7 +234,7 @@ async def test_a_named_profile_applies_only_the_plugins_own_platform(tmp_path, m
     set_multiplex_active(True)
     try:
         monkeypatch.setattr(runner, "config", GatewayConfig(multiplex_profiles=True, platforms=runner.config.platforms))
-        monkeypatch.setattr("gateway.run_startup.recover_left_core_in", lambda *a, **k: [])
+        monkeypatch.setattr("gateway.run_catalog_recovery.recover_left_core_in", lambda *a, **k: [])
         runner._served_profile_homes = {"default": root, "work": named}
         await runner._start_one_profile_adapters("work", named, {})
         assert set(runner._profile_adapters["work"]) == {Platform(OWN), Platform(OTHER)}
@@ -326,7 +326,7 @@ def _absent(monkeypatch, *names):
 async def _multiplexed(root, named, monkeypatch):
     """A multiplexing gateway: *root* is its launch profile, *named* the served profile ``work``."""
     from agent.secret_scope import is_multiplex_active, set_multiplex_active
-    monkeypatch.setattr("gateway.run_startup.recover_left_core_in", lambda *a, **k: [])
+    monkeypatch.setattr("gateway.run_catalog_recovery.recover_left_core_in", lambda *a, **k: [])
     runner = await _boot(root, monkeypatch)
     multiplexed = is_multiplex_active()
     set_multiplex_active(True)

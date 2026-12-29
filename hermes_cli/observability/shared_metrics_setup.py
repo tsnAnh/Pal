@@ -197,7 +197,7 @@ def finish_provider_setup(flow: SetupFlow | None, event: str, failure_class: str
 def _reportable(record: Any) -> bool:
     from gateway.status import runtime_status_pid_is_live
 
-    from .shared_metrics_contract import _non_negative_number
+    from .shared_metrics_normalize import _non_negative_number
 
     if not isinstance(record, dict):
         return True

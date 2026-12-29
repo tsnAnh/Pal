@@ -240,6 +240,21 @@ async def prepare_native(runner, event):
     return _snapshot_native(runner, frozen, provenance, fresh_roles, encoded_source, media)
 
 
+def _persisted_legacy_retry(runner, event, payload):
+    from gateway.session_authorities import active_authority
+    from gateway.session_persistence import authority_persistence
+    authority = active_authority(runner)
+    entry = runner.session_store.lookup_by_session_key(payload['native_text_v1']['route'])
+    if entry is not None and event.message_id is not None:
+        legacy = deepcopy(payload)
+        legacy['native_text_v1'].pop('provenance')
+        for row in authority_persistence(authority).admissions.match(
+                session_id=entry.session_id, request_id=event.message_id):
+            if row.request_id == event.message_id and row.payload == legacy:
+                return legacy
+    return None
+
+
 def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_source=None, media=None):
     if encoded_source is None:
         encoded_source = _validate_native(runner, event, provenance, fresh_roles)
@@ -298,17 +313,7 @@ def _snapshot_native(runner, event, provenance, fresh_roles=False, encoded_sourc
     # Only an exact persisted legacy retry retains its old fingerprint. New
     # ordinary admissions must bind homes too, including execution after restart.
     if provenance is not None and not getattr(runner.config, 'multiplex_profiles', False):
-        from gateway.session_authorities import active_authority
-        from gateway.session_persistence import authority_persistence
-        authority = active_authority(runner)
-        entry = runner.session_store.lookup_by_session_key(envelope['route'])
-        if entry is not None and event.message_id is not None:
-            legacy = deepcopy(payload)
-            legacy['native_text_v1'].pop('provenance')
-            for row in authority_persistence(authority).admissions.match(
-                    session_id=entry.session_id, request_id=event.message_id):
-                if row.request_id == event.message_id and row.payload == legacy:
-                    return legacy
+        return _persisted_legacy_retry(runner, event, payload) or payload
     return payload
 
 

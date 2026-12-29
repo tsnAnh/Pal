@@ -33,7 +33,6 @@ from session_rules.display_kinds import (
 )
 from session_rules.turns import (
     LEGACY_SUMMARY_PREFIX,
-    MERGED_TURN_PREFIX,
     MERGED_TURN_SPANS,
     TODO_INJECTION_HEADER,
     _MERGED_PRIOR_CONTEXT_HEADER,
@@ -44,6 +43,8 @@ from session_rules.turns import (
     repair_message_sequence,
     user_originated_turn_view,
 )
+from session_rules.user_provenance import MERGED_TURN_PREFIX
+
 
 def _repaired(rows):
     rows = [dict(row) for row in rows]

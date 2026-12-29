@@ -20,6 +20,7 @@ import uuid
 
 from gateway import clarify_queue, connector_requests
 from gateway.keyed_turn import keyed_turn
+from gateway.session_claim_local import prepare_local_head
 from gateway.session_contract import (
     CANONICAL_GATEWAY_PROTOCOL, SUBSCRIPTION_REQUIRED, AdmissionReceipt, PendingAdmission, SessionActor, SessionHandle,
     SessionRef, Submission, SubscriptionSnapshot)
@@ -1447,7 +1448,7 @@ class SessionAuthority:
         latched for the agent this generation adopts (adopt_agent, under the same lock):
         ``(None, True)``. A claim with no steer seam (cron, managed worker) latches nothing, nor does
         a returned one: its agent is done and the route's may be the next turn's (``(None, False)``).
-        So is one whose loop ended and is only settling its job card (``cronjob_turn_proposals.finish``)."""
+        """
         if self._execution_returned(ref, generation):
             return None, False
         from gateway.run_plugin_injection import wake_background_wait
@@ -1636,38 +1637,8 @@ class SessionAuthority:
                 batch = []
             prepared = compile_claim(first, batch)
             if first is not None and live.source.platform == Platform.LOCAL:
-                if first['request_id'].startswith('hosted:'):
-                    from gateway.session_hosted_transport import check_remote_hosted_admission
-                    if not await asyncio.to_thread(check_remote_hosted_admission, self, ref, first):
-                        service = getattr(self, 'hosted_room_service', None)
-                        if service is None:
-                            raise AuthorityRefusal('permission_denied')
-                        await asyncio.to_thread(service.check_admission, ref, first)
-                    # Cancellation may advance the FIFO while the source owner is awaited;
-                    # the successor must earn its own reauthorization, not inherit this one.
-                    current = await store.aio.admissions.get(admission_id=first['admission_id'])
-                    if current is None or current.status != 'queued':
-                        return False, first
-                if 'local_automation_v1' in first['payload']:
-                    from gateway.session_automation import check_local_automation
-                    check_local_automation(self, ref, first)
-                else:
-                    from gateway.session_operator import check_local_input
-                    check_local_input(self, ref, first)
-                # Editor MCP schema drift re-freezes here, at this admission's start (a turn boundary),
-                # once the head is authorized: a refused head spawns no server and commits no change.
-                from gateway.session_local_mcp import refreeze_editor_mcp
-                await refreeze_editor_mcp(self, ref, live)
-                # The first real turn reopens a finalized row (#85303): mounts are reads, and
-                # SessionStore would route a stamped row as stale onto a FRESH session. A write: off-loop,
-                # tracked so retirement and the shutdown close gate count it.
-                from gateway.session_local_recovery import reopen_local_session
-                from gateway.session_completion_notes import reopens_at_claim
-                from gateway.session_cron import refuses_input
-                # A note leaves a closed row closed; so does input a scheduled job's session is about to
-                # refuse: a finished run would look unfinished, its Inbox item no longer continuable.
-                if not refuses_input(self, ref, prepared) and reopens_at_claim(self, ref, prepared):
-                    await tracked_write(self, partial(reopen_local_session, self, ref), runner=store.aio.call)
+                if not await prepare_local_head(self, store, ref, live, first, prepared):
+                    return False, first
             if first is not None and 'native_text_v1' in first['payload']:
                 from gateway.session_ingress import awaits_adapter
                 if awaits_adapter(self, ref, live):

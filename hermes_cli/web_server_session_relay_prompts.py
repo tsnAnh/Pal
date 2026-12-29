@@ -81,8 +81,7 @@ class OldPromptWire:
         if kind is not None:
             generation = payload.get("execution_generation", params.get("execution_generation"))
             self._prompts[prompt_id] = {"session_id": params.get("session_id"), "execution_generation": generation,
-                                        "kind": kind, "jobs": [job.get("index") for job in payload.get("jobs") or ()
-                                                               if isinstance(job, dict)]}
+                                        "kind": kind}
             if not self.old:
                 return text
             self._asked.add(prompt_id)
@@ -134,7 +133,7 @@ class OldPromptWire:
         if method in {"approval.respond", "clarify.respond"} and "prompt_id" not in params:
             prompt = self._prompts.get(str(params.get("request_id") or ""))
             if prompt is not None:
-                answer = (_approval(prompt, params) if method == "approval.respond"
+                answer = ({"choice": str(params.get("choice") or "deny")} if method == "approval.respond"
                           else {"answer": _text(params.get("answer"))})
                 return _dump({**frame, "params": {
                     "session_id": prompt["session_id"], "execution_generation": prompt["execution_generation"],
@@ -148,7 +147,7 @@ class OldPromptWire:
             return None  # no handler / declined: the prompt stays open for other viewers, then times out
         prompt = self._prompts.get(prompt_id)
         if prompt is None or prompt["kind"] == "approval":
-            return self._respond(prompt_id, _approval(prompt or {}, result))
+            return self._respond(prompt_id, {"choice": str(result.get("choice") or "deny")})
         answers = result.get("answers")
         return self._respond(prompt_id, {"answer": _text(answers.get(prompt_id) if isinstance(answers, dict) else None)})
 
@@ -161,15 +160,6 @@ class OldPromptWire:
         return _dump({"jsonrpc": "2.0", "id": f"{_ANSWER_ID}{next(self._ids)}", "method": method, "params": {
             "session_id": prompt["session_id"], "execution_generation": prompt["execution_generation"],
             "prompt_id": prompt_id, **answer}})
-
-
-def _approval(prompt: dict, answer: dict) -> dict:
-    """An older client's approval answer on the current wire. A batched schedule card is allowed with the
-    jobs it keeps: the client's own ``include`` when it sends one, else every job the card listed (an
-    older client shows no ticks, and the gateway refuses an allow of a job list that names none)."""
-    choice = str(answer.get("choice") or "deny")
-    include = answer.get("include") if isinstance(answer.get("include"), list) else prompt.get("jobs")
-    return {"choice": choice, **({"include": include} if include and choice != "deny" else {})}
 
 
 def _text(value: Any) -> str:

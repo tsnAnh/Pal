@@ -14,7 +14,6 @@ BRIDGE_TOOL_NAMES = frozenset({TOOL_SEARCH_NAME, TOOL_DESCRIBE_NAME, TOOL_CALL_N
 # Legacy tool-name aliases accepted at every dispatch seam (single owner shared with replay matching).
 LEGACY_TOOL_ALIASES: dict[str, str] = {
     "todo": "todo_list", "cronjob": "cronjob_manage", "process": "process_manage",
-    "tour": "gui_tour", "tip": "show_tip",
 }
 
 

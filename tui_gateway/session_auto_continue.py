@@ -625,6 +625,15 @@ def _handle_busy_submit(rid, sid: str, session: dict, text: Any, transport: Any,
     return _ok(rid, {"status": "queued"})
 
 
+def _ac_author_kwargs(envelope: dict) -> dict:
+    author_kwargs = {"turn_author": envelope["turn_author"]} if envelope.get("turn_author") else {}
+    if envelope.get("turn_context"):
+        author_kwargs["turn_context"] = envelope["turn_context"]
+    if envelope.get("synthetic_turn"):
+        author_kwargs["synthetic_turn"] = True
+    return author_kwargs
+
+
 def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
     """Fire every queued next-turn prompt as ONE turn if any is waiting and the session is idle (FIFO, split only
     at a sender change). True when dispatched: the caller skips lower-priority follow-ups this cycle (the user's
@@ -700,11 +709,7 @@ def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
             session["_submit_user_row"] = dispatch_row
         else:
             session.pop("_submit_user_row", None)
-    author_kwargs = {"turn_author": batch[0]["turn_author"]} if batch[0].get("turn_author") else {}
-    if batch[0].get("turn_context"):
-        author_kwargs["turn_context"] = batch[0]["turn_context"]
-    if batch[0].get("synthetic_turn"):
-        author_kwargs["synthetic_turn"] = True
+    author_kwargs = _ac_author_kwargs(batch[0])
     dispatch_failed = accepted = False
     try:
         if not use_compute_host:

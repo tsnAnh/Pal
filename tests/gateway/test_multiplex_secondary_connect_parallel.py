@@ -92,7 +92,7 @@ def _make_runner(tmp_path: Path, monkeypatch, *, multiplex: bool = True) -> tupl
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr("hermes_cli.profiles.get_active_profile_name", lambda: "default")
     monkeypatch.setattr("hermes_cli.plugins.discover_plugins", lambda: None)
-    monkeypatch.setattr("gateway.run_startup.recover_left_core_in", lambda *a, **kw: None)
+    monkeypatch.setattr("gateway.run_catalog_recovery.recover_left_core_in", lambda *a, **kw: None)
     set_multiplex_active(multiplex)
 
     runner = object.__new__(GatewayRunner)

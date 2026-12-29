@@ -1109,13 +1109,6 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     return enabled_toolsets
 
 
-def toolsets_within_platform(names: Iterable[str], config: dict, platform: str) -> list[str]:
-    """The *names* whose every tool the platform's own selection already gives, in order. Compared by tool, so a
-    bundle or custom toolset that carries ``web`` counts; a name with no tools (``no_mcp``) is left out."""
-    allowed = {tool for name in _get_platform_tools(config, platform) for tool in resolve_toolset(name)}
-    return [name for name in names if (tools := set(resolve_toolset(name))) and tools <= allowed]
-
-
 def _prune_toolsets_stripped_by_disabled(enabled_toolsets: set[str], disabled_names: list[str]) -> set[str]:
     """Drop disabled names AND every toolset whose tools the runtime would strip anyway.
 

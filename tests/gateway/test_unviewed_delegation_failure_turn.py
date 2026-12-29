@@ -92,7 +92,7 @@ async def test_jobs_that_end_together_each_wake_the_parent(tmp_path, monkeypatch
 async def test_crashed_batch_with_no_child_results_wakes_the_parent(tmp_path, monkeypatch):
     """A runner that raises finalizes the unit as ``status=error`` with ``results=[]`` (``_batch_crash``):
     no child reports a failure, the unit itself does."""
-    from agent.subagents.background import _batch_crash
+    from agent.subagents.unit_results import _batch_crash
     runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
     try:
         route, target = authority.sessions[ref.session_id].route, _target(runner, authority, ref)

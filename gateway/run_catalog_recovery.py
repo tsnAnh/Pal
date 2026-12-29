@@ -150,9 +150,39 @@ def recover_in(home: Path, *, report: Callable[[str], None]) -> list[str]:
     return catalog_platforms.recover_in(home, report=report)
 
 
+def recover_left_core_in(home: Path, *, hydrate_secrets: bool = True) -> list[str]:
+    """Install the catalog plugin of every feature that left core (Home Assistant) *home* uses, and every
+    catalog platform plugin whose credentials *home* has (:mod:`hermes_cli.catalog_platforms`), in *home*'s
+    runtime scope (its config, secrets and allow_lazy_installs); once per process per home and settings
+    fingerprint. Returns the installed plugin names. Blocking: call it off the event loop."""
+    from gateway.run import _profile_runtime_scope
+    from hermes_cli.left_core_migration import defer_startup_notice, recover_at_startup
+    with _profile_runtime_scope(Path(home), hydrate_secrets=hydrate_secrets):
+        return recover_at_startup(gateway_start=True) + recover_in(Path(home), report=defer_startup_notice)
+
+
+def recover_left_core_at_gateway_start() -> bool:
+    """Left-core migration for the homes whose platform config the runner loads first: the launch
+    home and the default root (the multiplex primary; a named launcher is then served as a
+    secondary). Every secondary runs :func:`recover_left_core_in` before its plugins are discovered,
+    so a platform plugin it gets starts its adapter in the same gateway start. True when a plugin
+    that ships a gateway platform was installed: platform config loaded before it lacks the platform."""
+    from hermes_cli.left_core_migration import LEFT_CORE, gateway_start_lock_budget
+    from hermes_constants import get_default_hermes_root, get_hermes_home
+    # The launch home too runs in its own scope: a multiplexing config load already armed fail-closed
+    # secret reads, so an unscoped install read of its own .env raised. Its sources were hydrated at boot.
+    launch = Path(get_hermes_home())
+    with gateway_start_lock_budget():  # another installer holds the start back at most this long, in all
+        installed = recover_left_core_in(launch, hydrate_secrets=False)
+        root = Path(get_default_hermes_root())
+        if root.resolve() != launch.resolve():
+            installed += recover_left_core_in(root)
+    moved = {feature.plugin for feature in LEFT_CORE if not feature.platform}
+    return any(name not in moved for name in installed)  # every catalog platform install ships one
+
+
 def recover_secondary(home: Path, *, starting: bool) -> list[str]:
     """Blocking. A named profile's plugin recovery, before its plugins are discovered."""
-    from gateway.run_startup import recover_left_core_in
     with start_recovery(starting):
         return recover_left_core_in(home, hydrate_secrets=False)
 
@@ -161,7 +191,6 @@ def _look(start: _Start, owed: list[Path]) -> list[Path]:
     """Blocking. The full recovery for each owed home the published catalog has something for. Returns the
     homes that got a plugin."""
     from gateway.run import _profile_runtime_scope
-    from gateway.run_startup import recover_left_core_in
     from hermes_cli import plugin_catalog
     from hermes_cli.catalog_platforms import pending_entries
     from hermes_cli.default_plugins import fetch_allowed

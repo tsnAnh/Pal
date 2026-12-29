@@ -60,7 +60,7 @@ def _turn_one(monkeypatch, screen, *, then=None, opening="first", paint=None):
         monkeypatch.setattr(cli_module, "_cprint", paint(cli_module._cprint))
     agent = GatewayAgent(connection=conn, session_id=SID, stream_delta_callback=cli._stream_delta,
                          tool_gen_callback=cli._on_tool_gen_start, reasoning_callback=cli._stream_reasoning_delta)
-    agent.reply_before_card_callback = cli._reply_before_card
+    agent.flush_reply_callback = cli._flush_stream
     agent.inline_diff_callback = cli._print_inline_diff
     agent._print_fn = cli._worker_status_print
     cli.agent = agent

@@ -497,3 +497,25 @@ def stalled_error_text(event_record: dict[str, Any]) -> str:
     silence = f" after {round(quiet / 60)} min of no progress" if quiet >= 60 else ""
     return (f"{label} stopped responding{silence} and was cancelled. Nothing else was affected; "
             "ask me to run it again if you still need it.")
+
+
+def _children_activity_from_token(token: Any, now: float) -> Optional[list]:
+    """Parse a progress token into per-child activity dicts (best-effort): child_run
+    emits one ``(api_call_count, current_tool, last_activity_ts)`` tuple per child, a fan-out unit appends the
+    child's ``task_index`` (``batch._batch_progress_token``); foreign token shapes degrade to ``None`` entries."""
+    try:
+        parts = list(token)
+    except TypeError:
+        return None
+    out: list[Optional[dict[str, Any]]] = []
+    for part in parts:
+        if not (isinstance(part, (list, tuple)) and len(part) >= 2):
+            out.append(None)
+            continue
+        entry: dict[str, Any] = {"api_calls": part[0], "current_tool": part[1]}
+        if len(part) >= 3 and isinstance(part[2], (int, float)):
+            entry["seconds_since_activity"] = round(max(0.0, now - float(part[2])), 1)
+        if len(part) >= 4 and isinstance(part[3], int):
+            entry["task_index"] = part[3]
+        out.append(entry)
+    return out

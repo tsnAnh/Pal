@@ -401,6 +401,18 @@ def _private_lane_gone(authority, row):
     return text
 
 
+def _claimed_event(authority, ref, live, row):
+    if 'native_text_v1' in row['payload']:
+        return restore_native(row['payload'], authority.runner)
+    from gateway.session_ingress_media import restore_attachments
+    event = MessageEvent(text=row['payload']['text'], source=live.source,
+                         message_id=row['admission_id'], **restore_attachments(row['payload']))
+    if 'local_automation_v1' in row['payload']:
+        from gateway.session_automation import restore_local_automation
+        event = restore_local_automation(authority, ref, row)
+    return event
+
+
 async def _execute_claimed(authority, ref, row):
     raw = authority.take_admission_raw(row['admission_id'])  # every path below ends the row
     from gateway.session_cron_post import post_cron_delivery
@@ -427,15 +439,7 @@ async def _execute_claimed(authority, ref, row):
     await _wait_for_adapter(authority, ref, live, row)
     native = row['admission_id'] in authority.native_waiters
     authority.native_waiters.discard(row['admission_id'])
-    if 'native_text_v1' in row['payload']:
-        event = restore_native(row['payload'], authority.runner)
-    else:
-        from gateway.session_ingress_media import restore_attachments
-        event = MessageEvent(text=row['payload']['text'], source=live.source,
-                             message_id=row['admission_id'], **restore_attachments(row['payload']))
-        if 'local_automation_v1' in row['payload']:
-            from gateway.session_automation import restore_local_automation
-            event = restore_local_automation(authority, ref, row)
+    event = _claimed_event(authority, ref, live, row)
     # The claim passed the admission gate, which refuses once a drain begins: a wake claimed here was
     # receipted before any drain and is never re-sent, so a drain starting now runs it rather than
     # answering it with the drain notice and settling it completed unrun (#138123, authority route).

@@ -9,11 +9,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from agent.runtime_scope import bind_state, scope_for_profile
 from cron import suggestions
 from cron.jobs import ONESHOT_GRACE_SECONDS
 from cron.jobs_time import oneshot_instant
 from cron.scheduler import CronSchedulerRegistrationError
-from hermes_constants import reset_hermes_home_override, set_hermes_home_override
 from tui_gateway.contracts.cron_offers import CronOfferRefusal, CronOfferStatus
 
 logger = logging.getLogger(__name__)
@@ -99,11 +99,8 @@ def _signature(path: str) -> Signature | None:
 
 
 def _records(home: Path) -> list[dict[str, Any]]:
-    token = set_hermes_home_override(str(home))
-    try:
+    with bind_state(scope_for_profile(home), secrets={}, terminal=False):
         return suggestions.load_suggestions()
-    finally:
-        reset_hermes_home_override(token)
 
 
 class OfferFeed:

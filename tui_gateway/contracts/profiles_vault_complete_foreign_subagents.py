@@ -165,7 +165,6 @@ class ProfileRow(Result):
     description: str = ""
     display_name: str = ""
     reply_mode: ReplyMode = ReplyMode.SHORT
-    display_name_from_machine: bool = False
     skill_count: int = 0
     previous_names: list[str] = Field(default_factory=list)
     last_session: ProfileSessionPreview | None = None

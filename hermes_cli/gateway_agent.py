@@ -151,8 +151,6 @@ class _Turn:
         self.session_id, self.admission = session_id, None
         # Parts, joined on read: ``+=`` on an attribute copies the whole segment per delta (quadratic).
         self._shown, self._spoken = [], []
-        self.unshown = []  # the segment's deltas no consumer took (``display.streaming: false``)
-        self.shown_before_card = ""  # what of them a job card's reply box printed (``_reply_before_card``)
         self.seen, self.answered, self.gapped = set(), set(), False
         # Reasoning shown since the last boundary: the terminal's reasoning box is still open.
         self.reasoned = False
@@ -167,7 +165,7 @@ class _Turn:
 
     def close_segment(self):
         self.seen |= {self.shown.strip(), self.spoken.strip()}
-        self._shown, self._spoken, self.unshown = [], [], []
+        self._shown, self._spoken = [], []
         self.reasoned = False
 
 
@@ -234,9 +232,7 @@ class GatewayAgent:
         # Set by the CLI: paints a turn another surface sent into this session (``gateway_tools_notify``)
         # from frames this agent reads between or ahead of its own turns.
         self.viewer_turn_callback = None
-        # Set by the CLI: puts the reply so far on screen before a job card opens, and when a streamed
-        # reply's ``message.complete`` arrives (``_reply_before_card``).
-        self.reply_before_card_callback = None
+        self.flush_reply_callback = None
         # Set by the CLI: prints a tool's ``inline_diff`` (``_print_inline_diff``), so a worker the CLI
         # stopped waiting for paints none.
         self.inline_diff_callback = None
@@ -1018,10 +1014,10 @@ class GatewayAgent:
 
     def _flush_streamed_reply(self) -> None:
         """Flush a streamed reply's buffered tail; a paint error must never discard the turn result."""
-        if self.stream_delta_callback is None:
+        if self.stream_delta_callback is None or self.flush_reply_callback is None:
             return
         try:
-            self._reply_before_card()
+            self.flush_reply_callback()
         except Exception:
             logger.debug("reply flush at turn end failed", exc_info=True)
 
@@ -1193,8 +1189,6 @@ class GatewayAgent:
         if stream_callback is not None:
             stream_callback(text)
             turn._spoken.append(text)
-        elif self.stream_delta_callback is None:
-            turn.unshown.append(text)
 
     def _close_segment(self, starts, separator=False):
         """A segment boundary: the ``text: None`` separator, or a later boundary when it fell in a gap."""
@@ -1379,17 +1373,6 @@ class GatewayAgent:
             return
         (self._print_fn or print)(text)
 
-    def _reply_before_card(self):
-        """A job card opens at the turn's end, after its reply but before ``message.complete``: the reply
-        goes on screen first, whole. Streamed text prints its unfinished last line; text this terminal
-        does not stream prints as its reply box, which ``_result`` then keeps from printing again."""
-        turn = self._turn
-        if turn is None or self.reply_before_card_callback is None:
-            return
-        text, turn.unshown = "".join(turn.unshown).strip(), []
-        self.reply_before_card_callback(text)
-        turn.shown_before_card = text or turn.shown_before_card
-
     def _prompt_settled(self, prompt_id):
         """The owner closed this prompt (withdrawn, or answered elsewhere): its frame waits behind the panel
         this thread is blocked on."""
@@ -1400,8 +1383,6 @@ class GatewayAgent:
                    for p in frames)
 
     def _on_approval(self, payload, stream_callback, starts):
-        if str(payload.get("approval_kind") or "").startswith("schedule"):
-            self._reply_before_card()
         from approval.prompt import callback_accepts
         from tools.terminal_tool import _get_approval_callback
         callback = _get_approval_callback()
@@ -1411,17 +1392,7 @@ class GatewayAgent:
         def settled():
             return self._prompt_settled(payload.get("prompt_id"))
         if callback is not None:
-            # The card kind (``schedule`` = a new cron job) picks the panel copy; command cards omit it.
-            kind = payload.get("approval_kind")
-            extra = {"kind": kind} if kind and callback_accepts(callback, "kind") else {}
-            if payload.get("jobs") and callback_accepts(callback, "jobs"):  # a batched schedule card
-                extra["jobs"] = payload["jobs"]
-            if payload.get("why") and callback_accepts(callback, "why"):
-                extra["why"] = payload["why"]
-            if payload.get("optional") and callback_accepts(callback, "optional"):
-                extra["optional"] = True
-            if callback_accepts(callback, "settled"):
-                extra["settled"] = settled
+            extra = {"settled": settled} if callback_accepts(callback, "settled") else {}
             try:
                 choice = callback(payload.get("command") or "", payload.get("description") or "",
                                   allow_permanent="always" in choices, allow_session="session" in choices,
@@ -1430,15 +1401,11 @@ class GatewayAgent:
                 choice = callback(payload.get("command") or "", payload.get("description") or "")
         if settled():
             return  # nothing is left to answer
-        # A card that lists jobs is always answered with the jobs kept: the panel's ticks, else all it showed.
-        include = (getattr(choice, "include", None) or [job["index"] for job in payload["jobs"]]) \
-            if payload.get("jobs") else None
         if choice not in choices:
             choice = "deny"
         self.connection.call("approval.respond", session_id=self.session_id,
                              execution_generation=payload.get("execution_generation", self._generation),
-                             prompt_id=payload.get("prompt_id"), choice=str(choice),
-                             **({"include": list(include)} if include and choice != "deny" else {}))
+                             prompt_id=payload.get("prompt_id"), choice=str(choice))
 
     def _on_clarify(self, payload, stream_callback, starts):
         answer = ""
@@ -1634,8 +1601,6 @@ class GatewayAgent:
             out["steer_notice"] = steer_evidence_notice(receipt.get("steer_evidence"))
         elif status in {"error", "failed"} and not stored:
             out.update(failed=True, completed=False)
-        streamed = out.get("pre_transform_response") if out.get("response_transformed") else out.get("final_response")
-        out["shown_before_card"] = bool(turn.shown_before_card) and turn.shown_before_card == str(streamed or "").strip()
         suffix = stored.get("messages") if isinstance(stored.get("messages"), list) else None
         if suffix is not None and stored.get("_compressed"):
             out["messages"] = list(suffix)

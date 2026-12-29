@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from math import isfinite
 from typing import Any
 
 from agent.error_classifier import FailoverReason
@@ -26,6 +25,7 @@ from .shared_metrics_desktop_contract import (
 )
 from .shared_metrics_experiments import EXPERIMENT_SNAPSHOT_DIMENSIONS, ROUTINE_OFFER_EVENTS, ROUTINE_OFFER_METRIC
 from .shared_metrics_group_chats import GROUP_CHAT_SNAPSHOT_FIELDS
+from .shared_metrics_normalize import _allowlisted, _bucket, _non_negative_number, _norm
 from .shared_metrics.route import MODEL_ATTEMPT_MARK, MODEL_ATTEMPT_METRIC, PROVIDER_KINDS, ROUTE_CLASSES, model_call_fields
 from .shared_metrics_busy import BUSY_ARRIVAL_DISPOSITIONS, BUSY_ARRIVAL_METRIC, BUSY_PEAK_FIELD, BUSY_WAIT_BUCKETS
 from .shared_metrics.delivery import DELIVERY_DIMENSIONS, DELIVERY_METRIC
@@ -812,14 +812,6 @@ _ARCHITECTURE_ALIASES = {
 _OS_FAMILIES = {
     "android": "android", "darwin": "macos", "linux": "linux", "macos": "macos", "windows": "windows",
 }
-
-
-def _norm(value: Any) -> str:
-    return str(value or "").strip().lower()
-
-
-def _allowlisted(normalized: str, allowed: frozenset[str]) -> str:
-    return normalized if normalized in allowed else "unknown"
 
 
 def client_os_family(value: Any) -> str:
@@ -1765,10 +1757,6 @@ _LATENCY_THRESHOLDS = (
 )
 
 
-def _bucket(value: float, thresholds: tuple[tuple[float, str], ...], last: str) -> str:
-    return next((label for upper, label in thresholds if value < upper), last)
-
-
 def duration_bucket(duration_ms: int) -> str:
     """Bucket a non-negative task duration into a fixed low-cardinality range."""
     return _bucket(max(0, int(duration_ms)), _DURATION_THRESHOLDS, "gte_10m")
@@ -1949,16 +1937,6 @@ def tool_retry_bucket(value: Any) -> str:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return "unknown"
     return count_bucket(value)
-
-
-def _non_negative_number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        number = float(value)
-    except (OverflowError, TypeError, ValueError):
-        return None
-    return number if isfinite(number) and number >= 0 else None
 
 
 def model_route_fields(

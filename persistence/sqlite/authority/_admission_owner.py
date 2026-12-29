@@ -181,7 +181,7 @@ def close_discarded_turn(holder, conn, row, notice=None, *, replace_after=None, 
     stacking a second boundary (#134889 GW-21). An earlier turn's boundary stays.
 
     ``display_metadata`` (``{error, error_surface}``) rides the boundary so a reopened chat redraws
-    the turn's error card from history (``agent.conversation_loop._failed_turn_display_metadata``)."""
+    the turn's error card from history (``agent.turn_failed_boundary._failed_turn_display_metadata``)."""
     import time
     from session_rules.turns import FAILED_TURN_DISPLAY_KIND, PARTIAL_FAILED_TURN_NOTICE, needs_discard_boundary
     from ..conversation._store.messages import _append_messages_in_transaction, _encode_display_metadata

@@ -1112,6 +1112,9 @@ def project_compaction_message_for_display(message: dict[str, Any]) -> Optional[
     """
     if not isinstance(message, dict) or is_compression_continuation_marker(message):
         return None
+    metadata = message.get("display_metadata")
+    if message.get("role") == "user" and isinstance(metadata, Mapping) and metadata.get(MODEL_ONLY_DISPLAY_METADATA_KEY):
+        return None
     if not is_compaction_summary_message(message):
         return shown_without_replay_frame(message, message.copy())
 
@@ -1127,7 +1130,8 @@ def project_compaction_message_for_display(message: dict[str, Any]) -> Optional[
     # the model-facing handoff is gone, the user's live ask survives as a greyed refused block. Every
     # other carrier drops its internal ``display_kind``.
     if projected.get("display_kind") != CONTENT_REFUSED_DISPLAY_KIND:
-        projected.pop("display_kind", None)
+        if projected.pop("display_kind", None) == STEER_DISPLAY_KIND and isinstance(projected.get("content"), str):
+            projected["content"] = unwrap_steer_text(projected["content"])
     return projected
 
 

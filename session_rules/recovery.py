@@ -12,7 +12,7 @@ from session_rules.tool_call_entries import LEGACY_TOOL_ALIASES, TOOL_CALL_NAME,
 NO_EFFECT_TOOL_NAMES = frozenset({
     "read_file", "search_files", "session_search", "skill_view", "skills_list",
     "web_extract", "web_search", "vision_analyze", "browser_snapshot",
-    "browser_get_images", "browser_console", "read_terminal", "read_window_below",
+    "browser_get_images", "browser_console",
     "kanban_show", "kanban_list", "kanban_attachments",
 })
 

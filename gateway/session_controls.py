@@ -1463,11 +1463,10 @@ class AuthorityConnection:
             logging.getLogger(__name__).debug('dropping response for %s id=%r', what, frame.get('id'))
 
     async def respond(self, ref, params):
-        base = {"session_id", "execution_generation", "prompt_id", "choice"}
-        if set(params) not in (base, base | {"include"}):
+        if set(params) != {"session_id", "execution_generation", "prompt_id", "choice"}:
             raise AuthorityRefusal("invalid_params")
-        answer = {"choice": params["choice"], **({"include": params["include"]} if "include" in params else {})}
-        return await self.authority.respond(self.actor, ref, params["execution_generation"], params["prompt_id"], answer)
+        return await self.authority.respond(self.actor, ref, params["execution_generation"],
+                                            params["prompt_id"], {"choice": params["choice"]})
 
     async def respond_clarify(self, ref, params):
         if set(params) != {"session_id", "execution_generation", "prompt_id", "answer"}:

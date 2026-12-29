@@ -572,7 +572,7 @@ def test_sessions_only_admits_run_now(monkeypatch):
 @pytest.mark.parametrize("sessions_only, recovered", [(True, False), (False, True)])
 def test_secondary_profile_load_skips_plugin_recovery_when_sessions_only(tmp_path, monkeypatch,
                                                                           sessions_only, recovered):
-    from gateway import run as gateway_run, run_startup
+    from gateway import run as gateway_run, run_catalog_recovery
     from gateway.run import GatewayRunner
     from hermes_cli import env_loader
     calls = []
@@ -584,7 +584,7 @@ def test_secondary_profile_load_skips_plugin_recovery_when_sessions_only(tmp_pat
         raise _Stop
 
     monkeypatch.setattr(env_loader, "hydrate_profile_secret_sources", lambda home: None)
-    monkeypatch.setattr(run_startup, "recover_left_core_in", lambda home, **k: calls.append(home) or None)
+    monkeypatch.setattr(run_catalog_recovery, "recover_left_core_in", lambda home, **k: calls.append(home) or None)
     monkeypatch.setattr(gateway_run, "_profile_runtime_scope", _scope)
     runner = SimpleNamespace()
     if sessions_only:

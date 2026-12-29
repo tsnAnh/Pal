@@ -3914,7 +3914,6 @@ export interface ProfileRow {
   description?: string
   display_name?: string
   reply_mode?: ReplyMode
-  display_name_from_machine?: boolean
   skill_count?: number
   previous_names?: string[]
   last_session?: ProfileSessionPreview | null
@@ -7990,7 +7989,6 @@ export interface CanonicalProfileRow {
   description?: string
   display_name?: string
   reply_mode?: ReplyMode
-  display_name_from_machine?: boolean
   skill_count?: number
   previous_names?: string[]
   last_session?: ProfileCanonicalSession | null

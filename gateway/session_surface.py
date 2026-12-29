@@ -98,12 +98,12 @@ def restore_surface(committed):
     return committed
 
 
-def _hud_note(committed, valid_tool_names, deferred_tool_names):
+def _hud_note(committed, valid_tool_names):
     from agent.prompt_builder import hud_surface_note
-    return hud_surface_note(valid_tool_names, deferred_tool_names)
+    return hud_surface_note(valid_tool_names)
 
 
-def _voice_live_note(committed, valid_tool_names, deferred_tool_names):
+def _voice_live_note(committed, valid_tool_names):
     from speech.voice.live_policy import voice_live_turn_note
     return voice_live_turn_note(committed.get('voice_context') or '')
 
@@ -111,7 +111,7 @@ def _voice_live_note(committed, valid_tool_names, deferred_tool_names):
 _SURFACE_NOTES = {'hud': _hud_note, 'voice-live': _voice_live_note}
 
 
-def surface_note(committed, valid_tool_names=None, deferred_tool_names=frozenset()):
+def surface_note(committed, valid_tool_names=None):
     """The model-bound note for a committed surface (``""`` for the plain app window): barge-in
     first, then the HUD read-the-window-below prior or the spoken-delegation contract."""
     notes = []
@@ -120,7 +120,7 @@ def surface_note(committed, valid_tool_names=None, deferred_tool_names=frozenset
         notes.append(SPEECH_INTERRUPTED_NOTE)
     render = _SURFACE_NOTES.get(committed.get('surface'))
     if render is not None:
-        notes.append(render(committed, valid_tool_names, deferred_tool_names))
+        notes.append(render(committed, valid_tool_names))
     return '\n\n'.join(note for note in notes if note)
 
 
@@ -172,15 +172,7 @@ def surface_turn_client():
 def agent_surface_note(committed, agent):
     """The note for a surface, gated on the tools this agent can call. The gateway and the TUI both
     build it here, so they count the same tools."""
-    from agent.turn_surface_tools import pending_turn_tool_names
-    direct = {*(getattr(agent, 'valid_tool_names', None) or ()), *pending_turn_tool_names(agent)}
-    deferred = frozenset()
-    from session_rules.tool_call_entries import TOOL_CALL_NAME
-    if committed.get('surface') == 'hud' and TOOL_CALL_NAME in direct:
-        # Tool search defers the desktop tools by default; they stay callable through tool_call.
-        from agent.tool_executor import _tool_search_scoped_names
-        deferred = _tool_search_scoped_names(agent)
-    return surface_note(committed, direct, deferred)
+    return surface_note(committed, getattr(agent, 'valid_tool_names', None))
 
 
 def surface_turn_note(agent):
@@ -213,7 +205,5 @@ def arm_surface_turn(agent, notes=(), voice_turn=False, spoken_reply=False):
     # A client voice conversation (Desktop / TUI / CLI) speaks every reply it marks as a voice turn.
     agent._spoken_reply_pending = bool(spoken_reply) or surface_voice_turn()
     agent._voice_aside_pending = ((_surface_turn.get() or {}).get('voice_aside') or {}).get('mode')
-    from agent.turn_surface_tools import mark_hud_turn
-    mark_hud_turn(agent, surface == 'hud')  # before the note, which names what is direct
     agent._gateway_turn_context_notes = '\n\n'.join(
         note for note in (*notes, surface_turn_note(agent)) if note)

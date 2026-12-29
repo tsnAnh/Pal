@@ -9,7 +9,7 @@ answers each platform's live state, so a caller can say "applied" or "restart ne
 
 A platform whose plugin is not installed yet arrives the same way: when the profile's credential layer
 (its ``.env``) changed, the reconcile first runs the gateway-start plugin recovery for that profile
-(``gateway.run_startup.recover_left_core_in``: the catalog plugin of a platform it now has credentials
+(``gateway.run_catalog_recovery.recover_left_core_in``: the catalog plugin of a platform it now has credentials
 for), then starts what the installed plugin registers. A gateway start runs that recovery beside the
 start (:func:`recover_plugins_for_start`), never long ahead of the platforms that are ready: a plugin
 it (or another installer) lands later is started by this reconcile once it loads.
@@ -39,6 +39,7 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from gateway import run_catalog_recovery
 from gateway.run_shutdown import _log_suppressed
 from hermes_cli.profile_env import invalidate_env_file_cache, load_env_file
 
@@ -755,7 +756,6 @@ class GatewayPlatformReconcileMixin:
         """Blocking. When ``home``'s credential layer changed since the last look: the gateway-start
         plugin recovery for it (a platform whose credentials just arrived gets its catalog plugin, loaded
         in this process), so the reconcile below starts it. Returns the installed plugin names."""
-        from gateway.run_startup import recover_left_core_in
         from hermes_constants import get_process_hermes_home, hermes_home_key
         credentials = _credential_print(home)
         if credentials == self._primary_credential_print:
@@ -764,7 +764,7 @@ class GatewayPlatformReconcileMixin:
         try:
             # The launch home's secret sources were hydrated at boot (as recover_left_core_at_gateway_start).
             launch = hermes_home_key(home) == hermes_home_key(get_process_hermes_home())
-            installed = recover_left_core_in(home, hydrate_secrets=not launch)
+            installed = run_catalog_recovery.recover_left_core_in(home, hydrate_secrets=not launch)
         finally:
             self._primary_installing = False
         self._primary_credential_print = credentials
@@ -1310,7 +1310,6 @@ def _recover_beside_start() -> asyncio.Future:
     """The left-core / catalog plugin recovery for the homes the runner loads first, on its own thread."""
     from agent.memory_provider import spawn_context_thread
     from gateway.run_catalog_recovery import start_recovery
-    from gateway.run_startup import recover_left_core_at_gateway_start
     loop = asyncio.get_running_loop()
     future = loop.create_future()
 
@@ -1321,7 +1320,7 @@ def _recover_beside_start() -> asyncio.Future:
     def _run() -> None:
         try:
             with start_recovery():
-                outcome, error = recover_left_core_at_gateway_start(), None
+                outcome, error = run_catalog_recovery.recover_left_core_at_gateway_start(), None
         except Exception as exc:  # health: allow BLE001 -- handed to the awaiting start, never lost
             outcome, error = None, exc
         if not loop.is_closed():

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 import agent.subagents.spawn as dt
-from agent.subagents import background as bg
+from agent.subagents import background as bg, unit_results
 from tests.agent.subagents.test_delegate_batch_limits import _Child, _entry, _install, _parent, _tasks
 from tests.waiting import wait_until
 
@@ -34,12 +34,12 @@ def _row(delegation_id, task, result, state="completed"):
 
 # ── recovery of a whole batch ──────────────────────────────────────────────────────────────
 def test_owner_exit_settles_every_task_of_a_whole_batch():
-    state = next(iter(sorted(bg._FAILED_TASK_STATES)))
+    state = next(iter(sorted(unit_results._FAILED_TASK_STATES)))
     row = _row("deleg_r", {"is_batch": True, "goals": ["a", "b", "c"]}, {"error": "owner exited"}, state=state)
-    assert [index for index, *_ in bg._finished_tasks(row)] == [0, 1, 2]
+    assert [index for index, *_ in unit_results._finished_tasks(row)] == [0, 1, 2]
     split = _row("deleg_r-2", {"is_batch": True, "goals": ["a", "b", "c"], "task_indexes": [1, 2]},
                  {"error": "owner exited"}, state=state)
-    assert [index for index, *_ in bg._finished_tasks(split)] == [1, 2]
+    assert [index for index, *_ in unit_results._finished_tasks(split)] == [1, 2]
 
 
 # ── late cost after a session reset ──────────────────────────────────────────────────────────────────────────

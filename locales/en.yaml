@@ -2132,11 +2132,6 @@ cli:
     approval_choose_full: "… (choose {label})"
     approval_command_truncated: "… (command truncated — use /logs or /debug for full text)"
     approval_description_truncated: "… (description truncated)"
-    approval_schedule_truncated: "… (full job printed above)"
-    approval_title_schedule: "⏰  Schedule this job?"
-    approval_title_schedule_batch: "⏰  Schedule these jobs?"
-    approval_title_schedule_edit: "⏰  Change this job?"
-    approval_schedule_once: "Allow"
     confirm_title: "Confirm action"
     confirm_footer: "Type 1/2/3 or use ↑/↓ then Enter. ESC/Ctrl+C cancels."
     detail_truncated: "… (detail truncated)"
@@ -2307,16 +2302,6 @@ cli:
     outcome_session: "allowed for session"
     outcome_always: "added to allowlist"
     outcome_deny: "denied"
-    schedule_label: "Schedule"
-    schedule_timeout: "⏱ Timeout — the job was not created."
-    schedule_edit_timeout: "⏱ Timeout — the job was not changed."
-    schedule_outcome_deny: "denied — the job was not created"
-    schedule_outcome_deny_batch: "denied — the jobs were not created"
-    schedule_timeout_batch: "⏱ Timeout — the jobs were not created."
-    schedule_edit_outcome_deny: "denied — the job was not changed"
-    jobs_toggle_hint: "Press 1–{last} to keep or drop a job, then choose."
-    jobs_none_kept: "No job kept: approving now denies them all."
-    schedule_truncated_enlarge: "… (make the terminal taller to see the full job)"
   clarify:
     bell_context: "clarify"
     label: "Clarify"
@@ -3520,12 +3505,6 @@ display:
     aux_failure_label: "background review"
   notice:
     uncompressed_context_overflow: "⚠️ Session context (~{tokens} tokens) exceeds the model context window (~{context_length} tokens) with compression disabled (compression.enabled: false). Use /compact to compress history or enable compression in config.yaml."
-    # What became of the jobs on a turn-end schedule card (tools/cronjob_turn_proposals.py::_tell_user).
-    jobs_saved: "Saved: {names}"
-    jobs_unregistered: "Saved, but the scheduler has not accepted it yet (pause and resume it to retry): {names}"
-    jobs_left_out: "Left out: {names}"
-    jobs_none_saved: "Nothing was saved: {names}"
-    jobs_not_saved: "Could not be saved (its first run passed, or it was refused): {names}"
 
 explainer:
   # Turn-completion explanations and file-mutation footers (agent/turn_explainers.py). Appended to

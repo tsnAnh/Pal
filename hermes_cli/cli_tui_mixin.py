@@ -46,12 +46,11 @@ from prompt_toolkit.widgets import TextArea
 from typing import Optional
 
 from hermes_cli import cli_enter_burst as _enter_burst
-from hermes_cli.cli_approval_kinds import approval_card, approval_choice_label as _approval_choice_label
 from hermes_cli.cli_enter_burst import RAPID_INPUT_ENTER_WINDOW_S as _RAPID_INPUT_ENTER_WINDOW_S
 from hermes_cli.cli_footer_split import FooterSplit
 from hermes_cli.cli_modal_mixin import ClarifyLine
 from hermes_cli.cli_panel import _Panel
-from hermes_cli.cli_approval_panel import approval_digit, approval_enter, approval_panel_layout
+from hermes_cli.cli_approval_panel import approval_digit, approval_panel_layout
 from hermes_cli.cli_tui.inline_commands import enter_inline_command
 from hermes_cli.cli_tui_wrap import _num_prefix, _prefix_wrapped_rows, _wrap_rows
 from hermes_cli.gateway_connection import stop_newest_wait
@@ -79,7 +78,7 @@ def _term_rows() -> int:
 
 
 def _approval_panel_rows() -> int:
-    """Rows the approval panel may take; the callback reads the same budget to decide on scrollback."""
+    """Rows the approval panel may take."""
     return max(0, _term_rows() - _PANEL_RESERVED_BELOW)
 
 
@@ -1375,9 +1374,9 @@ class CLITuiMixin:
             event.app.invalidate()
             return True
         if self._approval_state:
-            answered = approval_enter(self, event)  # False: a job suggestion gave way to the message typed
+            self._handle_approval_selection()
             event.app.invalidate()
-            return answered
+            return True
         if self._slash_confirm_state:
             # Typed choice wins over the highlighted one.
             text = buf.text.strip()

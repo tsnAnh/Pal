@@ -116,7 +116,6 @@ def _seed_sealed_and_writable_python(tmp_path, monkeypatch, *, shipped_bytes: by
 
 def test_writable_copy_replaces_stale_digest_copy_from_prior_install(tmp_path, monkeypatch):
     """A sealed signed payload must replace an unsigned writable copy left by install.ps1."""
-    import pytest
     from pm.filesystem import long_root
     from pm.package import InstallError
     from pm.user_facing import writable_copy

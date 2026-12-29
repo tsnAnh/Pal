@@ -13,6 +13,7 @@ from session_rules.turns import (
     RETIRED_DURABLE_ROWS, TOOL_CALL_UID, TOOL_CALL_UIDS, TURN_TOKEN, TYPED_ASK, UNNAMED_DURABLE_ROWS, WITHHELD_PROMPT,
     _display_metadata_str, index_tool_call_uids, person_words, resolve_tool_call_uid, stamp_message_uid, withheld_prompt_text,
 )
+from session_rules.user_provenance import MERGED_TURN_PREFIX
 
 
 # These fields describe Hermes' durable record and timeline display, not
@@ -42,7 +43,7 @@ PERSISTENCE_ONLY_MESSAGE_FIELDS = frozenset(
     {"timestamp", "display_kind", "display_metadata", "_row_id", "_submit_row_session_id",
      TURN_TOKEN, MESSAGE_UID, ABSORBED_MESSAGE_UIDS, TOOL_CALL_UIDS, TOOL_CALL_UID,
      # The alternation repair's row counts: an in-place compaction reads them off the live dict.
-     MERGED_DURABLE_ROWS, UNNAMED_DURABLE_ROWS, RETIRED_DURABLE_ROWS}
+     MERGED_DURABLE_ROWS, UNNAMED_DURABLE_ROWS, RETIRED_DURABLE_ROWS, MERGED_TURN_PREFIX}
 ) | REPAIR_BOOKKEEPING_FIELDS
 
 
