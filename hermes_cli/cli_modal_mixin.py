@@ -17,10 +17,12 @@ import webbrowser
 from agent.i18n import t
 from approval.slash_confirm import gate_on, persist_opt_out, typed_choice
 from hermes_cli.callbacks import prompt_for_secret
+from hermes_cli.cli_approval_panel import approval_outcome_label
 from typing import Optional
 
 _CONSENT_TIMEOUT_S = 300
 _TIMED_OUT = object()  # sentinel returned by _poll_modal_queue when the deadline passes
+_SETTLED = object()  # ... and when its ``settled`` says the prompt was closed without this terminal
 
 
 def _raise_if_unanswered(result) -> None:
@@ -29,17 +31,6 @@ def _raise_if_unanswered(result) -> None:
         # health: allow PLC0415 -- the vault store costs ~30 ms; only a timed-out vault panel needs it
         from agent.vault_backends.unlock import VaultPromptUnavailable
         raise VaultPromptUnavailable
-
-# Approval result -> catalog key of the outcome label shown in the persisted prompt summary.
-# Resolved at call time (``_approval_outcome_label``) so the active language applies.
-_APPROVAL_OUTCOME_KEYS = {
-    "once": "cli.approval.outcome_once",
-    "deny": "cli.approval.outcome_deny"}
-
-
-def _approval_outcome_label(result) -> str:
-    key = _APPROVAL_OUTCOME_KEYS.get(result)
-    return t(key) if key else str(result)
 
 
 class ClarifyLine:
@@ -92,10 +83,14 @@ class ClarifyLine:
 
 
 def _approval_gate_on(key: str) -> bool:
-    """``approvals.<key>`` of the CLI's config (default on); any load failure keeps the prompt enabled."""
-    from cli import load_cli_config
+    """``approvals.<key>`` of the config (default on); any load failure keeps the prompt enabled.
+
+    Never ``load_cli_config()`` here: that is the launch-time load, and it points ``TERMINAL_CWD`` back at
+    the launch directory, out of a ``-w`` worktree or a resumed session's folder.
+    """
+    from hermes_cli.config import load_config
     try:
-        return gate_on(load_cli_config(), key)
+        return gate_on(load_config(), key)
     except Exception:
         return True
 
@@ -435,9 +430,10 @@ class CLIModalMixin:
             _ask()
         return result[0]
 
-    def _poll_modal_queue(self, response_queue, deadline_attr, *, refresh=1.0, paint=None):
+    def _poll_modal_queue(self, response_queue, deadline_attr, *, refresh=1.0, paint=None, settled=None):
         """Block until a value lands on ``response_queue`` or ``self.<deadline_attr>`` passes
-        (``None`` deadline = unlimited). Returns the value or ``_TIMED_OUT``.
+        (``None`` deadline = unlimited). Returns the value or ``_TIMED_OUT``, or ``_SETTLED`` once
+        ``settled()`` is true (asked every idle tick).
 
         Repaints every ``refresh`` seconds (``0`` = on every idle tick) so countdown hints stay
         live; ``paint`` defaults to ``_paint_now`` — modal prompts must bypass the ``_invalidate``
@@ -449,6 +445,8 @@ class CLIModalMixin:
             try:
                 return response_queue.get(timeout=1)
             except queue.Empty:
+                if settled is not None and settled():
+                    return _SETTLED
                 deadline = getattr(self, deadline_attr)
                 if deadline is not None and deadline - _time.monotonic() <= 0:
                     return _TIMED_OUT
@@ -765,13 +763,14 @@ class CLIModalMixin:
     @staticmethod
     def _connection_opening_phase(target) -> str:
         """The phase a target opens in. A pending install or enable waits for the user's Connect
-        even with no fields to fill; a pending authorize is the backend still minting the link."""
+        even with no fields to fill; a pending OAuth authorize is the backend still minting the link,
+        while one that replaces saved credentials asks for them."""
         target_state = target.get("state")
         if target_state == "initiated" and target.get("connect_url"):
             return "url"
         if target_state == "failed":
             return "failed"
-        if target_state == "pending" and target.get("action") != "authorize":
+        if target_state == "pending" and (target.get("action") != "authorize" or target.get("required_env")):
             return "form"
         return "waiting"
 
@@ -1210,11 +1209,12 @@ class CLIModalMixin:
             _cprint(f"\n{_DIM}  {t('cli.secret.sudo_skipped')}{_RST}")
         return result
 
-    def _approval_callback(self, command: str, description: str, *, title: str = "", **_scope) -> str:
+    def _approval_callback(self, command: str, description: str, *, title: str = "", settled=None, **_scope) -> str:
         """Owner-decision consent (outbound send, payment, spend limit, sampling) through the
         prompt_toolkit UI (agent thread). Choices: once / deny, plus 'view' for long text.
         ``_approval_lock`` serializes concurrent requests (parallel delegation subtasks)
-        so the shared ``_approval_state`` / ``_approval_deadline`` aren't clobbered.
+        so the shared ``_approval_state`` / ``_approval_deadline`` aren't clobbered. ``settled`` (a gateway
+        session) says the card was withdrawn or answered elsewhere: the panel closes, answering nothing.
         """
         from cli import _DIM, _RST, _cprint
 
@@ -1231,17 +1231,18 @@ class CLIModalMixin:
             self._ring_bell(prompt=True, context=t("cli.approval.bell_context"), detail=command)
             self._paint_now()
 
-            result = self._poll_modal_queue(response_queue, "_approval_deadline")
+            result = self._poll_modal_queue(response_queue, "_approval_deadline", settled=settled)
             self._approval_state = None
             self._approval_deadline = 0
             self._paint_now()
+            if result is _SETTLED:
+                return "cancelled"
             if result is _TIMED_OUT:
                 _cprint(f"\n{_DIM}  {t('cli.approval.timeout_denying')}{_RST}")
                 self._persist_prompt_summary(
                     "⚠", t("cli.approval.label"), command, t("cli.approval.timed_out_no_response"))
                 return "timeout"
-            self._persist_prompt_summary(
-                "⚠", t("cli.approval.label"), command, _approval_outcome_label(result))
+            self._persist_prompt_summary("⚠", t("cli.approval.label"), command, approval_outcome_label(result))
             return result
 
     def _approval_choices(self, command: str) -> list[str]:

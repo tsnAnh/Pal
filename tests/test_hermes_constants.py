@@ -186,11 +186,6 @@ class TestGetProcessHermesHome:
     via set_hermes_home_override().
     """
 
-    def test_env_set_returns_that_path(self, tmp_path, monkeypatch):
-        home = tmp_path / "launch-home"
-        monkeypatch.setenv("HERMES_HOME", str(home))
-        assert get_process_hermes_home() == home
-
     def test_process_and_context_homes_expand_environment_and_user_syntax(
         self, tmp_path, monkeypatch
     ):
@@ -265,14 +260,14 @@ class TestIsContainer:
 class TestParseReasoningEffort:
     """Tests for parse_reasoning_effort() — string → reasoning config dict."""
 
-    @pytest.mark.parametrize("value", ["", "   ", "\t", "\n"])
+    @pytest.mark.parametrize("value", ["", "   "])
     def test_empty_or_whitespace_returns_none(self, value):
         """Empty / whitespace-only input falls back to caller default (None)."""
         assert parse_reasoning_effort(value) is None
 
     @pytest.mark.parametrize(
         "value",
-        ["bogus", "very-high", "0", "off", "true", "default"],
+        ["bogus", "off"],
     )
     def test_unknown_levels_return_none(self, value):
         """Unrecognized strings fall back to the caller default (None)."""

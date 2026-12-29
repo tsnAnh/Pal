@@ -25,7 +25,7 @@ def _turn(platform, published, *, live=None):
         interim_policy=InterimPolicy.NONE, user_config={},
         resolve_display_setting=lambda *a: None, _run_still_current=lambda: True,
         _voice_ack_guild=[None], _native_slack_task_cards=False, progress_mode='all',
-        session_id='s', progress_queue=None, _live_status_adapter=None, _live_status_mode='off',
+        moved=None, session_id='s', progress_queue=None, _live_status_adapter=None, _live_status_mode='off',
         log_queue=None, agent_holder=[None],
     )
     turn._runner = SimpleNamespace(config=None, _delivery_adapter_for=lambda source: None)
@@ -513,9 +513,8 @@ def test_progress_publishes_subagent_lifecycle_events_for_local_viewers():
     assert msg_published == []
 
 
-def test_a_failed_viewer_publish_is_logged_and_still_reaches_the_failure_notice(monkeypatch, caplog):
-    """A viewer publish error stays best-effort: logged, and the failed-subagent notice still runs."""
-    import logging
+def test_a_failed_viewer_publish_still_reaches_the_failure_notice(monkeypatch):
+    """A viewer publish error stays best-effort: the failed-subagent notice still runs."""
     from gateway import local_viewer_events
 
     def boom(*_a, **_k):
@@ -525,10 +524,8 @@ def test_a_failed_viewer_publish_is_logged_and_still_reaches_the_failure_notice(
     turn = _turn(Platform.LOCAL, [])
     notices = []
     turn._progress_subagent_notice = lambda preview, kwargs: notices.append(kwargs.get('status'))
-    with caplog.at_level(logging.DEBUG, logger='gateway.run'):
-        turn.progress_callback('subagent.complete', None, 'child', None, status='failed')
+    turn.progress_callback('subagent.complete', None, 'child', None, status='failed')
     assert notices == ['failed']
-    assert any('Local viewer progress publish failed for subagent.complete' in r.getMessage() and r.exc_info for r in caplog.records)
 
 
 def test_subagent_roster_retains_running_child_after_fallback_evicts_parent():

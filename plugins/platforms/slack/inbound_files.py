@@ -9,7 +9,7 @@ import httpx
 from gateway.platforms.attachment_notices import AttachmentProblem, AttachmentRejected, attachment_notice
 from gateway.platforms.base import (
     SUPPORTED_DOCUMENT_TYPES, SUPPORTED_VIDEO_TYPES, _TEXT_INJECT_EXTENSIONS, cache_document_from_bytes_async,
-    cache_video_from_bytes_async)
+    cache_video_from_bytes_async, get_inbound_media_max_bytes)
 from gateway.platforms.helpers import inline_document_text
 
 try:
@@ -57,6 +57,14 @@ _AUDIO_KINDS = frozenset({"audio", "voice clip"})
 
 class SlackSignInPage(ValueError):
     pass
+
+
+class SlackFileTooLarge(ValueError):
+    """The streaming cap stopped a Slack file; ``limit`` is the cap that was enforced."""
+
+    def __init__(self, exc: ValueError, limit: int):
+        super().__init__(str(exc))
+        self.limit = limit
 
 
 @dataclass(frozen=True)
@@ -118,6 +126,15 @@ def file_kind(file_obj: dict[str, Any]) -> str:
     return "document"
 
 
+def attachment_limit(kind: str) -> int:
+    """Byte limit for one inbound file of ``kind``: ``gateway.max_inbound_media_bytes`` (``0`` = no
+    cap), and for documents also Slack's 20 MB bot upload cap."""
+    media_cap = max(0, get_inbound_media_max_bytes())
+    if kind != "document":
+        return media_cap
+    return min(media_cap, MAX_DOCUMENT_BYTES) if media_cap else MAX_DOCUMENT_BYTES
+
+
 def error_code(failure: Any) -> str:
     response = getattr(failure, "response", failure)
     return str(response.get("error") or "") if hasattr(response, "get") else ""
@@ -126,6 +143,8 @@ def error_code(failure: Any) -> str:
 def file_problem(failure: Any, *, lacks_scope: bool) -> AttachmentProblem:
     if isinstance(failure, AttachmentRejected):
         return failure.problem
+    if isinstance(failure, SlackFileTooLarge):  # streaming cap: size missing or understated
+        return AttachmentProblem.TOO_LARGE
     code = error_code(failure)
     status = failure.response.status_code if isinstance(failure, httpx.HTTPStatusError) else 0
     if code == "missing_scope":
@@ -168,17 +187,12 @@ async def _resolve_stub(adapter: Any, file_obj: dict, channel_id: str, team_id: 
 async def _cache_document(adapter: Any, file_obj: dict, url: str, team_id: str) -> CachedFile:
     """Any extension is accepted (authorization is the gate); Slack's bot upload cap is 20 MB;
     small text-like files are injected."""
-    size = file_obj.get("size", 0)
-    if not size:
-        raise AttachmentRejected(AttachmentProblem.DOWNLOAD_FAILED)
-    if size > MAX_DOCUMENT_BYTES:
-        raise AttachmentRejected(AttachmentProblem.TOO_LARGE, MAX_DOCUMENT_BYTES)
     mimetype = file_obj.get("mimetype", "")
     original_name = file_obj.get("name", "")
     ext = os.path.splitext(original_name)[1].lower() if original_name else ""
     if not ext and mimetype:
         ext = {mime: suffix for suffix, mime in SUPPORTED_DOCUMENT_TYPES.items()}.get(mimetype, "")
-    raw = await adapter._download_slack_file_bytes(url, team_id=team_id)
+    raw = await adapter._download_slack_file_bytes(url, team_id=team_id, max_bytes=attachment_limit("document"))
     path = await cache_document_from_bytes_async(raw, original_name or f"document{ext or '.bin'}")
     media_type = SUPPORTED_DOCUMENT_TYPES.get(ext, mimetype or "application/octet-stream")
     logger.debug("[Slack] Cached user document: %s (%s)", path, media_type)
@@ -194,11 +208,18 @@ async def _cache_document(adapter: Any, file_obj: dict, url: str, team_id: str) 
 
 
 async def _cache_file(adapter: Any, file_obj: dict, team_id: str) -> CachedFile:
+    """A reported size over the limit (unknown size: documents only) is refused before the download opens;
+    a missing or understated size is still capped while streaming."""
     url = file_obj.get("url_private_download") or file_obj.get("url_private", "")
     if not url:
         gone = file_obj.get("mode") == "tombstone"
         raise AttachmentRejected(AttachmentProblem.GONE if gone else AttachmentProblem.NO_ACCESS)
     kind, mimetype = file_kind(file_obj), file_obj.get("mimetype", "unknown")
+    size, limit = file_obj.get("size"), attachment_limit(kind)
+    if kind == "document" and not size:
+        raise AttachmentRejected(AttachmentProblem.DOWNLOAD_FAILED)
+    if isinstance(size, int) and limit and size > limit:
+        raise AttachmentRejected(AttachmentProblem.TOO_LARGE, limit)
     if kind == "image":
         ext = "." + mimetype.split("/")[-1].split(";")[0]
         if ext not in {".jpg", ".jpeg", ".png", ".gif", ".webp"}:
@@ -250,7 +271,7 @@ async def collect_inbound_media(
                 "[Slack] Attachment %s unavailable: %s (%s)", file_obj.get("id") or "unknown", problem.name,
                 error_code(exc) or type(exc).__name__, exc_info=True)
             if own or (root.trusted and file_kind(file_obj) != "image"):
-                limit = exc.limit_bytes if isinstance(exc, AttachmentRejected) else 0
+                limit = exc.limit_bytes if isinstance(exc, AttachmentRejected) else getattr(exc, "limit", 0)
                 media.notices.append(attachment_notice(file_obj.get("name") and attachment_label(file_obj), problem, limit))
             continue
         root_taken += not own

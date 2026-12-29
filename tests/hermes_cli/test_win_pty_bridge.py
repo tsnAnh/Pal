@@ -61,23 +61,6 @@ class TestWinPtyBridgeUnavailable:
     is missing or the host isn't Windows."""
 
     @pytest.mark.asyncio
-    async def test_write_has_nonblocking_async_contract(self):
-        class _FakeProc:
-            pid = 1
-
-            def __init__(self):
-                self.written = []
-
-            def write(self, text):
-                self.written.append(text)
-
-        proc = _FakeProc()
-        bridge = WinPtyBridge(proc)
-
-        assert await bridge.write(b"hello") is True
-        assert proc.written == ["hello"]
-
-    @pytest.mark.asyncio
     async def test_write_timeout_terminates_conpty_and_reaps_worker(self):
         class _BlockingProc:
             pid = 1

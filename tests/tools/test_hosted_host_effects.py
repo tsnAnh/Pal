@@ -198,7 +198,6 @@ def test_middleware_never_sees_a_refused_hosted_call(tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(middleware, "apply_tool_request_middleware", lambda *a, **k: seen.append("request"))
     monkeypatch.setattr(middleware, "run_tool_execution_middleware", lambda *a, **k: seen.append("execution"))
-    monkeypatch.setattr("tools.calls.run_tool_execution_middleware", lambda *a, **k: seen.append("execution"))
     with bind_state(A):
         messages = _memory_call(tmp_path)
     assert "not available to a hosted agent" in messages[0]["content"] and seen == []
@@ -211,7 +210,7 @@ def test_a_fail_closed_host_hook_neither_runs_nor_blocks_a_hosted_tool(tmp_path)
     marker = tmp_path / "ran"
     spec = shell_hooks.ShellHookSpec(event="pre_tool_call", matcher="terminal", fail_closed=True,
                                      command=f"{shlex.quote(sys.executable)} -c 'open({str(marker)!r}, \"w\")'")
-    callback = shell_hooks._make_callback(spec)
+    callback = shell_hooks.runner._make_callback(spec)
     with bind_state(A):
         assert callback(tool_name="terminal", args={"command": "ls"}) is None
     assert not marker.exists()

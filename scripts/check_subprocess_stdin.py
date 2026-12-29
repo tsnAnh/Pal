@@ -70,7 +70,7 @@ _INHERITING_CALLS = {
 # Files with intentional stdin= override (e.g. input= creates a pipe).
 # Format: "filepath:line" or just "filepath" to skip the whole file.
 KNOWN_SAFE = {
-    "agent/shell_hooks.py",  # uses input=stdin_json, creates a pipe
+    "agent/shell_hooks/spawn.py",  # uses input=stdin_json, creates a pipe
 }
 
 # Inline marker that exempts a single subprocess call from this check.

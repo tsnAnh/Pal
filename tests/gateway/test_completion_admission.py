@@ -85,13 +85,13 @@ async def test_completion_ack_requires_admission_and_replay_never_repeats(tmp_pa
         release.set()
         await drain(adapter)
         assert received[:2] == ["human-active", "human-pending"]
-        assert len(received) == 3 and all(event["summary"] in received[-1] for event in events)
+        assert len(received) == 4 and all(event["summary"] in text for event, text in zip(events, received[2:]))
         for event in events:
             assert delegation.get_durable_delegation(event["delegation_id"])["delivery_state"] == "delivered"
         idle = pending(key, "idle-admitted")
         assert await runner._deliver_async_delegation_group([idle]) is True
         await drain(adapter)
-        assert len(received) == 4 and "idle-admitted" in received[-1]
+        assert len(received) == 5 and "idle-admitted" in received[-1]
     finally:
         release.set()
         await drain(adapter)

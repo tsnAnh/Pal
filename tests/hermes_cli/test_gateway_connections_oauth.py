@@ -6,6 +6,7 @@ here is an HTTP stand-in.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 
@@ -26,12 +27,18 @@ class FakeRemote:
         self.refresh_status = 200
         self.calls: list[tuple[str, dict]] = []
         self.serial = 0
+        self.login_header: str | None = None  # a v1.1.0 remote has the login id only in the body, an older one nowhere
+        self.login_body: str | None = None
 
-    def _tokens(self, expires_in: int) -> dict:
+    def _tokens(self, expires_in: int) -> httpx.Response:
         self.serial += 1
-        return {"access_token": f"at-{self.serial}", "refresh_token": f"rt-{self.serial}",
+        body = {"access_token": f"at-{self.serial}", "refresh_token": f"rt-{self.serial}",
                 "token_type": "Bearer", "expires_at": int(time.time()) + expires_in,
                 "provider": "basic", "user_id": "u1"}
+        if self.login_body is not None:
+            body["login_id"] = self.login_body
+        named = {} if self.login_header is None else {"x-hermes-login-id": self.login_header}
+        return httpx.Response(200, json=body, headers=named)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/hermes")
@@ -42,7 +49,7 @@ class FakeRemote:
         if path == "/auth/native/refresh":
             if self.refresh_status != 200:
                 return httpx.Response(self.refresh_status, json={"error": "session_expired"})
-            return httpx.Response(200, json=self._tokens(3600))
+            return self._tokens(3600)
         if path == "/api/auth/ws-ticket":
             return httpx.Response(200, json={"ticket": "tk-1"})
         return httpx.Response(404)
@@ -66,6 +73,69 @@ def _save(**fields) -> str:
 
 def _sign_in(remote: FakeRemote, connection_id: str) -> None:
     store.write_tokens(connection_id, oauth.parse_token_response(remote._tokens(3600)), issued_by=REMOTE)
+
+
+def test_shared_legacy_renewals_keep_desktops_original_login_key(remote):
+    cid = _save(authMode="oauth")
+    _sign_in(remote, cid)
+    renewed = store.read_tokens(cid)
+    assert renewed
+    expected = hashlib.sha256(renewed["accessToken"].encode()).hexdigest()
+    for _ in range(2):
+        previous = renewed["accessToken"]
+        reach.resolve_target(cid, rejected_token=previous)
+        renewed = store.read_tokens(cid)
+        assert renewed and renewed["accessToken"] != previous
+        assert renewed.get("legacyKey") == expected
+        assert "loginId" not in renewed
+
+
+@pytest.mark.parametrize("named, kept", [(None, "native:a"), ("native:b", "native:b")])
+def test_a_renewal_keeps_the_login_id_unless_the_reply_names_another(remote, named, kept):
+    """A proxy can drop the header; the renewed login is still the one Desktop shares and signs out of."""
+    remote.login_header = "native:a"
+    cid = _save(authMode="oauth")
+    _sign_in(remote, cid)
+    remote.login_header = named
+    for _ in range(2):
+        previous = store.read_tokens(cid)["accessToken"]
+        reach.resolve_target(cid, rejected_token=previous)
+        renewed = store.read_tokens(cid)
+        assert renewed["accessToken"] != previous
+        assert (renewed.get("loginId"), renewed.get("legacyKey")) == (kept, None)
+
+
+def test_a_sign_in_during_a_renewal_keeps_its_own_login_id(remote, monkeypatch):
+    remote.login_header = "native:a"
+    cid = _save(authMode="oauth")
+    _sign_in(remote, cid)
+    old = store.read_tokens(cid)
+    newer = {**old, "accessToken": "at-newer", "loginId": "native:b"}
+    post = oauth._post_json
+
+    def signed_in_again_meanwhile(*args):
+        remote.login_header = None
+        reply = post(*args)
+        store.write_tokens(cid, newer)
+        return reply
+
+    monkeypatch.setattr(oauth, "_post_json", signed_in_again_meanwhile)
+    assert oauth.ensure_access_token(cid, rejected_token=old["accessToken"]).access_token == "at-newer"
+    assert store.read_tokens(cid)["loginId"] == "native:b"
+
+
+@pytest.mark.parametrize("header, body, kept", [
+    ("native:h", None, "native:h"), (None, "native:b", "native:b"), (None, None, None),
+    ("native:h", "native:b", "native:h"), ("", "native:b", "native:b")])
+def test_sign_in_and_renewal_each_keep_the_login_id_the_remote_names(remote, header, body, kept):
+    remote.login_header, remote.login_body = header, body
+    cid = _save(authMode="oauth")
+    _sign_in(remote, cid)
+    signed_in = store.read_tokens(cid)
+    reach.resolve_target(cid, rejected_token=signed_in["accessToken"])
+    renewed = store.read_tokens(cid)
+    assert renewed["accessToken"] != signed_in["accessToken"]
+    assert (signed_in.get("loginId"), renewed.get("loginId")) == (kept, kept)
 
 
 def test_an_expiring_access_token_is_rotated_and_a_rejected_refresh_drops_the_sign_in(remote):

@@ -1,0 +1,13 @@
+# Files outside persistence/ allowed to keep raw state.db access: path<TAB>reason.
+# A new line needs a persistence-owner review (see Making storage changes in the session storage guide).
+hermes_cli/backup_sqlite.py	integrity check of the emergency snapshot copy; stdlib-only so Desktop runs it without app imports
+apps/apple/Tools/perf/perf_common.py	perf harness seeds and measures a throwaway home; never a live profile
+apps/apple/Tools/seed-parity/seed_parity.py	parity harness reads a throwaway home it created
+gateway/commitments.py	the commitments ledger keeps its own tables in state.db (Pal feature, predates this check)
+gateway/reach_log.py	the reach log keeps its own table in state.db (Pal feature, predates this check)
+gateway/session_bot_thread_links.py	bot thread links read message rows inside the bot thread backfill (Pal feature, predates this check)
+gateway/session_bot_threads_backfill.py	one-time bot thread backfill marked done in state_meta (Pal feature, predates this check)
+gateway/initiative/chat.py	initiative engine reads its own tables in state.db (Pal feature, predates this check)
+gateway/initiative/store.py	initiative engine keeps its own tables in state.db (Pal feature, predates this check)
+gateway/proactive_scorecard/card.py	read-only scorecard over the initiative tables (Pal feature, predates this check)
+scripts/gateway_idle_bench/seed.py	idle bench seeds a throwaway home; never a live profile

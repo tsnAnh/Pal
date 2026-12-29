@@ -1,4 +1,4 @@
-"""Durable producer retries retain batch identities after an owner restart."""
+"""Durable producer retries retain their identities after an owner restart."""
 import asyncio
 from copy import deepcopy
 
@@ -6,7 +6,7 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_coalesced_siblings_survive_lost_ack_and_owner_restart(tmp_path, monkeypatch):
+async def test_same_tick_jobs_each_survive_lost_ack_and_owner_restart(tmp_path, monkeypatch):
     from gateway.config import GatewayConfig, Platform, PlatformConfig
     from gateway.platforms.event import MessageEvent
     from gateway.run import GatewayRunner
@@ -34,11 +34,11 @@ async def test_coalesced_siblings_survive_lost_ack_and_owner_restart(tmp_path, m
     events = [dict(pending(key, 'durable-sibling-' + str(i)), parent_session_id=sid) for i in range(2)]
     assert await runner._deliver_async_delegation_group(events) is True
     rows = authority.persistence.admissions.list(session_id=sid, pending_only=False)
-    assert len(rows) == 2 and all(e['delegation_id'] in rows[-1].payload['text'] for e in events)
+    assert len(rows) == 3 and all(e['delegation_id'] in row.payload['text'] for e, row in zip(events, rows[1:]))
     # Simulate lost ACK of the committed producer handoff, then real new epoch.
     for event in events:
-        delegation._persist_dispatch(event)
-        delegation._persist_completion(event, {'status': 'completed', 'summary': event['summary']})
+        reopened = authority.persistence.coordination.reopen_admitted_completion(delegation_id=event['delegation_id'])
+        assert reopened is not None and reopened.delegation_id == event['delegation_id']
     runner._completion_deliveries_delivered.clear()
     authority = await initialize_session_authority(runner, profile_id='default', instance_id='after')
     duplicate = deepcopy(events[1])
@@ -48,7 +48,7 @@ async def test_coalesced_siblings_survive_lost_ack_and_owner_restart(tmp_path, m
     fresh = dict(pending(key, 'fresh-sibling'), parent_session_id=sid)
     assert await runner._deliver_async_delegation_group([events[0], fresh]) is True
     final = authority.persistence.admissions.list(session_id=sid, pending_only=False)
-    assert len(final) == 3 and 'fresh-sibling' in final[-1].payload['text']
+    assert len(final) == 4 and 'fresh-sibling' in final[-1].payload['text']
     assert 'durable-sibling' not in final[-1].payload['text']
     for event in [*events, fresh]:
         assert delegation.get_durable_delegation(event['delegation_id'])['delivery_state'] == 'delivered'
@@ -100,4 +100,4 @@ async def test_unowned_completion_refunds_every_sibling_without_consuming_budget
         assert (record['delivery_state'], record['delivery_attempts']) == ('pending', 0)
         event['parent_session_id'] = sid
     assert await runner._deliver_async_delegation_group(events) is True
-    assert len(authority.persistence.admissions.list(session_id=sid, pending_only=False)) == 2
+    assert len(authority.persistence.admissions.list(session_id=sid, pending_only=False)) == 3

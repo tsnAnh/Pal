@@ -336,8 +336,8 @@ def _live(order_words):
 
 def test_a_steer_latched_before_the_turn_opened_withdraws_the_order(bot_home):
     live, opened = _live("send it")
-    authority = SimpleNamespace(sessions={"s": live}, adopted={}, delivered_stops={}, pending_stops={},
-                                pending_steers={"s": (1, [("do not send it", None)])}, latched_transfers={})
+    authority = SimpleNamespace(profile_id="p", runner=None, sessions={"s": live}, adopted={}, delivered_stops={},
+                                pending_stops={}, pending_steers={"s": (1, [("do not send it", None, None)])}, latched_transfers={})
     with opened:
         SessionAuthority.adopt_agent(authority, "s", 1, SimpleNamespace(steer=lambda text, **_: True))
         assert len(_send().cards) == 1
@@ -358,7 +358,7 @@ def test_an_answer_to_any_prompt_withdraws_the_order(bot_home, kind):
     actor = object()
     live.subscribers, live.controls = {"app": actor}, SimpleNamespace(respond=lambda *a, **k: {})
 
-    async def with_running_generation_async(session_id, generation, apply):
+    async def with_running_generation_async(session_id, generation, apply, **kwargs):
         return apply()
 
     authority = SimpleNamespace(sessions={"s": live}, authorize=lambda *a: None,

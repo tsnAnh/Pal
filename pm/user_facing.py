@@ -28,9 +28,10 @@ COPIED = ("npm", "node", "python")
 def applies() -> bool:
     """True for a sealed payload on Windows, the only layout with the restriction above."""
     from pm.install import sealed
+    from pm.lookup import shared
     from pm.store import current_target
 
-    return current_target().startswith("win32") and sealed()
+    return shared("target", current_target).startswith("win32") and sealed()
 
 
 def writable_copy(name: str, *, realize: bool = True, explicit: bool = False,
@@ -110,13 +111,20 @@ def copies(dirs: list[str]) -> list[str]:
     sealed Windows payload. A packaged dir stays when PM may not copy it (lazy installs off)."""
     if not applies():
         return list(dirs)
+    swap = _copy_map(dirs, COPIED)
+    return list(dict.fromkeys(c for d in dirs for c in swap.get(os.path.normcase(d), [d])))
+
+
+def _copy_map(dirs: list[str], names: tuple[str, ...]) -> dict[str, list[str]]:
+    """Map only inherited package dirs to available copies, without adding new tools."""
+    inherited = set(map(os.path.normcase, dirs))
     swap: dict[str, list[str]] = {}
-    for name in COPIED:
-        sealed = _sealed_dirs(name)
+    for name in names:
+        sealed = inherited.intersection(map(os.path.normcase, _sealed_dirs(name)))
         copied = _copy_dirs(name) if sealed else []
         if copied:
-            swap.update((os.path.normcase(d), copied) for d in sealed)
-    return list(dict.fromkeys(c for d in dirs for c in swap.get(os.path.normcase(d), [d])))
+            swap.update((d, copied) for d in sealed)
+    return swap
 
 
 def node_env(base_env: dict[str, str] | None = None, *,
@@ -202,6 +210,19 @@ def _python_dirs() -> list[str]:
     return [d for d in env_for("python", base_env={"PATH": ""}).get("PATH", "").split(os.pathsep) if d]
 
 
+def user_cli_path(path: str) -> str:
+    """*path* for a CLI the user installed that Hermes's own code runs (``bw``, a plugin's manager CLI).
+
+    Keep Hermes's tools first. On sealed Windows, cmd.exe running npm's ``bw.cmd``
+    cannot start the packaged Node, so substitute writable npm/Node copies in place.
+    """
+    if not applies():
+        return path
+    dirs = path.split(os.pathsep)
+    swap = _copy_map(dirs, ("npm", "node"))
+    return os.pathsep.join(c for d in dirs for c in swap.get(os.path.normcase(d), [d]))
+
+
 def user_facing_path(path: str) -> str:
     """*path* with Hermes's store tool dirs (their writable copies, see :func:`copies`) moved
     behind the user's own entries.
@@ -210,14 +231,16 @@ def user_facing_path(path: str) -> str:
     machine without Python still runs a real one.
     """
     from pm.install import _store_path_dirs
+    from pm.lookup import one_store_lookup
 
-    store = _store_path_dirs()
-    if not store:
-        return path
-    ours = copies(store)
+    with one_store_lookup():
+        store = _store_path_dirs()
+        if not store:
+            return path
+        ours = copies(store)
+        python = {os.path.normcase(d) for d in copies(_python_dirs())}
     keys = {os.path.normcase(d) for d in (*store, *ours)}
     kept = [p for p in path.split(os.pathsep) if p and os.path.normcase(p) not in keys]
-    python = {os.path.normcase(d) for d in copies(_python_dirs())}
     cut = next((i for i, p in enumerate(kept) if _python_stub_dir(p)), len(kept))
     early = [d for d in ours if os.path.normcase(d) in python]
     late = [d for d in ours if os.path.normcase(d) not in python]

@@ -23,6 +23,7 @@ import threading
 from typing import Any, Callable, Iterable, Optional
 
 from agent.daemon_pool import DaemonThreadPoolExecutor
+from agent.subagents.background import MOVED_TURN_ROLE
 from gateway.run_shutdown import _log_suppressed
 
 # Log-record parity with the origin module.
@@ -159,34 +160,6 @@ class _LateClaim:
 # Watcher-side delivery, moved here with the off-loop ledger calls they drive.
 
 
-async def claim_async_delegation_siblings(runner, deliverable) -> Optional[list[tuple[dict, str, str]]]:
-    """Claim each sibling row this runner can take, as ``(evt, text, claim_id)``. A ledger error
-    (``database is locked``) or a cancel defers the rows already claimed; an error returns None so
-    the group retries."""
-    from agent.subagents import background as async_delegation
-    claimed: list[tuple[dict, str, str]] = []
-    complete = False
-    try:
-        for evt, synth_text in deliverable:
-            claim_id = await claim(
-                runner._settle_durable_claim,
-                lambda evt=evt: async_delegation.claim_event_delivery(evt, f"gateway-batch:{id(runner)}"),
-                str(evt.get("delegation_id") or ""),
-            )
-            # None: another consumer owns this row, so it never enters our text (no double-inject).
-            if claim_id is not None:
-                claimed.append((evt, synth_text, claim_id))
-        complete = True
-    # health: allow BLE001 -- ledger boundary: defer the claims already taken and retry the group
-    except Exception:
-        logger.warning("Could not claim an async-completion sibling; deferring the group", exc_info=True)
-    finally:
-        if not complete:
-            await settle_claims(runner._settle_durable_claim, [
-                ("defer", str(evt.get("delegation_id") or ""), claim_id) for evt, _text, claim_id in claimed])
-    return claimed if complete else None
-
-
 async def run_orphan_sweep(runner, monotonic: Callable[[], float]) -> None:
     """One best-effort orphan sweep on the sweep pool's daemon thread (a stuck sweep must not hold
     ``asyncio.run()`` open at shutdown); ``monotonic`` is the watcher's clock, so the next sweep's
@@ -219,12 +192,15 @@ async def deliver_async_events(runner, async_events: list[dict], _pr, monotonic:
     with _log_suppressed(logging.DEBUG, "Async delegation delivery error: %s"):
         for evt in async_events:
             runner._enrich_async_delegation_routing(evt)
-            groups.setdefault(runner._event_route_key(evt, runner._ASYNC_GROUP_KEY_FIELDS), []).append(evt)
+            route = runner._event_route_key(evt, runner._ASYNC_GROUP_KEY_FIELDS)
+            if evt.get("role") == MOVED_TURN_ROLE:
+                route = (*route, evt["delegation_id"])  # each request that left the chat reports on its own
+            groups.setdefault(route, []).append(evt)
         await deliver_async_delegation_groups(runner, groups, _pr, monotonic)
 
 
 async def deliver_async_delegation_groups(runner, groups: dict, _pr, monotonic: Callable[[], float]) -> None:
-    """Deliver each route group as one turn; a refused or failed group goes back on the queue."""
+    """Deliver each route group; a refused or failed group goes back on the queue."""
     from agent.subagents.background import is_interim_delegation_event
     sweep = getattr(runner, "_orphan_sweep_task", None)
     for group in groups.values():

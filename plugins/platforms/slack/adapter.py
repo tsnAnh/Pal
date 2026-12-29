@@ -2,6 +2,7 @@
 """Slack platform adapter: slack-bolt Socket Mode (messages, slash commands, threads)."""
 
 import asyncio
+import contextlib
 import functools
 import inspect
 import json
@@ -36,7 +37,7 @@ _checkout_root = _Path(__file__).resolve().parents[3]
 if str(_checkout_root) not in sys.path:
     sys.path.append(str(_checkout_root))
 
-from agent.compression_marker import ELISION_MARKER_MAX_LEN, elide
+from agent.compaction.stubs import ELISION_MARKER_MAX_LEN, elide
 from agent.i18n import t
 from agent.retry_utils import parse_retry_after_seconds
 from agent.secret_scope import get_secret
@@ -49,7 +50,7 @@ from gateway.platforms._shared import (
     platform_gate_env as _scoped_gate_env, request_never_left, send_error
 )
 from gateway.platforms.base_log_safety import safe_url_for_log
-from gateway.platforms.helpers import MessageDeduplicator
+from gateway.platforms.helpers import MessageDeduplicator, authorization_ready
 from plugins.platforms.slack.adapter_install_events import (
     event_handlers as install_event_handlers, schedule_identity_retry, schedule_install_welcomes)
 from plugins.platforms.slack.owner_cards import SlackOwnerDeskMixin
@@ -59,6 +60,7 @@ from gateway.platforms.base import (
     gateway_trust_env, BasePlatformAdapter,
     SendResult,
     is_host_excluded_by_no_proxy, resolve_proxy_url, safe_proxy_url_for_log, ssrf_redirect_guard, describe_proxy_error,
+    get_inbound_media_max_bytes, read_httpx_body_with_limit,
 )
 from gateway.audience import Admission, AdmissionKind
 from gateway.platforms.event import MessageEvent, MessageType, ProcessingOutcome
@@ -67,15 +69,16 @@ try:  # sibling modules; support both package and flat plugin-dir import
     from .block_kit import render_blocks, sanitize_blocks
     from .adapter_slash_lane import SlashHandoffLanes
     from .adapter_slash_reply import (
-        attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound, reply_is_private,
-        reply_owner_bound, slash_reply_owner)
+        answered_privately, attach_reply_owner, bind_reply_owner, follow_up_owner_bound, later_reply_owner,
+        private_channel_asker, queued_text_is_private, raw_owner_bound, reply_is_private, reply_owner_bound, slash_reply_owner)
     from .adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id
-    from .adapter_reactions_context import slack_reactions_marker
+    from .adapter_reactions_context import abandon_eyes_reaction, slack_reactions_marker
     from .adapter_socket_lifecycle import SlackSocketLifecycleMixin
     from .adapter_vault_code import SlackVaultCodeMixin
     from .adapter_clarify import SlackClarifyMixin
     from .adapter_image_batch import collect_image_uploads
     from . import inbound_files
+    from .inbound_files import SlackFileTooLarge
     from .adapter_audience import (
         admit_sender, context_trust_tag, event_audience_fields, legacy_rejects, runner_auth_fn,
         thread_context_header)
@@ -94,15 +97,16 @@ except ImportError:  # pragma: no cover - plugin loaded outside package context
     from block_kit import render_blocks, sanitize_blocks  # type: ignore
     from adapter_slash_lane import SlashHandoffLanes  # type: ignore
     from adapter_slash_reply import (  # type: ignore
-        attach_reply_owner, bind_reply_owner, follow_up_owner_bound, raw_owner_bound, reply_is_private,
-        reply_owner_bound, slash_reply_owner)
+        answered_privately, attach_reply_owner, bind_reply_owner, follow_up_owner_bound, later_reply_owner,
+        private_channel_asker, queued_text_is_private, raw_owner_bound, reply_is_private, reply_owner_bound, slash_reply_owner)
     from adapter_slash_payload import publish_slash_skill, skill_bang_command, slash_command_text, slash_thread_id  # type: ignore
-    from adapter_reactions_context import slack_reactions_marker  # type: ignore
+    from adapter_reactions_context import abandon_eyes_reaction, slack_reactions_marker  # type: ignore
     from adapter_socket_lifecycle import SlackSocketLifecycleMixin  # type: ignore
     from adapter_vault_code import SlackVaultCodeMixin  # type: ignore
     from adapter_clarify import SlackClarifyMixin  # type: ignore
     from adapter_image_batch import collect_image_uploads  # type: ignore
     import inbound_files  # type: ignore
+    from inbound_files import SlackFileTooLarge  # type: ignore
     from adapter_audience import (  # type: ignore
         admit_sender, context_trust_tag, event_audience_fields, legacy_rejects, runner_auth_fn,
         thread_context_header)
@@ -177,6 +181,21 @@ async def _read_error_text_limited(
         return b"".join(chunks)[:limit].decode("utf-8", errors="replace")
     text = await response.text()
     return str(text)[:limit]
+
+
+async def _read_slack_download_body(response: Any, html_label: str, max_bytes: Optional[int]) -> bytes:
+    response.raise_for_status()
+    content_type = response.headers.get("content-type", "")
+    if "text/html" in content_type:
+        raise inbound_files.SlackSignInPage(
+            f"Slack returned HTML instead of {html_label} (content-type: {content_type}); "
+            "check bot token scopes and file permissions, or a cross-origin "
+            "redirect dropped the token (Enterprise Grid files-origin)")
+    limit = get_inbound_media_max_bytes() if max_bytes is None else max_bytes
+    try:  # the reader's only ValueError is the size cap (a bad Content-Length is ignored)
+        return await read_httpx_body_with_limit(response, media_type="attachment", max_bytes=limit)
+    except ValueError as exc:
+        raise SlackFileTooLarge(exc, limit) from exc
 
 
 def _slack_response_payload(response: Any) -> dict[str, Any]:
@@ -1389,7 +1408,8 @@ class SlackAdapter(
     async def _post_ephemeral_fallback(
         self, chat_id: str, ctx: dict[str, Any], chunks: list[str]) -> tuple[int, str]:
         """Deliver slash-reply ``chunks`` via ``chat.postEphemeral`` (the private lane once the
-        response_url fails or is used up; no 5-POST cap, but it cannot replace the ack). Returns
+        response_url fails or is used up; no 5-POST cap, but it cannot replace the ack). A ``late``
+        result goes to the asker's direct message, and here only if that fails. Returns
         ``(chunks delivered, error)``. See #19688."""
         user_id = ctx.get("user_id", "")
         if not user_id:
@@ -1402,7 +1422,17 @@ class SlackAdapter(
                 logger.warning("[Slack] no client for workspace %s; slash reply not sent", team)
                 return 0, f"no Slack client for workspace {team}"
             client = self._get_client(chat_id, team_id=team or None)
+            dm = (await self._file_target(chat_id, None))[0] if ctx.get("late") else None
             for chunk in chunks:
+                if dm is not None:
+                    try:
+                        await client.chat_postMessage(
+                            channel=dm, text=chunk, mrkdwn=True, **_slack_unfurl_kwargs(self.config.extra))
+                        delivered += 1
+                        continue
+                    except Exception:
+                        logger.warning("[Slack] late private result: direct message failed", exc_info=True)
+                        dm = None
                 result = await client.chat_postEphemeral(channel=chat_id, user=user_id, text=chunk)
                 payload = _slack_response_payload(result)
                 if not payload.get("ok"):
@@ -1579,25 +1609,24 @@ class SlackAdapter(
         # vars captured as default args (``_cb=_cb``) would be silently clobbered at dispatch.
         def _make_wrapper(cb, plugin_name):
             async def _wrapped(ack, body, action):
+                user, channel = body.get("user") or {}, body.get("channel") or {}
+                team_id = self._event_team_id({}, body, install_set=getattr(self, "_team_clients", None))
+                if not (await authorization_ready(self)) or not self._is_interactive_user_authorized(user.get("id", ""), channel_id=channel.get("id", ""), user_name=user.get("name", "unknown"), team_id=team_id):
+                    logger.warning("[Slack] Unauthorized plugin '%s' click by %s - ignoring", plugin_name, user.get("id"))
+                    return await ack()  # same gate as the built-in buttons; still ack so Slack won't retry
                 try:
                     await cb(ack, body, action)
                 except Exception as exc:  # pragma: no cover - defensive
-                    logger.error(
-                        "[Slack] Plugin '%s' action handler raised: %s", plugin_name, exc,
-                        exc_info=True)
+                    logger.error("[Slack] Plugin '%s' action handler raised: %s", plugin_name, exc, exc_info=True)
                     # Best-effort ack so Slack doesn't retry the click.
-                    try:
+                    with contextlib.suppress(Exception):
                         await ack()
-                    except Exception:
-                        pass
-
             return _wrapped
 
         for _action_id, _cb, _plugin_name in _plugin_handlers:
             self._app.action(_action_id)(_make_wrapper(_cb, _plugin_name))
             self._plugin_actions_wired.add((repr(_action_id), _plugin_name))
-            logger.debug(
-                "[Slack] Registered plugin action handler %s (from %s)", _action_id, _plugin_name)
+            logger.debug("[Slack] Registered plugin action handler %s (from %s)", _action_id, _plugin_name)
         if _plugin_handlers:
             logger.info("[Slack] Wired %d plugin action handler(s)", len(_plugin_handlers))
 
@@ -1916,7 +1945,7 @@ class SlackAdapter(
         metadata: Optional[dict[str, Any]] = None,
     ) -> bool:
         """Placement eligibility independent of connection/stream availability."""
-        return self._native_task_card_key(chat_id, reply_to, metadata) is not None
+        return private_channel_asker(chat_id) is None and self._native_task_card_key(chat_id, reply_to, metadata) is not None
 
     async def send_native_task_card_progress(
         self, chat_id: str, tasks: list[dict[str, str]], *, title: Optional[str] = None,
@@ -2394,6 +2423,8 @@ class SlackAdapter(
         ``content`` is the full accumulated text (append-only within one text segment)."""
         if not self._app:
             return SendResult(success=False, error="Not connected")
+        if private_channel_asker(chat_id) is not None:
+            return SendResult(success=False, error="a native stream is public, this answer is private")
         if self._native_stream_unsupported:
             return SendResult(success=False, error="native streaming unsupported")
         text = self._strip_stream_cursor(content)
@@ -2825,6 +2856,15 @@ class SlackAdapter(
                 return metadata["thread_ts"]
         return reply_to
 
+    async def _file_target(self, chat_id: str, thread_ts: Optional[str]) -> tuple[str, Optional[str]]:
+        """Where a file goes: Slack has no ephemeral upload, so one that belongs to a private slash answer goes
+        to the asker's direct message, never into the channel."""
+        asker = private_channel_asker(chat_id)
+        if asker is None:
+            return chat_id, thread_ts
+        # A DM that cannot be opened leaves the user id, which Slack refuses as an upload target.
+        return await self._ensure_dm_conversation(asker["user_id"], team_id=asker["team_id"] or None), None
+
     async def _upload_with_retry(
         self, chat_id: str, file_path: Optional[str], filename: str, caption: Optional[str],
         thread_ts: Optional[str], metadata: Optional[dict[str, Any]], label: str = "Upload", *,
@@ -2832,6 +2872,7 @@ class SlackAdapter(
         """``files_upload_v2`` of a local path (or in-memory ``content``) with up to
         ``attempts`` tries on transient errors; re-raises otherwise."""
         source = {"file": file_path} if content is None else {"content": content}
+        chat_id, thread_ts = await self._file_target(chat_id, thread_ts)
         for attempt in range(attempts):
             try:
                 result = await self._client_for(chat_id, metadata).files_upload_v2(
@@ -2900,7 +2941,7 @@ class SlackAdapter(
         thread_ts = self._resolve_thread_ts(None, metadata)
         CHUNK = 10
         chunks = [images[i : i + CHUNK] for i in range(0, len(images), CHUNK)]
-        delivered = False
+        delivered = linked = False  # linked: a refused image's URL went out as text (no second notice)
         for chunk_idx, chunk in enumerate(chunks):
             if human_delay > 0 and chunk_idx > 0:
                 await asyncio.sleep(human_delay)
@@ -2909,18 +2950,20 @@ class SlackAdapter(
                 file_uploads, initial_comment_parts, refused = await collect_image_uploads(
                     chunk, _unquote, _is_safe_url, create_ssrf_safe_async_client, safe_url_for_log)
                 for image_url, alt_text in refused:  # already left the reply text: keep the link
-                    await self.send(chat_id, f"{alt_text}\n{image_url}" if alt_text else image_url,
-                                    metadata=metadata)
+                    sent = await self.send(chat_id, f"{alt_text}\n{image_url}" if alt_text else image_url,
+                                           metadata=metadata)
                     retry.remove((image_url, alt_text))
+                    linked = linked or sent.success
                 if not file_uploads:
                     continue
                 initial_comment = "\n".join(initial_comment_parts) if initial_comment_parts else ""
                 logger.info(
                     "[Slack] Sending %d image(s) in single files_upload_v2 (chunk %d/%d)",
                     len(file_uploads), chunk_idx + 1, len(chunks))
+                target, target_ts = await self._file_target(chat_id, thread_ts)
                 await self._client_for(chat_id, metadata).files_upload_v2(
-                    channel=chat_id, file_uploads=file_uploads, initial_comment=initial_comment,
-                    thread_ts=thread_ts)
+                    channel=target, file_uploads=file_uploads, initial_comment=initial_comment,
+                    thread_ts=target_ts)
                 self._record_uploaded_file_thread(chat_id, thread_ts, metadata)
                 delivered = True
             except Exception as e:
@@ -2928,8 +2971,9 @@ class SlackAdapter(
                     "[Slack] Multi-image files_upload_v2 failed (chunk %d/%d), falling back to per-image: %s",
                     chunk_idx + 1, len(chunks), e, exc_info=True)
                 fallback = await super().send_multiple_images(chat_id, retry, metadata, human_delay=human_delay)
-                delivered = delivered or fallback.success
-        return SendResult(success=delivered, error=None if delivered else "all images failed to send")
+                delivered, linked = delivered or fallback.success, linked or fallback.link_fallback
+        return SendResult(success=delivered, error=None if delivered else "all images failed to send",
+                          link_fallback=linked and not delivered)
 
     def _record_uploaded_file_thread(
         self, chat_id: str, thread_ts: Optional[str], metadata: Optional[dict[str, Any]] = None
@@ -3109,8 +3153,7 @@ class SlackAdapter(
 
     async def _react(
         self, channel: str, timestamp: str, emoji: str, team_id: str, *, remove: bool) -> bool:
-        """reactions.add / reactions.remove; True on success. Failures (already reacted,
-        missing scope) are debug-logged only."""
+        """reactions.add/remove; True on success. Failures (already reacted, missing scope) log at debug."""
         if not self._app:
             return False
         try:
@@ -3146,18 +3189,19 @@ class SlackAdapter(
         return (ts, team_id, marker) if ts and marker in self._reacting_message_ids else None
 
     async def on_processing_start(self, event: MessageEvent) -> None:
-        """Add an in-progress reaction when message processing begins, and route the replies of
-        the turn starting here to its own owner: a drain task or an in-band follow-up the runner
-        drains otherwise keeps the previous turn's owner. Skipped only for a sender the runner
-        will not admit, which a channel never answers."""
+        """Add 👀 and route this turn's replies to its own owner (a drain task or in-band follow-up
+        otherwise keeps the previous turn's). Skipped only for a sender the runner will not admit."""
         bind_reply_owner(event)
         target = self._reacting_target(event)
         if target is None:
             return
         ts, team_id, _marker = target
+        self._reaction_loop = asyncio.get_running_loop()  # an abandoned turn retires 👀 here
         channel_id = getattr(event.source, "chat_id", None)
         if channel_id:
             await self._react(channel_id, ts, "eyes", team_id, remove=False)
+
+    on_processing_abandoned = abandon_eyes_reaction
 
     async def on_processing_complete(self, event: MessageEvent, outcome: ProcessingOutcome) -> None:
         """Swap the in-progress reaction for a final success/failure reaction."""
@@ -3362,7 +3406,6 @@ class SlackAdapter(
                 if redirect_url and not is_safe_url(redirect_url):
                     raise ValueError("Blocked redirect to private/internal address")
 
-            from gateway.platforms.base import read_httpx_body_with_limit
             # Download the image first
             async with create_ssrf_safe_async_client(
                 timeout=30.0, follow_redirects=True,
@@ -4603,7 +4646,7 @@ class SlackAdapter(
         assistant_meta = self._lookup_assistant_thread_metadata(
             event, channel_id=channel_id, thread_ts=event.get("thread_ts", ""),
             team_id=outer_team_id, body=payload)
-        user_id = event.get("user") or assistant_meta.get("user_id", "")
+        user_id = event.get("user") or ""  # the cached thread opener is context, not identity
         if not channel_id:
             channel_id = assistant_meta.get("channel_id", "")
         # File-upload events may omit team_id; recover it for multi-workspace token lookup —
@@ -5074,7 +5117,7 @@ class SlackAdapter(
         user_name = body.get("user", {}).get("name", "unknown")
         user_id = body.get("user", {}).get("id", "")
 
-        if not self._is_interactive_user_authorized(user_id, channel_id=channel_id, user_name=user_name, team_id=team_id):
+        if not (await authorization_ready(self)) or not self._is_interactive_user_authorized(user_id, channel_id=channel_id, user_name=user_name, team_id=team_id):
             logger.warning("[Slack] Unauthorized model picker click by %s - ignoring", user_id)
             return
 
@@ -5313,7 +5356,7 @@ class SlackAdapter(
         auth_kwargs: dict[str, Any] = {"channel_id": channel_id, "user_name": user_name}
         if team_scoped:
             auth_kwargs["team_id"] = team_id
-        if not self._is_interactive_user_authorized(user_id, **auth_kwargs):
+        if not (await authorization_ready(self)) or not self._is_interactive_user_authorized(user_id, **auth_kwargs):
             logger.warning(
                 "[Slack] Unauthorized %s click by %s - ignoring", kind, user_id)
             return None
@@ -5711,7 +5754,7 @@ class SlackAdapter(
         # A sender the gateway rejects must not cost Slack lookups first (the message path's rule).
         # In a channel the runner only drops them; in a DM it answers per unauthorized_dm_behavior
         # (pairing code or decline), so it still gets the event, without names.
-        rejected = self._early_reject_unauthorized(user_id, channel_id, is_dm, thread_id=thread_id)
+        rejected = await authorization_ready(self) and self._early_reject_unauthorized(user_id, channel_id, is_dm, thread_id=thread_id)
         if rejected and not is_dm:
             return
         source = self.build_source(
@@ -5743,7 +5786,7 @@ class SlackAdapter(
                 if ahead is not None:
                     await asyncio.wait((ahead,))
             published = not rejected and await publish_slash_skill(self, command, event)
-            if not published and command.get("response_url") and user_id and channel_id and event.text.startswith("/"):
+            if not published and command.get("response_url") and user_id and channel_id and answered_privately(event.text):
                 attach_reply_owner(command, user_id, channel_id, team_id)
             # The slot opens once handle_message returns: the gateway may suspend before queueing.
             await self.handle_message(event)
@@ -5766,6 +5809,12 @@ class SlackAdapter(
     def reply_is_private(self, event: MessageEvent) -> bool:
         # Duck-typed gateway hook: the delivery ledger and restart resume skip a private-reply turn.
         return reply_is_private(event)
+
+    def private_reply_lane(self, event: MessageEvent) -> Optional[dict[str, Any]]:
+        # Duck-typed gateway hook: a private command queued before a restart, answered after it.
+        return later_reply_owner(event, self._SLASH_URL_POSTS)
+
+    queued_text_is_private = staticmethod(queued_text_is_private)  # duck-typed gateway hook: rows without a mark
 
     def _build_thread_session_key(
         self, channel_id: str, thread_ts: str, user_id: str, team_id: str = "", *,
@@ -5887,10 +5936,12 @@ class SlackAdapter(
         return self.config.token or ""
 
     async def _download_slack_file_bytes(
-        self, url: str, team_id: str = "", *, html_label: str = "file bytes") -> bytes:
+        self, url: str, team_id: str = "", *, html_label: str = "file bytes",
+        max_bytes: Optional[int] = None) -> bytes:
         """Download a Slack file with the bot token (3 attempts on 429/5xx/timeout). URL must pass
         ``is_safe_url`` AND the Slack-CDN allowlist (token exfiltration); redirects are
-        re-validated; an HTML body (sign-in page) is rejected so bogus bytes are never cached."""
+        re-validated; an HTML body (sign-in page) is rejected so bogus bytes are never cached.
+        Stream under ``max_bytes`` (default: the inbound media cap) before the cache helpers run."""
         import httpx
         from utils.url_safety import (
             create_ssrf_safe_async_client, is_safe_url, redirect_target_from_response,
@@ -5913,13 +5964,14 @@ class SlackAdapter(
                     while True:
                         # httpx drops Authorization across origins. Enterprise Grid
                         # needs it on files-origin, but never send it off Slack's CDN.
-                        response = await client.get(
-                            download_url, headers={"Authorization": f"Bearer {bot_token}"})
-                        if response.status_code not in (301, 302, 303, 307, 308):
-                            break
-                        target = redirect_target_from_response(response)
-                        if not target:
-                            break  # raise_for_status reports the malformed redirect.
+                        async with client.stream(
+                            "GET", download_url, headers={"Authorization": f"Bearer {bot_token}"},
+                        ) as response:
+                            if response.status_code not in (301, 302, 303, 307, 308):
+                                return await _read_slack_download_body(response, html_label, max_bytes)
+                            target = redirect_target_from_response(response)
+                            if not target:
+                                return await _read_slack_download_body(response, html_label, max_bytes)
                         if not is_safe_url(target):
                             raise ValueError(
                                 "Blocked unsafe Slack file redirect (SSRF protection): "
@@ -5936,14 +5988,6 @@ class SlackAdapter(
                             raise ValueError("Too many Slack file redirects (maximum 3)")
                         download_url = target
                         redirect_count += 1
-                    response.raise_for_status()
-                    ct = response.headers.get("content-type", "")
-                    if "text/html" in ct:
-                        raise inbound_files.SlackSignInPage(
-                            f"Slack returned HTML instead of {html_label} (content-type: {ct}); "
-                            "check bot token scopes and file permissions, or a cross-origin "
-                            "redirect dropped the token (Enterprise Grid files-origin)")
-                    return response.content
                 except (httpx.TimeoutException, httpx.HTTPStatusError) as exc:
                     if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 429:
                         raise
@@ -5953,6 +5997,7 @@ class SlackAdapter(
                         await asyncio.sleep(1.5 * (attempt + 1))
                         continue
                     raise
+        raise AssertionError("unreachable: the last attempt returns or re-raises")
 
     async def _download_slack_file(
         self, url: str, ext: str, audio: bool = False, team_id: str = "") -> str:

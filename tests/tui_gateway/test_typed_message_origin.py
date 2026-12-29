@@ -7,6 +7,7 @@ import types
 import pytest
 
 from tui_gateway import server as srv
+from session_rules.voice_transcripts import VOICE_TRANSCRIPT_METADATA_KEY
 from tui_gateway.compute_host import ComputeHost
 
 PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
@@ -102,8 +103,9 @@ def test_the_fixed_surface_note_does_not_mark_the_turn_expanded(turn_env, monkey
 
 def test_a_live_voice_transcript_in_the_surface_note_marks_the_turn_expanded(turn_env):
     seen = []
-    session = _session(_recording_agent(seen), client_surface="voice-live", voice_live_context="assistant said: merge #7")
-    srv._run_prompt_submit("r", "sid", session, "do it")
+    session = _session(_recording_agent(seen), client_surface="voice-live")
+    srv._run_prompt_submit("r", "sid", session, "do it",
+                           display_metadata={VOICE_TRANSCRIPT_METADATA_KEY: "assistant said: merge #7"})
     assert "merge #7" in seen[0]["model_text"]
     assert seen[0]["typed"] == "do it"
     assert seen[0]["expanded"] is True

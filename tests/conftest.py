@@ -515,6 +515,12 @@ def _reset_foreground_exit_fence():
 
 
 @pytest.fixture(autouse=True)
+def _enough_memory_for_background_jobs(monkeypatch):
+    """The job line reads the machine's free memory; a busy CI host must not decide a test."""
+    monkeypatch.setattr("agent.subagents.job_line._available_memory", lambda: 64 * 1024 ** 3)
+
+
+@pytest.fixture(autouse=True)
 def _drop_leaked_skills_hub_path_pins():
     """Unpin ``tools.skills_hub`` path names (``SKILLS_DIR``, ``LOCK_FILE``, ...) before each test.
 
@@ -629,6 +635,9 @@ def _close_leaked_session_dbs():
             # (cross-thread ProgrammingError, already-closed) leaves at most
             # the one connection for the next sweep / process exit.
             pass
+
+
+from tests._fixtures.turn_pool_teardown import _shut_down_leaked_turn_executors  # autouse fixture
 
 
 @pytest.fixture(autouse=True)
@@ -893,6 +902,22 @@ def _teardown_tui_server_sessions(mod) -> None:
         return
     for sid in list(sessions):
         mod._close_session_by_id(sid, end_reason="test_cleanup")
+
+
+@pytest.fixture(autouse=True)
+def _reset_hosted_room_task_progress():
+    """Clear the process-wide member progress map after each test.
+
+    ``tui_gateway.hosted_room_member_activity._progress`` is keyed by ``(room_id, task_id)``, and room
+    tests reuse fixed ids (``"room"`` + event ``"source"`` gives the same task id in every test). A Retry
+    leaves a newer-generation fence there, so a later test in the same pooled worker has its
+    generation-1 writes dropped as stale (``task_progress(...) == {}``).
+    """
+    yield
+    mod = sys.modules.get("tui_gateway.hosted_room_member_activity")
+    if mod is not None:
+        with mod._progress_lock:
+            mod._progress.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -1297,7 +1322,8 @@ def _configure_hypothesis(config) -> None:
         "hermes",
         database=None,
         deadline=None,
-        derandomize=True,
+        # Hypothesis checks derandomize before a forced seed, so with a seed it must be off to redraw.
+        derandomize=config.getoption("hypothesis_seed", None) is None,
         print_blob=True,
     )
     settings.load_profile("hermes")
@@ -1569,28 +1595,6 @@ def public_dns(monkeypatch):
         return [(family, socket.SOCK_STREAM, 6, "", (address, port or 0))]
 
     monkeypatch.setattr(url_safety, "_getaddrinfo", resolve)
-
-
-@pytest.fixture(autouse=True)
-def _isolate_computer_use_approval_state():
-    """Reset the computer-use explicit approval callback after every test.
-
-    ``tools.computer_use.tool._approval_callback`` is a module-global handed to
-    the shared approval gate as its explicit callback, where it takes precedence
-    over the per-thread terminal one. A test that installs it and does not
-    reset it poisons every later computer-use test in the same process: a
-    leaked callback that raises becomes a deny, a leaked one that blocks (the
-    real CLI one waits on an answer queue) hangs the whole single-process run.
-    Both symptoms are order-dependent. Teardown-only, so tests that install
-    their own callback keep it for their own duration.
-    """
-    yield
-    try:
-        from tools.computer_use import tool as _cu_tool
-
-        _cu_tool.set_approval_callback(None)
-    except Exception:
-        pass
 
 
 @pytest.fixture(autouse=True)

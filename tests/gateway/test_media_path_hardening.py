@@ -1,6 +1,7 @@
 """Media delivery hardening: $HOME denylist root, backslash terminator, NUL paths."""
 
 from pathlib import Path
+import pytest
 
 
 from gateway.platforms import base
@@ -103,6 +104,21 @@ def _fixture(path: Path) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("synthetic nonsecret fixture")
     return str(path)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_home_cli_files_are_not_reply_attachments(tmp_path, monkeypatch, strict):
+    home = tmp_path / "operator"
+    for var in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(var, str(home))
+    monkeypatch.setenv("TERMINAL_ENV", "docker")
+    _isolate_hermes_root(tmp_path, monkeypatch)
+    monkeypatch.setattr("gateway.media_policy.media_delivery_strict", lambda: strict)
+    names = (".claude.json", ".claude/.credentials.json", ".codex/auth.json", "report.json")
+    files = [_fixture(home / name) for name in names]
+    paths, _ = BasePlatformAdapter.extract_local_files("\n".join(f"~/{name}" for name in names))
+    assert len(paths) == len(files)
+    assert BasePlatformAdapter.filter_local_delivery_paths(paths) == [str(Path(files[-1]).resolve())]
 
 
 def test_real_home_credentials_stay_denied_when_home_is_the_profile_home(tmp_path, monkeypatch):

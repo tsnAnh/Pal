@@ -41,13 +41,11 @@ def _build_top_level_description(*, independent_completions=None) -> str:
     delivery = _DELIVERY_INDEPENDENT if independent_completions else _DELIVERY_JOINED
     return _DESCRIPTION_HEAD.format(delivery=delivery) + restrictions_rule + _DESCRIPTION_TAIL
 
-# The independent variant states the dispatch-time choice and its cost: a parent that meant to answer once but left
-# tasks ungrouped is woken per result and spends a filler turn on each.
 _DELIVERY_JOINED = " (one message per call)"
 _DELIVERY_INDEPENDENT = (
-    ", one message per `group`. Choose at dispatch: if you will respond only once ALL tasks are done, give every "
-    "task the same `group`; give a task its own `group` only when you will act on its result the moment it lands, "
-    "because each separate result re-enters alone and costs a turn"
+    ", one message per task: each is its own job, and you report each to the user as it ends. A bot runs a limited "
+    "number of jobs at once; more wait in line and start by themselves. Give tasks the same `group` only when "
+    "their results mean nothing apart"
 )
 
 _DESCRIPTION_DELIVERY = (
@@ -74,10 +72,10 @@ _DESCRIPTION_HEAD = (
     "RULES:\n"
     "- Children know nothing of this conversation: pass everything needed via 'context', including any required "
     "output language, tone, or style (e.g. \"respond in Chinese\").\n"
-    "- Child summaries are SELF-REPORTS, not verified facts: a child claiming \"uploaded successfully\" or "
-    "\"file written\" may be wrong. For external side effects (uploads, remote writes, publishing), require a "
-    "verifiable handle (URL, ID, absolute path) and verify it yourself before telling the user the operation "
-    "succeeded.\n"
+    "- Trust a child's finished work: never redo or re-test it. Results list the checks it ran, recorded by "
+    "Hermes; run only what is missing, failed or stale. Exception: external side effects (uploads, remote "
+    "writes, publishing) need a verifiable handle (URL, ID, absolute path) that you confirm before reporting "
+    "success.\n"
     "- Children cannot close tracked work: a child asked to close it returns findings instead; "
     "the parent applies the transition.\n"
 )
@@ -96,9 +94,7 @@ def _build_dynamic_schema_overrides() -> dict:
     overrides_params["properties"] = {k: dict(v) for k, v in DELEGATE_TASK_SCHEMA["parameters"]["properties"].items()}
     tasks = overrides_params["properties"]["tasks"]
     tasks["maxItems"] = _get_max_concurrent_children()
-    if independent_completions:
-        tasks["items"] = {**tasks["items"], "required": ["goal", "group"]}
-    else:
+    if not independent_completions:
         tasks["items"] = {**tasks["items"], "properties": {
             k: v for k, v in tasks["items"]["properties"].items() if k != "group"
         }}
@@ -170,7 +166,7 @@ DELEGATE_TASK_SCHEMA: dict[str, Any] = {
                         "group": _p(
                             "string",
                             "Result-delivery bucket. Tasks sharing a group return together in ONE message once all of "
-                            "them finish; a task with its own group returns alone when it finishes. Does not order "
+                            "them finish; a task without one returns alone when it finishes. Does not order "
                             "execution; if B needs A's output, dispatch B after A returns.",
                         ),
                     },
@@ -185,7 +181,7 @@ DELEGATE_TASK_SCHEMA: dict[str, Any] = {
             # delegations always run in the background. Unadvertised; do not re-add.
             "action": _p(
                 "string",
-                "Live control of running children: "
+                "Live control of running and waiting children: "
                 "'list' = ids/goals/status/transcripts; 'steer' = queue "
                 "course-correction text into one child without stopping it; 'stop' = end one child "
                 "early (partial result still returns); 'continue' = give a FINISHED child a follow-up: "

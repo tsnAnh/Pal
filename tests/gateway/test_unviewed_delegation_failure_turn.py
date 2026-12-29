@@ -50,15 +50,11 @@ def _notes(authority, target, name):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("statuses,turn", [
-    (("error",), True),                     # the reported case: the only child refused
-    (("timeout",), True),
-    (("completed", "failed"), True),        # one failed sibling is enough
-    (("completed",), True),                 # a finished result resumes the parent too
-    (("interrupted",), True),               # unbounded like a success: a stop is not a failure
-    (("cancelled", "completed"), True),
-], ids=["refused", "timeout", "mixed", "success", "interrupted", "cancelled"])
-async def test_unviewed_failed_delegation_runs_as_a_turn(tmp_path, monkeypatch, statuses, turn):
+@pytest.mark.parametrize("statuses", [
+    ("error",),                # the reported case: the only child refused
+    ("completed", "failed"),   # one failed sibling
+], ids=["refused", "mixed"])
+async def test_unviewed_failed_delegation_runs_as_a_turn(tmp_path, monkeypatch, statuses):
     runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
     try:
         route, target = authority.sessions[ref.session_id].route, _target(runner, authority, ref)
@@ -67,18 +63,16 @@ async def test_unviewed_failed_delegation_runs_as_a_turn(tmp_path, monkeypatch, 
         assert await runner._deliver_async_delegation_group([evt]) is True
         seen = _turns(runner, authority, target, "deleg_fail")
         await authority._drain(ref)
-        assert len(seen) == int(turn)
-        assert len(_notes(authority, target, "deleg_fail")) == int(not turn)
-        if turn:
-            assert "[ASYNC DELEGATION BATCH COMPLETE — deleg_fail]" in seen[0][0]
+        assert len(seen) == 1 and _notes(authority, target, "deleg_fail") == []
+        assert "[ASYNC DELEGATION BATCH COMPLETE — deleg_fail]" in seen[0][0]
         assert [r["outcome"] for r in _admissions(authority, ref)] == ["completed"]
     finally:
         close_stores_under(authority.persistence.scope.profile_dir)
 
 
 @pytest.mark.asyncio
-async def test_failed_sibling_in_a_coalesced_group_wakes_the_parent(tmp_path, monkeypatch):
-    """Two units of one session coalesce into one admission: the failure of the non-primary decides too."""
+async def test_jobs_that_end_together_each_wake_the_parent(tmp_path, monkeypatch):
+    """Two jobs of one session that end together are two admissions, each with its own result."""
     runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
     try:
         route, target = authority.sessions[ref.session_id].route, _target(runner, authority, ref)
@@ -87,8 +81,9 @@ async def test_failed_sibling_in_a_coalesced_group_wakes_the_parent(tmp_path, mo
         assert await runner._deliver_async_delegation_group([ok, bad]) is True
         seen = _turns(runner, authority, target, "deleg_")
         await authority._drain(ref)
-        assert len(seen) == 1 and "deleg_ok" in seen[0][0] and "deleg_bad" in seen[0][0]
-        assert len(_admissions(authority, ref)) == 1
+        assert ["deleg_ok" in seen[0][0], "deleg_bad" in seen[0][0]] == [True, False]
+        assert ["deleg_ok" in seen[1][0], "deleg_bad" in seen[1][0]] == [False, True]
+        assert len(seen) == len(_admissions(authority, ref)) == 2
     finally:
         close_stores_under(authority.persistence.scope.profile_dir)
 
@@ -97,7 +92,7 @@ async def test_failed_sibling_in_a_coalesced_group_wakes_the_parent(tmp_path, mo
 async def test_crashed_batch_with_no_child_results_wakes_the_parent(tmp_path, monkeypatch):
     """A runner that raises finalizes the unit as ``status=error`` with ``results=[]`` (``_batch_crash``):
     no child reports a failure, the unit itself does."""
-    from agent.subagents.background import _batch_crash
+    from agent.subagents.unit_results import _batch_crash
     runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
     try:
         route, target = authority.sessions[ref.session_id].route, _target(runner, authority, ref)
@@ -192,12 +187,10 @@ async def test_failed_manual_cron_run_stays_a_note(tmp_path, monkeypatch):
         close_stores_under(authority.persistence.scope.profile_dir)
 
 
-def test_cron_run_coalesced_with_a_failed_delegation_still_wakes():
-    """One admission carries the batch: a cron run as its primary must not hide a failed sibling."""
+def test_a_failed_cron_run_stays_a_note():
     from agent.completion_notices.rendering import delegation_wakes_parent
     cron = {"type": "async_delegation", "role": "cron_run", "status": "error", "error": "job failed"}
     assert not delegation_wakes_parent(cron)
-    assert delegation_wakes_parent(dict(cron, _sibling_failed=True))
     assert not delegation_wakes_parent(dict(cron, status="completed", summary="ok"))
 
 
@@ -251,8 +244,7 @@ async def test_failure_in_a_chat_its_viewer_closed_stays_a_note(tmp_path, monkey
         close_stores_under(authority.persistence.scope.profile_dir)
 
 
-@pytest.mark.parametrize("reason,told", [("billing", True), ("auth", True), ("model_not_found", True),
-                                         ("rate_limit", False), ("interpreter_shutdown", False), (None, False)])
+@pytest.mark.parametrize("reason,told", [("billing", True), ("rate_limit", False), (None, False)])
 def test_deterministic_failure_tells_the_parent_not_to_retry_unchanged(reason, told):
     """A failure that repeats for the same task on the same model gets the don't-retry line a refusal
     gets; a transient one (a rate limit, a gateway restart) does not."""

@@ -38,16 +38,6 @@ def _result(*, success: bool, error: str | None = None):
 # ── the classifier ──────────────────────────────────────────────────────────
 
 
-def test_decline_is_not_classified_as_failed():
-    """`failed` is the fallback cue; a decline must not wear it."""
-    from gateway.run import _approval_send_outcome
-
-    outcome = _approval_send_outcome(
-        _future(_result(success=False, error=DECLINE_ERROR)), timeout=5
-    )
-    assert outcome == "declined"
-
-
 def test_genuine_lane_failure_still_falls_back():
     """The guard must not swallow real failures: those still re-ask."""
     from gateway.run import _approval_send_outcome
@@ -74,7 +64,6 @@ def test_success_and_timeout_verdicts_unchanged():
     "error",
     [
         DECLINE_ERROR,
-        "slack egress declined: destination not permitted",
         # Case-insensitivity is part of the contract (`.lower()` in
         # is_egress_decline), so a connector that capitalises still classifies.
         "WhatsApp Egress Declined: target refused",
@@ -184,14 +173,6 @@ def test_structured_lane_failure_still_falls_back():
     assert _approval_send_outcome(_future(_result_raw(raw)), timeout=5) == "failed"
 
 
-def test_legacy_connector_without_raw_response_still_classified():
-    """No `raw_response` (older connector) falls back to the wire sentence."""
-    from gateway.run import _approval_send_outcome
-
-    legacy = SimpleNamespace(success=False, error=DECLINE_ERROR, raw_response=None)
-    assert _approval_send_outcome(_future(legacy), timeout=5) == "declined"
-
-
 def test_declined_clarify_aborts_instead_of_waiting_for_a_reply():
     """Review round 3, finding 4.
 
@@ -207,7 +188,7 @@ def test_declined_clarify_aborts_instead_of_waiting_for_a_reply():
 
     cleared = []
     clarify_mod = SimpleNamespace(
-        clear_session=lambda sk: cleared.append(sk),
+        cancel=lambda clarify_id: cleared.append(clarify_id),
         get_clarify_timeout=lambda: 600,
         wait_for_response=lambda *a, **k: pytest.fail(
             "waited for a reply to a prompt the connector refused"
@@ -223,7 +204,7 @@ def test_declined_clarify_aborts_instead_of_waiting_for_a_reply():
             )
 
     abort = _clarify_send_disposition(
-        _Fut(), session_key="sk1", clarify_mod=clarify_mod
+        _Fut(), clarify_id="sk1", clarify_mod=clarify_mod
     )
     assert abort is not None
     assert cleared == ["sk1"]
@@ -237,7 +218,7 @@ def test_ambiguous_clarify_still_waits():
 
     cleared = []
     clarify_mod = SimpleNamespace(
-        clear_session=lambda sk: cleared.append(sk),
+        cancel=lambda clarify_id: cleared.append(clarify_id),
         get_clarify_timeout=lambda: 600,
         wait_for_response=lambda *a, **k: "answer",
     )
@@ -251,7 +232,7 @@ def test_ambiguous_clarify_still_waits():
             )
 
     assert (
-        _clarify_send_disposition(_Fut(), session_key="sk1", clarify_mod=clarify_mod)
+        _clarify_send_disposition(_Fut(), clarify_id="sk1", clarify_mod=clarify_mod)
         is None
     )
     assert cleared == []

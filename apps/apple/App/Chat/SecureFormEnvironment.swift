@@ -5,6 +5,8 @@ private struct OpenBotComputerKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    @Entry var openRoutine: @MainActor (String?) -> Void = { _ in }
+
     var openBotComputer: @MainActor (String) -> Bool {
         get { self[OpenBotComputerKey.self] }
         set { self[OpenBotComputerKey.self] = newValue }

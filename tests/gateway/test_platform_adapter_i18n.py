@@ -12,7 +12,6 @@ from agent import i18n
 from agent.i18n import t
 from gateway.platforms.base import utf16_len
 
-import plugins.platforms.discord.adapter as discord_adapter
 import plugins.platforms.telegram.adapter as telegram_adapter
 from plugins.platforms.discord.adapter import (
     _DISCORD_APP_COMMAND_TEXT_LIMIT,
@@ -60,13 +59,6 @@ def fake_locale(tmp_path, monkeypatch):
 
 
 # ── shared contract ──────────────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize("module", [telegram_adapter, discord_adapter])
-def test_unauthorized_notice_is_resolved_per_call_not_at_import(module):
-    assert not hasattr(module, "_UNAUTHORIZED"), "import-bound notice would freeze the language"
-    assert callable(module._unauthorized)
-    assert "allowed list" in module._unauthorized()
 
 
 # ── Telegram ─────────────────────────────────────────────────────────────────

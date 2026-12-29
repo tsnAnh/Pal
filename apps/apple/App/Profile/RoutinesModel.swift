@@ -20,11 +20,48 @@ final class RoutinesModel {
     var isCreating = false
 
     let botName: String
+    let botDisplayName: String
+    let focus: String?
     private let services: BotsServices
+    private let list: @Sendable () async throws -> [Routine]
+    @ObservationIgnored private let offerFeed: RoutineOfferFeed
+    @ObservationIgnored private var seenOfferedJobs: Set<String> = []
 
-    init(botName: String, services: BotsServices) {
+    var offers: RoutineOffersModel { offerFeed.model }
+    var focusedRoutine: String? { routines.first { $0.id == focus }?.id }
+
+    init(
+        botName: String, services: BotsServices, displayName: String? = nil, focus: String? = nil, offerFeed: RoutineOfferFeed? = nil,
+        list: (@Sendable () async throws -> [Routine])? = nil
+    ) {
         self.botName = botName
+        botDisplayName = displayName ?? botName
         self.services = services
+        self.list = list ?? { try await services.routines.list(profile: botName) }
+        self.focus = focus
+        self.offerFeed = offerFeed ?? services.routineOffers(botName)
+        self.offerFeed.model.onChange = { [weak self] in self?.offersChanged() }
+    }
+
+    func followOffers() async {
+        await offerFeed.run()
+    }
+
+    func answerOffer(_ choice: RoutineOfferChoice, _ card: RoutineOfferCard) async {
+        await offers.answer(choice, card.id)
+        guard choice == .add, let answered = offers.cards.first(where: { $0.id == card.id }) else { return }
+        if case .added(isScheduled: false) = answered.phase { toast = RoutineOfferWording.unscheduled(answered.offer.title) }
+    }
+
+    func setOffersEnabled(_ enabled: Bool) async {
+        if await !offers.setEnabled(enabled) { toast = String(localized: "Couldn't change this. Try again.") }
+    }
+
+    private func offersChanged() {
+        let jobs = offers.acceptedJobs
+        defer { seenOfferedJobs = jobs }
+        guard !jobs.subtracting(seenOfferedJobs).isEmpty else { return }
+        Task { await load() }
     }
 
     private var surfaceKey: SurfaceKey { .screen("routines", bot: botName) }
@@ -35,7 +72,7 @@ final class RoutinesModel {
             phase = .ready
         }
         do {
-            routines = try await services.routines.list(profile: botName)
+            routines = try await list()
             phase = .ready
             services.surfaces.persist(routines, surfaceKey)
         } catch is CancellationError {

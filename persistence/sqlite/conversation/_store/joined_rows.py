@@ -8,8 +8,9 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from persistence.sqlite.conversation._store.display_reconcile import reconcile_display_orders
 from persistence.sqlite.conversation._store.identity import _uid_list
-from persistence.sqlite.conversation._store.messages import _decode_content, _reconcile_display_orders
+from persistence.sqlite.conversation._store.messages import _decode_content
 from session_rules.turns import MODEL_ONLY_DISPLAY_METADATA_KEY, STEER_DISPLAY_KIND, TODO_INJECTION_HEADER
 
 logger = logging.getLogger("hermes_state")
@@ -70,7 +71,7 @@ def repair_joined_user_rows(holder, conn) -> int:
     try:
         split = [row for row in joined if _split(conn, row)]
         for session_id in {row["session_id"] for row in split}:
-            _reconcile_display_orders(holder, conn, session_id)
+            reconcile_display_orders(holder, conn, session_id)
         conn.execute("INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, '1')", (JOINED_ROWS_REPAIR_DONE,))
         conn.execute("COMMIT")
     except BaseException:

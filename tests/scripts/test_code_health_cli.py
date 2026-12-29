@@ -15,20 +15,21 @@ import re
 import shutil
 import subprocess
 import sys
+import weakref
 from collections.abc import Mapping
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 from hermes_agent.compat.paths import current_path
 from scripts import check_config_yaml_readers, check_config_yaml_writers
-from scripts.code_health import cli
-from scripts.code_health.config import ENFORCEMENT
+from scripts.code_health import cli, guard_runner
 
 REPO = Path(__file__).resolve().parents[2]
 
 
-def _load_guard_scripts() -> tuple[str, ...]:
+def _load_checker() -> ModuleType:
     loader = importlib.machinery.SourceFileLoader("_scripts_check_mod", str(REPO / "scripts/check"))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     assert spec is not None
@@ -38,6 +39,11 @@ def _load_guard_scripts() -> tuple[str, ...]:
         loader.exec_module(mod)
     finally:
         sys.modules.pop(loader.name, None)
+    return mod
+
+
+def _load_guard_scripts() -> tuple[str, ...]:
+    mod = _load_checker()
     scripts = {argv[0] for argv in (*mod._GUARDS.values(), *mod._DIFF_GUARDS.values())}
     scripts.discard("scripts/move/generate_shims.py")
     return tuple(sorted(scripts))
@@ -344,12 +350,6 @@ def test_enforcement_switch_parses_annotated_and_unknown_values(tmp_path, capsys
     assert cli.run(repo, base, head) == code, capsys.readouterr().out
 
 
-def test_enforcement_reads_this_trees_own_switch():
-    assert cli.enforcement(REPO, "HEAD") == ENFORCEMENT
-    text = (REPO / _SWITCH).read_text(encoding="utf-8")
-    assert cli.parse_switch(text) == ENFORCEMENT
-
-
 def _branch_behind_main(tmp_path: Path, main_switch: str, branch_files: dict[str, str]) -> Path:
     repo, base = _ratchet_repo(tmp_path, 'ENFORCEMENT = "blocking"\n')
     _git(repo, "checkout", "-q", "-b", "feature")
@@ -435,6 +435,63 @@ def test_ci_only_guards_run_in_scripts_check(tmp_path, job, files):
     assert proc.returncode == 1 and f"FAILED: {job}" in proc.stdout, proc.stdout + proc.stderr
 
 
+# --- the changed scope: changed files are judged, a guard's own edit re-judges the tree -------
+
+
+def test_changed_scope_judges_changed_files_and_reruns_a_guard_whose_code_changed(tmp_path):
+    repo = _engine_repo(tmp_path)
+    _commit(repo, {"agent/old.py": "import subprocess\nsubprocess.Popen(['x'], start_new_session=True)\n"})  # debt the diff never touches
+    _write(repo, {"agent/new.py": "import subprocess\nsubprocess.Popen(['x'], start_new_session=True)\n"
+                                 "SAME = subprocess is 1  # ruff F632\n"})
+    only = ("--changed", "--only", "detached-spawns,ruff", "--base", "HEAD")
+    proc = _check(repo, *only)
+    assert proc.returncode == 1 and "FAILED: detached-spawns, ruff" in proc.stdout, proc.stdout + proc.stderr
+    assert "agent/new.py" in proc.stdout and "agent/old.py" not in proc.stdout, proc.stdout
+
+    _write(repo, {"agent/new.py": None})
+    proc = _check(repo, *only)
+    assert proc.returncode == 0 and "2 skipped" in proc.stdout, proc.stdout + proc.stderr
+
+    # A staged file is judged even though `git diff BASE HEAD` (the guard's own diff) is empty.
+    _write(repo, {"pkg/notes.md": "write to " + "/tm" + "p/scratch\n"})
+    _git(repo, "add", "pkg/notes.md")
+    proc = _check(repo, "--staged", "--changed", "--only", "no-tmp", "--base", "HEAD")
+    assert proc.returncode == 1 and "pkg/notes.md" in proc.stdout, proc.stdout + proc.stderr
+    _git(repo, "rm", "-q", "--cached", "pkg/notes.md")
+
+    guard = repo / "scripts/check_detached_spawns.py"
+    guard.write_text(guard.read_text(encoding="utf-8-sig") + "# edited\n", encoding="utf-8")
+    proc = _check(repo, *only)
+    assert proc.returncode == 1 and "agent/old.py" in proc.stdout, proc.stdout + proc.stderr
+
+    # A renamed-away scan root (batch_runner.py) is only caught by the whole-tree run.
+    from scripts.code_health import scope
+    moved = scope.full_guard_triggers(["batch_runner.py", "batch_runner_v2.py"], ["batch_runner_v2.py"],
+                                      ["batch_runner_v2.py"])
+    assert moved["config-readers"] and moved["config-writers"], moved
+    edited = scope.full_guard_triggers(["agent/new.py"], ["agent/new.py"], ["agent/new.py"])
+    assert not edited["config-readers"] and not edited["config-writers"], edited
+
+
+def test_a_guard_without_a_scope_rule_still_runs_on_an_unrelated_diff(tmp_path, monkeypatch):
+    checker = _load_checker()
+    monkeypatch.setattr(checker, "_changed_paths", lambda *_a: ["docs/notes.md"])
+    names = ["swift-brand", "connector-names", "pal-nous-boundary", "swift-lint", "tool-discovery"]
+    jobs, skipped = checker._scoped_jobs(names, "HEAD", None)
+    assert list(jobs) == names[:-1]
+    assert skipped == ["tool-discovery"]
+
+
+@pytest.mark.parametrize(("in_ci", "scope"), [("true", "full"), ("", "changed")])
+def test_ci_judges_the_whole_tree_by_default(monkeypatch, in_ci, scope):
+    checker = _load_checker()
+    seen = []
+    monkeypatch.setenv("GITHUB_ACTIONS", in_ci)
+    monkeypatch.setattr(checker, "_run_all", lambda args: (seen.append(args.scope) or {}, []))
+    assert checker.main([]) == 0
+    assert seen == [scope]
+
+
 # --- F21: profile regex rules see executable code, not prose -----------------------------------
 
 
@@ -492,6 +549,20 @@ def test_tooling_failure_exits_2_without_a_traceback(tmp_path, monkeypatch, caps
 
 
 # --- single-process concurrent guard runner ---------------------------------------------------
+
+
+@pytest.mark.parametrize("cache_asts", [False, True])
+def test_guard_index_releases_private_trees_and_reuses_shared_trees(tmp_path, cache_asts):
+    source = tmp_path / "sample.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+    index = guard_runner.RepoIndex(tmp_path, cache_asts=cache_asts)
+    tree = index.parse_ast_strict(source)
+    ref = weakref.ref(tree)
+    del tree
+    if cache_asts:
+        assert ref() is index.parse_ast_strict(source)
+    else:
+        assert ref() is None
 
 
 def test_single_process_guard_runner_reports_every_failing_guard_and_gha_annotations(tmp_path):
@@ -621,8 +692,6 @@ def test_sequential_guard_runner_enforces_timeout_and_restores_gc(tmp_path, monk
     import gc
     import threading
     import time
-
-    from scripts.code_health import guard_runner
 
     release = threading.Event()
     started = threading.Event()

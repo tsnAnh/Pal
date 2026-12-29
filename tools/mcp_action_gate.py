@@ -19,11 +19,12 @@ import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
+from approval import notify_lease
 from approval.context import get_current_session_key
 from hermes_constants import get_hermes_home
 from tools.mcp_accounts import CONNECTOR_ALIAS_PARAM, AccountError, display_name, registration_name, split
 from tools.registry import tool_error
-from tools.mcp.models import _key_name, _resolve_server_key, _server_key, get_runtime_store
+from tools.mcp.models import _caller_policy_key, _key_name, _resolve_server_key, get_runtime_store
 from tools.mcp.schema import mcp_prefixed_tool_name
 
 if TYPE_CHECKING:
@@ -151,15 +152,24 @@ def set_auto_approve(session_key: str, server_name: str, enabled: bool) -> None:
 
 def auto_approve_enabled(session_key: str, server_name: str) -> bool:
     with _auto_lock:
-        return (session_key, server_name) in _auto_approved
+        return (notify_lease.scope(session_key), server_name) in _auto_approved
+
+
+def hand_over(session_key: str, job_scope: str) -> None:
+    """A turn that leaves the chat as a job keeps what was allowed so far, and nothing allowed later."""
+    with _auto_lock:
+        _auto_approved.update([(job_scope, server) for key, server in _auto_approved if key == session_key])
+    with _previews_lock:
+        for scope in [scope for scope in _previews if scope[0] == session_key]:
+            _previews[(job_scope, *scope[1:])] = dict(_previews[scope])
 
 
 def clear_session(session_key: str) -> None:
     with _auto_lock:
-        for entry in [e for e in _auto_approved if e[0] == session_key]:
+        for entry in [e for e in _auto_approved if notify_lease.in_session(e[0], session_key)]:
             _auto_approved.discard(entry)
     with _previews_lock:
-        for scope in [s for s in _previews if s[0] == session_key]:
+        for scope in [s for s in _previews if notify_lease.in_session(s[0], session_key)]:
             del _previews[scope]
 
 
@@ -169,7 +179,7 @@ _previews: dict[PreviewScope, dict[str, dict]] = {}
 
 
 def _preview_scope(server_name: str) -> PreviewScope:
-    return get_current_session_key(default=""), str(get_hermes_home()), server_name
+    return notify_lease.scope(get_current_session_key(default="")), str(get_hermes_home()), server_name
 
 
 def _json_object(value: Any) -> Mapping:
@@ -182,7 +192,7 @@ def _json_object(value: Any) -> Mapping:
 
 
 def remember_preview(server_name: str, tool_name: str, args: Optional[Mapping], result: Any) -> None:
-    policy = get_runtime_store().action_policies.get(_server_key(server_name))
+    policy = get_runtime_store().action_policies.get(_caller_policy_key(server_name))
     if policy is None or not policy.previews(tool_name, args):
         return
     payload = _json_object(result)
@@ -341,7 +351,7 @@ def connection_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
     store = get_runtime_store()
     for key, policy in list(store.action_policies.items()):
         server = _key_name(key)
-        if key != _server_key(server):
+        if key != _caller_policy_key(server):
             continue
         tools = {*store.tool_read_only_hints.get(_resolve_server_key(server), ()), *policy.read_tools}
         for tool in sorted(tools):
@@ -367,7 +377,7 @@ def prompting_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
     if call is None:
         return None
     kind = call.policy.classify(call.tool, call.args)
-    if kind == READ and mcp_connector_policy.reads_need_approval(call.server, _server_key(call.server)):
+    if kind == READ and mcp_connector_policy.reads_need_approval(call.server, _caller_policy_key(call.server)):
         kind = ACTION
     return call if kind == ACTION else None
 

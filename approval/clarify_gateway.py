@@ -11,7 +11,9 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
+
+from approval import notify_lease
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +29,17 @@ class _ClarifyEntry:
     event: threading.Event = field(default_factory=threading.Event)
     response: Optional[str] = None
     awaiting_text: bool = False  # set when user picked "Other" or clarify is open-ended
+    literal_text: bool = False  # set by an "Other" tap: a typed number is the answer, not an option number
     # Who may answer it from a chat (``gateway.approval_actor.clarify_refusal``).
     authority: Optional[dict] = None
     quiet_receipt: bool = False
     followers: int = 0
+    owner: Optional[object] = None  # the lease of the turn that asked (``approval.notify_lease``)
     # Everyone a surface let answer it: an owner decision is saved only when all of them are the owner.
     responders: set[str] = field(default_factory=set)
+    # Wall-clock (start, deadline or None) of the running wait: a send acknowledged after the wait
+    # began must not give viewers or the prompt ledger a fresh window.
+    wait_window: Optional[tuple[float, Optional[float]]] = None
 
 
 _lock = threading.RLock()
@@ -61,7 +68,8 @@ def register(clarify_id: str, session_key: str, question: str, choices: Optional
         authority = prompt_authority()
     entry = _ClarifyEntry(clarify_id, session_key, question, list(choices) if choices else None,
                           bool(multi_select) and bool(choices), awaiting_text=not bool(choices),
-                          authority=authority, quiet_receipt=quiet_receipt, followers=followers)
+                          authority=authority, quiet_receipt=quiet_receipt, followers=followers,
+                          owner=notify_lease.current(session_key))
     with _lock:
         _entries[clarify_id] = entry
         _session_index.setdefault(session_key, []).append(clarify_id)
@@ -81,7 +89,9 @@ def wait_for_response(clarify_id: str, timeout: float) -> Optional[str]:
     except Exception:  # pragma: no cover - optional
         touch_activity_if_due = None
     from tools.context import is_interrupted
+    started_at = time.time()
     deadline = None if timeout is None or float(timeout) <= 0.0 else time.monotonic() + float(timeout)
+    entry.wait_window = (started_at, None if deadline is None else started_at + float(timeout))
     activity_state = {"last_touch": time.monotonic(), "start": time.monotonic()}
     while True:
         remaining = 1.0 if deadline is None else deadline - time.monotonic()
@@ -124,12 +134,16 @@ def labelled_answer(choices: Optional[list], multi_select: bool, text: str) -> s
 
 def resolve_gateway_clarify(clarify_id: str, response: str) -> bool:
     """Unblock the waiter on ``clarify_id``; False if already resolved/expired/unknown."""
+    return _settle(clarify_id, lambda entry: (labelled_answer(entry.choices, entry.multi_select, str(response))
+                                              if response is not None else ""))
+
+
+def _settle(clarify_id: str, answer: Callable[[_ClarifyEntry], str]) -> bool:
     with _lock:
         entry = _entries.get(clarify_id)
         if entry is None or entry.event.is_set():
             return False
-        entry.response = (labelled_answer(entry.choices, entry.multi_select, str(response))
-                          if response is not None else "")
+        entry.response = answer(entry)
         entry.event.set()
         return True
 
@@ -211,8 +225,9 @@ def _coerce_text_response_detailed(entry: _ClarifyEntry, response: str) -> tuple
     (selection-shaped but out of range/unrecognised — keep the clarify armed for a retry) or
     ``"prose"`` (free text on a native choice prompt — the gateway may cancel and route normally
     so a redirect-to-steer path cannot deadlock behind the waiting tool). Open-ended entries and
-    ``awaiting_text`` accept any text; numeric picks and exact labels always resolve; multi-select
-    returns a JSON array string (decoded tool-side); one bad token rejects the whole reply."""
+    ``awaiting_text`` accept any text; exact labels always resolve, numeric picks too unless
+    ``literal_text``; multi-select returns a JSON array string (decoded tool-side); one bad token
+    rejects the whole reply."""
     text = str(response).strip()
     is_skip = text.casefold() == SKIP_WORD
     if not entry.choices:
@@ -223,7 +238,7 @@ def _coerce_text_response_detailed(entry: _ClarifyEntry, response: str) -> tuple
     else:
         # Out-of-range / non-canonical integer is a failed selection, not prose.
         selection_shaped = _is_int(text)
-        idx = int(text) - 1 if selection_shaped else -1
+        idx = int(text) - 1 if selection_shaped and not entry.literal_text else -1
         coerced = entry.choices[idx] if 0 <= idx < len(entry.choices) else _match_label(text, entry.choices)
     if coerced is not None:
         return coerced, None
@@ -242,7 +257,7 @@ def _coerce_multi_select_text(entry: _ClarifyEntry, text: str) -> Optional[str]:
         return None
     tokens = _split_tokens(text)
     for token in [text] if tokens is None else tokens:
-        if token.isdigit():
+        if token.isdigit() and not entry.literal_text:
             idx = int(token) - 1
             label = str(choices[idx]).strip() if 0 <= idx < len(choices) else None
         else:
@@ -266,17 +281,19 @@ def _attempt_text_response(entry: Optional[_ClarifyEntry], response: str) -> str
     coerced, reason = _coerce_text_response_detailed(entry, response)
     if coerced is None:
         return TEXT_REJECTED_SELECTION if reason == "invalid_selection" else TEXT_REJECTED_PROSE
-    if resolve_gateway_clarify(entry.clarify_id, coerced):
+    if _settle(entry.clarify_id, lambda _entry: coerced):
         return TEXT_RESOLVED
     return TEXT_NO_PENDING  # lost a race with a button/callback resolution — no work left
 
 
-def mark_awaiting_text(clarify_id: str) -> bool:
-    """Flip an entry into text-capture mode (user picked 'Other'); False if unknown."""
+def mark_awaiting_text(clarify_id: str, *, literal: bool = False) -> bool:
+    """Flip an entry into text-capture mode; False if unknown. ``literal=True`` when the user picked
+    'Other', so a typed number is kept as typed; a numbered-list prompt leaves it off."""
     with _lock:
         entry = _entries.get(clarify_id)
         if entry is not None:
             entry.awaiting_text = True
+            entry.literal_text = literal
         return entry is not None
 
 
@@ -284,6 +301,28 @@ def has_pending(session_key: str) -> bool:
     """True when this session has at least one pending clarify entry."""
     with _lock:
         return any(_entries.get(cid) is not None for cid in _session_index.get(session_key) or [])
+
+
+def cancel(clarify_id: str) -> None:
+    """Drop one prompt whose card could not be shown; its waiter wakes unanswered."""
+    with _lock:
+        entry = _entries.pop(clarify_id, None)
+        if entry is None:
+            return
+        ids = [cid for cid in _session_index.pop(entry.session_key, []) if cid != clarify_id]
+        if ids:
+            _session_index[entry.session_key] = ids
+        if not entry.event.is_set():
+            entry.response = CANCELLED
+            entry.event.set()
+
+
+def clear_turn(session_key: str, owner: object) -> None:
+    """Drop what the turn holding *owner* still asks, leaving other turns' prompts of the session alone."""
+    with _lock:
+        for clarify_id in [cid for cid in _session_index.get(session_key, [])
+                           if cid in _entries and _entries[cid].owner is owner]:
+            cancel(clarify_id)
 
 
 def clear_session(session_key: str) -> int:

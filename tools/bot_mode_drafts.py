@@ -3,12 +3,13 @@ import json
 import logging
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import chain
 from pathlib import Path
 from approval import gate as approval
 from approval import context as approval_context
 from tools import mcp_action_gate, outbound_send_grant
+from tools.connectors.effects import Effect, effect_summary, note_approved
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +18,7 @@ MAX_ARGS_CHARS = 300_000
 NON_SENDING_SEND_MESSAGE_ACTIONS = frozenset({"list", "react", "unreact"})
 DRAFT_KIND = "outbound_message"
 
-_SEND_TOKENS = frozenset({"send", "post", "reply", "forward", "publish", "broadcast", "tweet", "dm"})
+_SEND_TOKENS = frozenset({"send", "sends", "post", "reply", "forward", "publish", "broadcast", "tweet", "dm"})
 _READ_TOKENS = frozenset({"list", "get", "read", "search", "fetch", "find", "count", "delete", "remove"})
 _TOKEN_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
 _TEXT_KEYS = ("body", "message", "text", "content", "markdown_text", "html_body", "plain_text", "html")
@@ -415,14 +416,28 @@ def _answered_on_card(outbound: Outbound, args: dict, *, remembered: bool) -> No
         send_rules.answered_on_card(tool, send_rules.destination_of(tool, served_args))
 
 
+def _bind_consent(effect: Effect | None) -> None:
+    """The owner's consent covers this effect only: dispatch refuses the call once a later change moves it."""
+    if effect is not None:
+        note_approved(effect)
+
+
+def _with_named_recipient(outbound: Outbound, effect: Effect | None) -> Outbound:
+    if outbound.recipient or effect is None or not effect.recipients:
+        return outbound
+    return replace(outbound, recipient=", ".join(effect.recipients))
+
+
 def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | None, dict | None]:
     from tools import send_rules  # health: allow PLC0415 -- tools.send_rules imports this module at its top; import-time cycle
     rule_tool, _ = mcp_action_gate.as_connection_call(outbound.tool, args)
+    effect = effect_summary(outbound.tool, args)
+    shown = _with_named_recipient(outbound, effect)
     result = approval.request_draft_approval(
-        text=outbound.text, description=card_description(outbound), pattern_key=outbound.pattern_key,
-        draft=_card(outbound), details=details_payload(outbound), subject=outbound.subject,
+        text=outbound.text, description=card_description(shown), pattern_key=outbound.pattern_key,
+        draft=_card(shown), details=details_payload(outbound), subject=outbound.subject,
         attachments=_attachment_names(outbound),
-        rule=send_rules.offer(rule_tool, destination, outbound.recipient, outbound.channel))
+        rule=send_rules.offer(rule_tool, destination, outbound.recipient, outbound.channel), effect=effect)
     if not result.get("approved"):
         if result.get("outcome") == "timeout":
             return NOT_SENT_NOBODY_TO_ASK, None
@@ -430,11 +445,13 @@ def _ask_owner(outbound: Outbound, args: dict, destination=None) -> tuple[str | 
     edited = result.get("edited_text")
     if edited is None or edited == outbound.text:
         _answered_on_card(outbound, args, remembered=destination is not None)
+        _bind_consent(effect)
         return None, None
     new_args, reason = validate_edit(outbound, args, edited)
     if new_args is None:
         return f"BLOCKED: {reason}. The message was NOT sent. Do NOT retry it.", None
     _answered_on_card(outbound, new_args, remembered=destination is not None)
+    _bind_consent(effect)
     return None, new_args
 
 
@@ -510,14 +527,18 @@ def _review(outbound: Outbound, args: dict) -> tuple[str | None, dict | None]:
     if unattended:
         stored = send_rules.cleared_unattended(rule_tool, served_args, gate=outbound_send_grant.DRAFT_GATE,
                                                channel=outbound.channel)
+        if stored:
+            _bind_consent(effect_summary(outbound.tool, args))
         return (None if stored else NOT_SENT_NOBODY_TO_ASK), None
     if not policy.ask:
         return None, None
     if outbound_send_grant.redeem(outbound.tool, args, gate=outbound_send_grant.DRAFT_GATE):
+        _bind_consent(effect_summary(outbound.tool, args))
         return None, None
     destination = send_rules.owner_turn_destination(rule_tool, served_args)
     if send_rules.cleared(rule_tool, destination, outbound.recipient, outbound.channel,
                           gate=outbound_send_grant.DRAFT_GATE):
+        _bind_consent(effect_summary(outbound.tool, args))
         return None, None
     return _ask_owner(outbound, args, destination)
 

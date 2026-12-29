@@ -7,9 +7,14 @@ from typing import Any, Optional
 
 from gateway.approval_actor import clarify_refusal, refusal_text
 from gateway.platforms.base import SendResult
-from gateway.platforms.helpers import clarify_text_with_choices
+from gateway.platforms.helpers import authorization_ready, clarify_text_with_choices
 from approval.clarify_gateway import SKIPPED, get_pending, mark_awaiting_text, resolve_gateway_clarify
 from tools.clarify_tool import strip_recommended
+
+try:
+    from .adapter_slash_reply import private_channel_asker
+except ImportError:  # pragma: no cover - plugin loaded outside package context
+    from adapter_slash_reply import private_channel_asker  # type: ignore
 
 logger = logging.getLogger("plugins.platforms.slack.adapter")
 
@@ -150,6 +155,13 @@ class SlackClarifyMixin:
         self, chat_id: str, question: str, choices: Optional[list], clarify_id: str,
         session_key: str, metadata: Optional[dict[str, Any]] = None) -> SendResult:
         choices = list(choices or [])
+        asker = private_channel_asker(chat_id)
+        if asker is not None and asker.get("late"):  # its answers go to the direct message: buttons too
+            chat_id, metadata = (await self._file_target(chat_id, None))[0], {"slack_team_id": asker["team_id"]}
+        elif asker is not None:  # buttons would show it to the channel
+            return await super().send_clarify(
+                chat_id=chat_id, question=question, choices=choices, clarify_id=clarify_id,
+                session_key=session_key, metadata=metadata)
         head = f"{self._requester_tag(clarify_id, chat_id, metadata)}❓ {html.escape(question or '', quote=False)}"
         if choices:
             # Slack clips button labels with no tooltip (#78115), so long options are listed in the body.
@@ -217,6 +229,7 @@ class SlackClarifyMixin:
             logger.warning("[Slack] Malformed clarify value: %s", value)
             return
         clarify_id, token = value.split("|", 1)
+        await authorization_ready(self)
         admitted = self._is_interactive_user_authorized(user_id, channel_id=channel_id, user_name=user_name)
         if not admitted:
             logger.warning("[Slack] Unauthorized clarify click by %s", user_id)
@@ -230,7 +243,7 @@ class SlackClarifyMixin:
             if self._clarify_resolved.pop(msg_ts, True):
                 return
             original_text = _card_text(message.get("blocks", []))
-            if not mark_awaiting_text(clarify_id):
+            if not mark_awaiting_text(clarify_id, literal=True):
                 # Entry evicted/gateway restarted — a typed answer would go nowhere.
                 self._clarify_messages.pop(clarify_id, None)
                 await self._update_clarify_message(channel_id, msg_ts, original_text, expired_text)
@@ -296,6 +309,7 @@ class SlackClarifyMixin:
         channel_id, msg_ts, question_text = card
         user = (body or {}).get("user") or {}
         user_id, user_name = str(user.get("id") or ""), user.get("name") or user.get("username") or "unknown"
+        await authorization_ready(self)
         admitted = self._is_interactive_user_authorized(user_id, channel_id=channel_id, user_name=user_name)
         if refusal := clarify_refusal(clarify_id, user_id, extra=self.config.extra, admitted=admitted):
             await _reject(refusal_text(refusal))

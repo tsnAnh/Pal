@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
+from hermes_cli.config_version_stamp import PAL_STAMP_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +218,7 @@ def _refuse_empty_read_overwrite(
         return
     from hermes_cli.config_backend import ConfigWriteError, refuse_ignored_write
     refuse_ignored_write()
-    lost = _lost_on_disk_paths(existing, proposed)
+    lost = [path for path in _lost_on_disk_paths(existing, proposed) if path != PAL_STAMP_KEY]
     if not lost:
         return
 

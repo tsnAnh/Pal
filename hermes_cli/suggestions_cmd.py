@@ -47,6 +47,10 @@ def _accept(store, rest: str, origin, surface: str) -> str:
         job = store.accept_suggestion(rest, origin=origin)
     except CronSchedulerRegistrationError as e:
         return e.user_message()
+    except TimeoutError:
+        return "Suggestions are busy right now. Try again in a moment."
+    except ValueError as e:
+        return str(e)
     if job is None:
         return f"No pending suggestion matches '{rest}'. Run /suggestions to list them."
     sched = job.get("schedule_display") or (job.get("job_spec", {}) or {}).get("schedule", "")

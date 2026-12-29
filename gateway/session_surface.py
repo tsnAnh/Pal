@@ -17,9 +17,9 @@ from gateway.reach_presence import ClientKind, origin_of, record_input
 from gateway.session_client import client_problem, normalized_client
 from persistence.authority.vocabulary import REPLY_SURFACES
 from persistence.core.errors import AuthorityRefusal
+from session_rules.voice_transcripts import VOICE_CONTEXT_LIMIT as _VOICE_CONTEXT_LIMIT
 
 SURFACES = REPLY_SURFACES | {'hud', 'voice-live'}
-_VOICE_CONTEXT_LIMIT = 6000
 _ORIGIN_KEYS = frozenset({'kind', 'label', 'same_host'})
 _ORIGIN_LABEL_LIMIT = 40
 _ORIGIN_KINDS = frozenset(kind.value for kind in ClientKind)
@@ -156,18 +156,29 @@ def surface_voice_turn():
 
 def surface_turn_origin():
     return (_surface_turn.get() or {}).get('origin')
+
+
 def surface_turn_client():
-    """A copy of the client label the executing admission was stamped with, or ``None``."""
+    """A copy of the client label the executing admission was stamped with, or a steer/redirect's
+    client override on the running turn event, or ``None``."""
+    from gateway.session_context import bound_turn_client
+    override = bound_turn_client()
+    if override is not None:
+        return dict(override)
     client = (_surface_turn.get() or {}).get('client')
     return dict(client) if client is not None else None
+
+
+def agent_surface_note(committed, agent):
+    """The note for a surface, gated on the tools this agent can call. The gateway and the TUI both
+    build it here, so they count the same tools."""
+    return surface_note(committed, getattr(agent, 'valid_tool_names', None))
 
 
 def surface_turn_note(agent):
     """The executing admission's surface note, gated on the tools this agent actually has."""
     committed = _surface_turn.get()
-    if not committed:
-        return ''
-    return surface_note(committed, getattr(agent, 'valid_tool_names', None))
+    return agent_surface_note(committed, agent) if committed else ''
 
 
 def arm_surface_turn(agent, notes=(), voice_turn=False, spoken_reply=False):
@@ -189,6 +200,8 @@ def arm_surface_turn(agent, notes=(), voice_turn=False, spoken_reply=False):
     agent._client_origin = surface_turn_origin()
     # A live-voice delegation keeps the session's model but takes the voice reasoning.
     agent._voice_reasoning_only_pending = surface == 'voice-live'
+    # The transcript the voice note carries, recorded on the user row (agent/turn_context.py).
+    agent._voice_live_transcript = ((_surface_turn.get() or {}).get('voice_context') or '') if surface == 'voice-live' else ''
     # A client voice conversation (Desktop / TUI / CLI) speaks every reply it marks as a voice turn.
     agent._spoken_reply_pending = bool(spoken_reply) or surface_voice_turn()
     agent._voice_aside_pending = ((_surface_turn.get() or {}).get('voice_aside') or {}).get('mode')

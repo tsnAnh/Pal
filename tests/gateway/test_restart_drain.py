@@ -477,50 +477,7 @@ async def test_request_restart_after_turn_cap_elapsed_keeps_waiting_and_serving(
 
 
 @pytest.mark.asyncio
-async def test_run_restart_excluded_from_stop_cancel_loop():
-    """Regression for #12875: _run_restart is held on self._restart_task and
-    kept OUT of _background_tasks, and the _stop_impl cancel loop explicitly
-    skips it. If it were in _background_tasks, the cancel loop (which fires
-    while _run_restart is awaiting _stop_task) would propagate CancelledError
-    into _stop_impl and skip _shutdown_event.set() / _exit_code = 75."""
-    runner, _adapter = make_restart_runner()
-    runner.stop = AsyncMock()
-
-    # A decoy background task that SHOULD be cancelled, plus the restart task
-    # that must NOT be.
-    async def _decoy():
-        await asyncio.sleep(0.2)
-
-    decoy = asyncio.create_task(_decoy())
-    runner._background_tasks.add(decoy)
-    decoy.add_done_callback(runner._background_tasks.discard)
-
-    assert runner.request_restart(detached=False, via_service=True) is True
-    restart_task = runner._restart_task
-    assert restart_task is not None
-    assert restart_task not in runner._background_tasks
-
-    # Run the real cancel loop body in isolation (mirrors _stop_impl:7234).
-    runner._stop_task = None
-    for _task in list(runner._background_tasks):
-        if _task is runner._stop_task:
-            continue
-        if _task is runner._restart_task:
-            continue
-        _task.cancel()
-
-    await asyncio.sleep(0)  # let cancellation settle
-    assert decoy.cancelled()
-    assert not restart_task.cancelled()
-
-    await restart_task
-    runner.stop.assert_awaited_once_with(
-        restart=True, detached_restart=False, service_restart=True
-    )
-
-
-@pytest.mark.asyncio
-async def test_restart_from_served_profile_chat_restarts_the_host_gateway(monkeypatch):
+async def test_restart_from_served_profile_chat_restarts_the_host_gateway(monkeypatch, tmp_path):
     """A /restart handled inside a served profile's runtime scope restarts the HOST gateway: the
     detached watcher relaunches `hermes gateway restart` under the launch home (under a named
     profile's home it exits 78 and nothing comes back), and stop() - which flushes pending
@@ -542,7 +499,10 @@ async def test_restart_from_served_profile_chat_restarts_the_host_gateway(monkey
 
     runner.stop = _recording_stop
     watcher_envs = []
-    monkeypatch.setattr(gateway_run, "_resolve_hermes_bin", lambda: ["hermes"])
+    hermes_bin = tmp_path / "bin" / "hermes"
+    hermes_bin.parent.mkdir()
+    hermes_bin.touch()
+    monkeypatch.setattr(gateway_run, "_resolve_hermes_bin", lambda: [str(hermes_bin)])
     monkeypatch.setattr(
         subprocess, "Popen", lambda _argv, **kwargs: watcher_envs.append(kwargs["env"]) or MagicMock()
     )
@@ -567,8 +527,12 @@ async def test_posix_detached_restart_logs_helper_output_and_exit_status(monkeyp
 
     runner, _adapter = make_restart_runner()
     popen_calls = []
+    hermes_bin = tmp_path / "bin" / "hermes"
+    hermes_bin.parent.mkdir()
+    hermes_bin.touch()
+    hermes_arg = shlex.quote(str(hermes_bin))
 
-    monkeypatch.setattr(gateway_run, "_resolve_hermes_bin", lambda: ["hermes"])
+    monkeypatch.setattr(gateway_run, "_resolve_hermes_bin", lambda: [str(hermes_bin)])
     monkeypatch.setattr(gateway_run.os, "getpid", lambda: 321)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
 
@@ -585,14 +549,14 @@ async def test_posix_detached_restart_logs_helper_output_and_exit_status(monkeyp
     log_path = tmp_path / "logs" / "detached-restart.log"
     assert log_path.parent.is_dir()
     log_arg = shlex.quote(str(log_path))
-    assert "hermes gateway restart" in shell_cmd
+    assert f"{hermes_arg} gateway restart" in shell_cmd
     assert f">> {log_arg} 2>&1" in shell_cmd
     assert f'echo "detached restart exited with status $?" >> {log_arg}' in shell_cmd
 
     # A log that cannot be opened must still run the helper: bash skips a command whose redirect fails.
     monkeypatch.undo()  # the real Popen runs the probe
     log_path.mkdir()  # a directory at the log path cannot be opened for append, even by root
-    probe = shell_cmd.replace("hermes gateway restart", "echo helper-ran")
+    probe = shell_cmd.replace(f"{hermes_arg} gateway restart", "echo helper-ran")
     out = subprocess.run(["bash", "-c", probe], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30, check=False)  # noqa: ASYNC221 -- the probe shell must finish before the assert
     assert "helper-ran" in out.stdout
 

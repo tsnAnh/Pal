@@ -26,29 +26,9 @@ struct ChatInstallSource: Sendable {
         let connect = connection.client
         return ChatInstallSource(
             client: client, members: client, connections: client,
-            events: { Self.stream(botName: botName, connect: connect, eventType: "chat.install.changed") },
-            deskEvents: { Self.stream(botName: botName, connect: connect, eventType: "chat.desk.changed") }
+            events: { ProfileEvents.payloads(of: "chat.install.changed", botName: botName) { connect } },
+            deskEvents: { ProfileEvents.payloads(of: "chat.desk.changed", botName: botName) { connect } }
         )
-    }
-
-    private static func stream<Payload: Decodable & Sendable>(
-        botName: String, connect: PalClient?, eventType: String
-    ) -> AsyncStream<Payload> {
-        AsyncStream { continuation in
-            let task = Task {
-                while !Task.isCancelled {
-                    if let connect, let gateway = try? await connect.shared(profile: botName, reach: .passive) {
-                        for await event in gateway.events where event.type == eventType {
-                            if let payload = try? event.payload?.decoded(as: Payload.self) { continuation.yield(payload) }
-                        }
-                        await gateway.close()
-                    }
-                    try? await Task.sleep(for: .seconds(3))
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
     }
 }
 

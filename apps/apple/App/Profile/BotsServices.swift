@@ -10,6 +10,7 @@ struct BotsServices: Sendable {
     let profiles: BotProfileService
     let library: LibraryService
     let routines: RoutineService
+    let routineOffers: @MainActor @Sendable (String) -> RoutineOfferFeed
     let slack: SlackService
     let reloadSlack: @Sendable (String) async throws -> Bool
     let telegram: TelegramService
@@ -33,6 +34,7 @@ struct BotsServices: Sendable {
         profiles = BotProfileService(gateway: gateway, diagnostics: .osLog())
         library = LibraryService(gateway: gateway)
         routines = RoutineService(gateway: gateway)
+        routineOffers = { RoutineOfferFeed(botName: $0, connection: connection) }
         slack = SlackService(gateway: BotsGateway { method, params in
             if let scripted = await ScriptedSlackGateway.shared?.answer(method) { return scripted }
             return try await connection.rpc(method, params)

@@ -854,6 +854,7 @@ def _deliver_to_bot_chat(job: dict, content: str, profile: str, *,
             try:
                 receipt = deliver_to_live_owner(
                     home, owner, message, delivery_id=key, cron_delivery=cron_delivery(job, content),
+                    presentation="notice",
                     **({"notification_category": "diagnostic"} if for_failure else {}))
             except Exception as exc:
                 if (why := deferrable_failure(exc)) is None:
@@ -1647,7 +1648,7 @@ def _deliver_standalone(
                 "Job '%s': NOT queueing %s for post-reconnect redelivery — the standalone "
                 "send may have delivered the payload; a replay could duplicate it",
                 job["id"], t.where)
-        else:
+        elif not (result or {}).get("permanent"):  # refused for good: a replay would only be refused again
             # A satellite profile's worker has no platform token, so standalone cannot stand in
             # for a live adapter that is only waiting to reconnect: keep the payload for that adapter.
             return _queue_for_live_reconnect(t, content, media_files, delivery_errors)

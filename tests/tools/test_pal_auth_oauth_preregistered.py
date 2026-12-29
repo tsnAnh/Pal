@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import urllib.request
 
 import pytest
@@ -73,7 +74,17 @@ def test_the_owners_client_signs_in_through_the_gateway_callback_without_registe
     assert "${PALPREREG_CLIENT_SECRET}" in config_text
 
 
-def test_the_owners_client_signs_in_through_a_loopback_receiver_when_the_gateway_has_no_public_address(servers, pal):
+@pytest.fixture
+def free_receiver_port(monkeypatch):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    monkeypatch.setattr(setup, "MCP_REDIRECT_PORT", port)
+    monkeypatch.setattr(setup, "MCP_REDIRECT_URL", f"http://localhost:{port}/callback")
+
+
+def test_the_owners_client_signs_in_through_a_loopback_receiver_when_the_gateway_has_no_public_address(
+        servers, pal, free_receiver_port):
     authorization, mcp = servers
     declare(pal, authorization, mcp)
     authorization.preregister(CLIENT_ID, CLIENT_SECRET, [setup.MCP_REDIRECT_URL])

@@ -2,10 +2,11 @@
 
 Covers the dispatch handle, non-blocking behavior, completion-event delivery
 onto the shared process_registry.completion_queue, the rich re-injection block
-formatting, capacity rejection, and crash handling.
+formatting, waiting at capacity, and crash handling.
 """
 
 import json
+import logging
 import os
 import sqlite3
 import subprocess
@@ -185,7 +186,120 @@ def test_rich_reinjection_block_is_self_contained():
         assert needle in text, f"missing {needle!r}"
 
 
-def test_dispatch_rejected_at_capacity():
+def test_failed_registration_releases_the_slot_but_failed_pruning_keeps_the_dispatch(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    ad.claim_completion_delivery("nope", "claim-1")
+    ran = []
+
+    def dispatch(goal):
+        def run():
+            ran.append(goal)
+            return {"status": "completed", "summary": goal}
+
+        return ad.dispatch_async_delegation(
+            goal=goal, context=None, toolsets=None, role="leaf", model=None, session_key="chat",
+            runner=run, max_async_children=1,
+        )
+
+    with closing(sqlite3.connect(tmp_path / "state.db")) as conn:
+        conn.execute("CREATE TRIGGER refuse BEFORE INSERT ON async_delegations "
+                     "BEGIN SELECT RAISE(ABORT, 'private failure'); END")
+        refused = dispatch("first")
+        assert refused["status"] == "rejected" and refused["reason"] == "admission_failed"
+        assert "private failure" not in refused["error"]
+        assert not ad.has_live_for_session(session_key="chat") and ad.active_count() == 0
+        assert conn.execute("SELECT count(*) FROM async_delegations").fetchone() == (0,)
+        conn.execute("DROP TRIGGER refuse")
+
+    def fail_prune():
+        raise sqlite3.OperationalError("cleanup unavailable")
+
+    monkeypatch.setattr(ad, "_prune_durable_records", fail_prune)
+    accepted = dispatch("second")
+    assert accepted["status"] == "dispatched"
+    unit = accepted["delegation_id"]
+    event = _drain_for(unit)
+    stored = ad.get_durable_delegation(unit)
+    assert event is not None and event["summary"] == "second"
+    assert stored is not None and stored["result"]["summary"] == "second"
+    assert ran == ["second"]
+
+
+def test_lost_local_registration_reply_cannot_create_a_phantom_completion(monkeypatch):
+    persist = ad._persist_dispatch
+    ids = []
+
+    def lost_reply(record):
+        persist(record)
+        ids.append(record["delegation_id"])
+        raise TimeoutError("reply lost after commit")
+
+    monkeypatch.setattr(ad, "_persist_dispatch", lost_reply)
+    monkeypatch.setattr(ad, "_get_executor", lambda n: pytest.fail("tried to schedule"))
+    refused = ad.dispatch_async_delegation(
+        goal="task", context=None, toolsets=None, role="leaf", model=None, session_key="chat",
+        runner=lambda: pytest.fail("ran"),
+    )
+    assert refused["reason"] == "admission_failed" and ad.active_count() == 0
+    monkeypatch.setattr(ad, "_owner_liveness", lambda: lambda *_: False)
+    assert ad.recover_abandoned_delegations() == 0
+    assert ad.get_durable_delegation(ids[0]) is None
+
+
+def test_duplicate_unit_cannot_replace_a_running_dispatch(monkeypatch, caplog):
+    gate = threading.Event()
+    monkeypatch.setattr(ad, "_new_delegation_id", lambda: "deleg_duplicate")
+
+    def dispatch(goal):
+        def run():
+            gate.wait(10)
+            return {"status": "completed", "summary": goal}
+
+        return ad.dispatch_async_delegation(
+            goal=goal, context=None, toolsets=None, role="leaf", model=None, session_key="chat", runner=run,
+        )
+
+    try:
+        first = dispatch("original")
+        assert first["status"] == "dispatched"
+        with caplog.at_level(logging.WARNING, logger=ad.logger.name):
+            refused = dispatch("duplicate")
+        assert refused == {"status": "rejected", "reason": "admission_failed", "error": ad.ADMISSION_CONFLICT_ERROR}
+        assert any(r.levelno == logging.WARNING and "deleg_duplicate" in r.getMessage() for r in caplog.records)
+        assert ad.active_count() == 1
+    finally:
+        gate.set()
+    event = _drain_for(first["delegation_id"])
+    assert event is not None and event["summary"] == "original"
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_duplicate_dispatch_after_restart_preserves_the_original(monkeypatch, caplog, claimed):
+    unit = "deleg_retained"
+    event = {"delegation_id": unit, "session_key": "original", "dispatched_at": time.time()}
+    ad._persist_dispatch(event)
+    if claimed:
+        ad._persist_completion(event, {"summary": "original"})
+        assert ad.claim_completion_delivery(unit, "recipient")
+    saved = ad.get_durable_delegation(unit)
+    assert saved is not None and saved["origin_session"] == "original"
+    monkeypatch.setattr(ad, "_get_executor", lambda n: pytest.fail("tried to schedule"))
+    with caplog.at_level(logging.WARNING, logger=ad.logger.name):
+        refused = ad.dispatch_async_delegation_batch(
+            delegation_id=unit, goals=["duplicate"], context=None, toolsets=None, role="leaf", model=None,
+            session_key="other", runner=lambda: pytest.fail("ran"),
+        )
+    assert refused == {"status": "rejected", "reason": "admission_failed", "error": ad.ADMISSION_CONFLICT_ERROR}
+    assert not ad.active_count()
+    assert [r.getMessage() for r in caplog.records if r.name == ad.logger.name] == [
+        f"Async delegation {unit} refused: an ID of the call is already recorded"]
+    assert ad.get_durable_delegation(unit) == saved
+    if claimed:
+        assert saved["result"] == {"summary": "original"} and saved["delivery_attempts"] == 1
+        assert ad.complete_completion_delivery(unit, "recipient")
+
+
+def test_dispatch_waits_at_capacity():
     ev = threading.Event()
 
     def blocker():
@@ -203,9 +317,9 @@ def test_dispatch_rejected_at_capacity():
         goal="task3", context=None, toolsets=None, role="leaf", model="m",
         session_key="", runner=blocker, max_async_children=2,
     )
-    assert r3["status"] == "rejected"
-    assert "capacity reached" in r3["error"]
+    assert (r3["status"], r3["state"], r3["place_in_line"]) == ("dispatched", "waiting", 1)
     ev.set()
+    assert _drain_for(r3["delegation_id"]) is not None
 
 
 def test_interrupt_all_signals_running_children():
@@ -360,39 +474,6 @@ def test_stalling_runner_that_honors_interrupt_keeps_its_result(monkeypatch):
     assert evt["summary"] == "partial work saved"
     assert evt["api_calls"] == 3
     assert ad.active_count() == 0
-
-
-def test_streaming_child_counts_as_alive(monkeypatch):
-    """A child mid-stream (api_call_count frozen, last_activity_ts ticking)
-    must never be stalled — streamed chunks tick _touch_activity, and the
-    progress token includes that timestamp (same liveness signal as the
-    compaction inactivity budget, PR #71508)."""
-    _fast_stale_monitor(monkeypatch)
-    gate = threading.Event()
-    now = {"ts": 1000.0}
-
-    def progress_fn():
-        # api_call_count and current_tool frozen (long streaming response in
-        # flight), but the activity timestamp advances with every chunk.
-        now["ts"] += 1.0
-        return ((1, None, now["ts"]),), False
-
-    res = ad.dispatch_async_delegation(
-        goal="streaming child", context=None, toolsets=None, role="leaf",
-        model="m", session_key="", max_async_children=1,
-        runner=lambda: (gate.wait(timeout=10), {"status": "completed", "summary": "streamed"})[1],
-        progress_fn=progress_fn,
-    )
-    assert res["status"] == "dispatched"
-
-    time.sleep(0.6)  # several sweeps past the shrunk idle threshold
-    assert ad.active_count() == 1
-    assert process_registry.completion_queue.empty()
-
-    gate.set()
-    evt = _drain_for(res["delegation_id"], timeout=5.0)
-    assert evt is not None
-    assert evt["status"] == "completed"
 
 
 def test_stalled_event_carries_structured_stall_metadata(monkeypatch):
@@ -675,7 +756,7 @@ def test_delegate_task_background_uses_live_tui_agent_session_id(monkeypatch):
 
 
 def test_concurrent_dispatch_respects_capacity():
-    """Two threads racing dispatch with cap=1 must yield exactly one accept
+    """Two threads racing dispatch with cap=1 must start exactly one
     (capacity check and record insert are atomic under the records lock)."""
     gate = threading.Event()
 
@@ -701,8 +782,7 @@ def test_concurrent_dispatch_respects_capacity():
         t.start()
     for t in threads:
         t.join(timeout=10)
-    statuses = sorted(r["status"] for r in results)
-    assert statuses == ["dispatched", "rejected"]
+    assert sorted(r["state"] for r in results) == ["running", "waiting"]
     gate.set()
 
 
@@ -911,6 +991,31 @@ def test_batch_model_rejection_notice_requires_configured_model_in_text(monkeypa
     assert "SUBAGENT MODEL REJECTED" not in text
 
 
+def test_batch_model_rejection_notice_covers_a_local_server_without_the_model(monkeypatch):
+    """llama-server's router names the id between "model" and "not found"; it is the same
+    config-level rejection as a hosted provider's "not a valid model ID"."""
+    model = "Inkling-2-Mini-UD-IQ3_XXS"
+    _patch_delegation_cfg(monkeypatch, model=model, provider="custom")
+    evt = _make_async_evt(
+        is_batch=True,
+        model=model,
+        goals=["task a"],
+        results=[
+            {
+                "task_index": 0,
+                "status": "completed",
+                "summary": f"HTTP 400: model '{model}' not found",
+                "api_calls": 1,
+                "exit_reason": "max_iterations",
+                "truncated": True,
+            },
+        ],
+    )
+    text = format_process_notification(evt)
+    assert text is not None
+    assert "SUBAGENT MODEL REJECTED" in text
+
+
 # ---------------------------------------------------------------------------
 # Per-group completion units: ungrouped tasks return alone, a `group` returns
 # together, and the units of one call share ONE capacity slot.
@@ -979,30 +1084,11 @@ def test_ungrouped_task_completes_alone_and_group_completes_together(monkeypatch
     assert [r["task_index"] for r in _drain_one()["results"]] == [0]
 
 
-def test_units_of_one_call_share_a_single_capacity_slot():
-    """Splitting a call into per-task completions must not consume more pool capacity than the call did."""
-    gate = threading.Event()
-
-    def blocker():
-        gate.wait(timeout=60)
-        return {"results": [], "total_duration_seconds": 0}
-
-    common = dict(goals=["a", "b"], context=None, toolsets=None, role="leaf", model="m", session_key="",
-                  runner=blocker, max_async_children=1)
-    first = ad.dispatch_async_delegation_batch(delegation_id="deleg_call-1", task_indexes=[0], **common)
-    second = ad.dispatch_async_delegation_batch(delegation_id="deleg_call-2", task_indexes=[1],
-                                                slot_key="deleg_call-1", **common)
-    other = ad.dispatch_async_delegation_batch(delegation_id="deleg_other", **common)
-    assert (first["status"], second["status"], other["status"]) == ("dispatched", "dispatched", "rejected")
-    assert ad.active_task_count() == 2
-    gate.set()
-
-
 def test_multi_task_call_is_one_completion_unless_independent_completions(monkeypatch):
-    """Default: a background fan-out returns as ONE message when every task is done, so an orchestrator
-    is not woken N times per call; `group` is inert until delegation.independent_completions is on."""
+    """With delegation.independent_completions off a background fan-out returns as ONE message when every task is
+    done, and `group` is inert."""
     import agent.subagents.spawn as dt
-    monkeypatch.setattr("agent.subagents.config._load_config", dict)
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: {"independent_completions": False})
     gates = [threading.Event() for _ in range(3)]
     tasks = [{"goal": "review PR 1 thoroughly and report"}, {"goal": "review PR 2 thoroughly and report", "group": "g"},
              {"goal": "review PR 3 thoroughly and report", "group": "g"}]
@@ -1017,7 +1103,7 @@ def test_multi_task_call_is_one_completion_unless_independent_completions(monkey
 
 
 def test_units_beyond_slot_count_still_start_and_are_not_stalled_while_queued(monkeypatch):
-    """Units of one call share a slot, so live units can exceed the slot cap; every unit must still get a worker,
+    """A job that already runs can exceed the limit; every running job must still get a worker,
     and a unit must not be judged stalled for time it spent waiting to start."""
     _fast_stale_monitor(monkeypatch, idle=0.3, grace=0.2)
     started, release = [], threading.Event()
@@ -1032,7 +1118,7 @@ def test_units_beyond_slot_count_still_start_and_are_not_stalled_while_queued(mo
 
     common = dict(goals=["x"], context=None, toolsets=None, role="leaf", model="m", session_key="", max_async_children=1)
     ad.dispatch_async_delegation_batch(delegation_id="deleg_c-1", runner=blocker("c-1"), progress_fn=frozen, **common)
-    ad.dispatch_async_delegation_batch(delegation_id="deleg_c-2", runner=blocker("c-2"), slot_key="deleg_c-1", **common)
+    ad.dispatch_async_delegation_batch(delegation_id="deleg_c-2", runner=blocker("c-2"), when_full="start", **common)
     deadline = time.monotonic() + 2.0
     while len(started) < 2 and time.monotonic() < deadline:
         time.sleep(0.02)

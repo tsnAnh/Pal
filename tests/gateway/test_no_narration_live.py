@@ -7,7 +7,7 @@ event stream), a real ``AIAgent`` and a loopback model.
 
 import os
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -51,6 +51,7 @@ async def _local_turn(monkeypatch, script, *, policy="true", surface="desktop", 
     home = Path(os.environ["HERMES_HOME"])
     authority = MagicMock()
     authority.sessions = {"sid": MagicMock()}
+    authority.persistence.aio.admissions.list = AsyncMock(return_value=[])
     authority.db.get_session.return_value = {"runtime_generation": 1}
     authority.publish_execution.return_value = True
     source = SessionSource(platform=Platform.LOCAL, chat_id="sid", user_id="u", chat_type="dm")
@@ -180,6 +181,7 @@ async def test_a_chat_gets_the_text_beside_an_approval_before_its_card_and_no_ot
 
     authority = MagicMock()
     authority.sessions = {"sid": MagicMock()}
+    authority.persistence.aio.admissions.list = AsyncMock(return_value=[])
     authority.db.get_session.return_value = {"runtime_generation": 1}
     authority.logical_owner.return_value = "sid"
     authority.register_approval.side_effect = card

@@ -38,12 +38,13 @@ from session_rules.session_ids import new_session_id
 from terminal_backends.local import hermes_subprocess_env
 from agent.fast_mode import STATIC_TIERS
 from agent.interim_delivery import InterimPolicy, parse_interim_policy, show_approval_context
-from agent.replay_cleanup import canonicalize_replay_history
+from agent.compaction.assembly import canonicalize_replay_history
 from agent.reasoning_effort import session_effort_wire
-from agent.voice_turn_route import session_runtime_view
-from session_rules.turns import describe_skill_invocation, project_compaction_message_for_display
+from agent.voice_turn_route import next_turn_view
+from session_rules.turns import describe_skill_invocation, project_compaction_message_for_display, stamp_message_uid
 from agent.conversation_loop import INTERRUPT_WAITING_FOR_MODEL_PREFIX
 from tui_gateway import git_probe, stream_segments, user_device_sidecar  # user_device_sidecar: for the method modules
+from tui_gateway.contracts import approval_answer as _approval_contract  # also read by methods_prompt
 from tui_gateway.checkpoints import (_load_checkpoints_enabled, _resolve_checkpoint_hash,
                                      resolve_checkpoints_enabled as _resolve_checkpoints_enabled)
 from tui_gateway._env import env_float, env_int
@@ -54,7 +55,7 @@ from tui_gateway.user_messages import (
     AGENT_BUILD_ABANDONED, AGENT_MISSING_FOR_TURN, AGENT_STILL_STARTING, agent_init_failed_message, busy_message,
     resume_failed_message, turn_error_text)
 from tui_gateway.transport import (FanoutTransport, StdioTransport, Transport, bind_transport,
-                                   current_transport, reset_transport, write_stamped)
+                                   current_transport, reset_transport, post_frame, write_stamped)
 from hermes_cli._startup_fast import project_root_str
 
 logger = logging.getLogger(__name__)
@@ -199,7 +200,7 @@ _LONG_HANDLERS = frozenset({
     "setup.runtime_check", "setup.status", "free_tier.provision",
     "session.active_list", "session.branch", "session.compress", "session.list",
     "session.resume", "session.save", "session.undo", "session.workspace.move", "shell.exec", "skills.manage", "slash.exec",
-    "subagent.list", "subagent.tail",
+    "subagent.list", "subagent.tail", "subagent.interrupt",
     "library.list", "library.asset", "workspace.file",
     "subagent.roster",
     "command.dispatch",  # /goal draft invokes the auxiliary model; never block the RPC reader
@@ -642,8 +643,8 @@ def _broadcast_global_event(event: str, payload: dict | None = None, *, skip=fro
     frame = _event_frame(event, "", payload)
     for transport in targets:
         try:
-            transport.write(frame)
-        except Exception:  # one wedged peer must not stall the rest; disconnect teardown unregisters it
+            post_frame(transport, frame)
+        except Exception:  # disconnect teardown unregisters a dead peer
             logger.debug("global-event broadcast write failed type=%s", event, exc_info=True)
 
 
@@ -652,9 +653,7 @@ def _approval_request_payload(data: dict | None) -> dict:
     from approval.gate import offered_choices
     payload = dict(data or {})
     payload["choices"] = offered_choices(payload)
-    from gateway.run import _redact_approval_command  # description too: consent prompts carry MCP/vault text
-    payload.update({k: _redact_approval_command(payload[k]) for k in ("command", "description", "path", "host", "label", "risk") if k in payload})
-    return payload
+    return _approval_contract.redacted(payload)
 
 
 def _open_requests(sid: str) -> list[dict]:
@@ -726,7 +725,8 @@ def _emit_approval_request(sid: str, data: dict | None) -> None:
         edited = result.get("edited_text")
         _approval.resolve_gateway_approval(session_key, choice, resolve_all=bool(result.get("all")),
                                            request_id=request_id or None,
-                                           **({"edited_text": edited} if isinstance(edited, str) else {}))
+                                           **({"edited_text": edited} if isinstance(edited, str) else {}),
+                                           **_approval_contract.deny_reason(result))
 
     settle = server_requests.send_async("approval", sid, payload, on_result)
     # The wait can end between the frame going out and the hook attaching (the client answered by RPC, another
@@ -1162,7 +1162,6 @@ def _append_model_switch_marker(session: dict | None, *, model: str, provider: s
                 # The in-memory strip above keeps one marker; the durable rows need the same invariant or N
                 # switches leave N active rows that all replay on resume (#65891 kept it in memory only).
                 persistence.messages.deactivate_messages_by_display_kind(target, "model_switch")
-                from agent.message_metadata import stamp_message_uid
                 entry["_row_id"] = persistence.messages.append(target, NewMessage(
                     role="user", content=marker, display_kind="model_switch", message_uid=stamp_message_uid(entry)))
                 entry[_DB_PERSISTED_MARKER] = True
@@ -1240,7 +1239,7 @@ def _get_usage(agent) -> dict:
     }
     comp = getattr(agent, "context_compressor", None)
     if comp:
-        from agent.context_breakdown import context_usage_fields
+        from agent.compaction.context_breakdown import context_usage_fields
         usage.update(context_usage_fields(comp))
         usage["compressions"] = getattr(comp, "compression_count", 0) or 0
     # Cache-hit ratio + rolling latency/tps (CLI status-bar parity). Omitted, not fabricated, when there is no
@@ -1363,7 +1362,7 @@ def _live_session_identity(session: dict) -> tuple[str, str]:
     carries. The profile default is the LAST resort, never the answer for a chat that made its own pick."""
     pending = session.get("pending_model_switch") or {}
     mirror = _metadata_mirror(session)
-    agent = session_runtime_view(session.get("agent"))
+    agent = next_turn_view(session.get("agent"))
     override = session.get("model_override") or {}
     model = (str(pending.get("display_model") or "").strip() or mirror.get("model")
              or getattr(agent, "model", "") or override.get("model"))
@@ -1395,7 +1394,7 @@ def _fast_tier_applies(agent, model: str, provider: str, *, route_known: bool, t
 def _session_info(agent, session: dict | None = None) -> dict:
     if session is None:
         session = next((c for c in _sessions.values() if c.get("agent") is agent), None)
-    agent = session_runtime_view(agent)
+    agent = next_turn_view(agent)
     sess = session or {}
     mirror = _metadata_mirror(session)
     cwd = _display_session_cwd(session)
@@ -1783,8 +1782,9 @@ from . import (
     methods_i18n as _methods_i18n, methods_machine as _methods_machine,
     methods_shared_metrics as _methods_shared_metrics, methods_codemode as _methods_codemode, methods_plugin_catalog as _methods_plugin_catalog,
     methods_account as _methods_account, methods_asr as _methods_asr, methods_gateway_service as _methods_gateway_service, methods_github_token as _methods_github_token, methods_google_workspace as _methods_google_workspace, methods_guards as _methods_guards, methods_webhook_routes as _methods_webhook_routes, methods_bot_keys as _methods_bot_keys, methods_claude_login as _methods_claude_login, methods_chat as _methods_chat, methods_chat_audience as _methods_chat_audience, methods_chat_channels as _methods_chat_channels, methods_diag as _methods_diag, methods_public_url as _methods_public_url, methods_host_kit as _methods_host_kit, methods_host as _methods_host, methods_host_update as _methods_host_update,
-    methods_model_providers as _methods_model_providers,
-    methods_speech_memory as _methods_speech_memory, methods_decisions as _methods_decisions)
+    methods_model_providers as _methods_model_providers, methods_provider_auth as _methods_provider_auth,
+    methods_speech_memory as _methods_speech_memory, methods_decisions as _methods_decisions,
+    methods_cron_offers as _methods_cron_offers)
 
 for _m in (
     _session_registry, _agent_factory, _slash_worker_client, _store_handles,
@@ -1799,6 +1799,6 @@ for _m in (
     _methods_session_control, _methods_subagents, _methods_vault, _methods_free_tier, _methods_connectors,
     _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library,
     _methods_i18n, _methods_machine, _methods_shared_metrics, _methods_codemode, _methods_plugin_catalog, _methods_account, _methods_asr, _methods_gateway_service, _methods_github_token, _methods_google_workspace, _methods_guards, _methods_webhook_routes, _methods_bot_keys, _methods_claude_login, _methods_chat, _methods_chat_audience, _methods_chat_channels, _methods_diag, _methods_public_url, _methods_host_kit, _methods_host, _methods_host_update, _methods_model_providers,
-    _methods_speech_memory, _methods_decisions):
+    _methods_speech_memory, _methods_decisions, _methods_cron_offers, _methods_provider_auth):
     _m.register(sys.modules[__name__])
 del _m

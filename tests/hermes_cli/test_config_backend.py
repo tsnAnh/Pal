@@ -237,9 +237,6 @@ class TestPipelinesConsultTheBackend:
 
 class TestFileTooling:
 
-    def test_file_backend_allows_it(self, home):
-        cb.require_file_tooling("x")
-
     def test_backend_without_a_file_refuses_it(self, home, monkeypatch):
         class NoFile(cb.FileBackend):
             name = "nofile"

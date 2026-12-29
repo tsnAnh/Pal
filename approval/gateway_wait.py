@@ -26,7 +26,7 @@ logger = logging.getLogger("approval.gate")
 class _ApprovalEntry:
     """One pending owner decision inside a gateway session."""
     __slots__ = ("authority", "cancelled", "data", "edited_text", "event", "expired", "identity",
-                 "owner", "reason", "remember", "result", "settle")
+                 "observers", "owner", "reason", "remember", "result", "settle")
 
     def __init__(self, data: dict):
         self.owner = None
@@ -42,6 +42,7 @@ class _ApprovalEntry:
         # Surface hook run once when the wait ends by ANY path (answer, timeout, interrupt, answer from
         # another client): the tui_gateway withdraws its open server→client request through it.
         self.settle = None
+        self.observers = []
         self.result: str | None = None  # "once"|"deny"
         # Free-text reason with a deny so the agent can adapt, not just hear "denied".
         self.reason: str | None = None
@@ -60,30 +61,29 @@ def _identity_digest(text) -> str:
     return hashlib.sha256(str(text).encode("utf-8", "surrogatepass")).hexdigest()
 
 
-_MAX_HELD_SESSIONS = 256
+_MAX_HELD_TURNS = 256
 _held_lock = threading.Lock()
-_held_denials: dict[str, tuple[str, frozenset[str]]] = {}  # session_key -> (turn_id, identity digests the owner denied)
+_held_denials: dict[tuple[str, str], frozenset[str]] = {}  # (session_key, turn_id) -> identity digests the owner denied
 
 
 def _hold_denial(session_key: str, turn_id: str, digest: str) -> None:
     if not session_key or not turn_id:
         return
     with _held_lock:
-        held_turn, held = _held_denials.pop(session_key, ("", frozenset()))
-        _held_denials[session_key] = (turn_id, (held if held_turn == turn_id else frozenset()) | {digest})
-        while len(_held_denials) > _MAX_HELD_SESSIONS:
+        _held_denials[session_key, turn_id] = _held_denials.pop((session_key, turn_id), frozenset()) | {digest}
+        while len(_held_denials) > _MAX_HELD_TURNS:
             _held_denials.pop(next(iter(_held_denials)))
 
 
 def _denial_held(session_key: str, turn_id: str, digest: str) -> bool:
     with _held_lock:
-        held_turn, held = _held_denials.get(session_key, ("", frozenset()))
-    return bool(turn_id) and held_turn == turn_id and digest in held
+        return bool(turn_id) and digest in _held_denials.get((session_key, turn_id), frozenset())
 
 
 def clear_held_denials(session_key: str) -> None:
     with _held_lock:
-        _held_denials.pop(session_key, None)
+        for key in [key for key in _held_denials if key[0] == session_key]:
+            del _held_denials[key]
 
 
 def _same_answerers(leader: dict, follower: dict) -> bool:
@@ -260,6 +260,7 @@ def _await_gateway_decision(session_key: str, notify_cb, approval_data: dict, *,
             if not queue:
                 _approval._gateway_queues.pop(session_key, None)
             settle, entry.settle = entry.settle, None
+            observers, entry.observers = entry.observers, []
             if choice is None and state in ("timeout", "notify_failed"):
                 # Coalesced followers block on this event: wake them with the leader's outcome rather than
                 # leaving them waiting their own full timeout on a prompt that no longer exists.
@@ -267,7 +268,7 @@ def _await_gateway_decision(session_key: str, notify_cb, approval_data: dict, *,
                 if state == "notify_failed":
                     entry.cancelled = "the approval prompt could not be delivered"
                 entry.event.set()
-        if settle is not None:
+        if settle is not None or observers:
             # ``request.cancel`` carries a RequestCancelReason: a choice committed from another surface is
             # ``resolved``; a withdrawn entry (woken with no choice — session torn down, turn ended, client
             # cannot answer) is ``session_closed``; never the raw poll-state token "set".
@@ -277,10 +278,11 @@ def _await_gateway_decision(session_key: str, notify_cb, approval_data: dict, *,
                 reason = "resolved" if choice is not None else "session_closed"
             else:
                 reason = state
-            try:
-                settle(reason)
-            except Exception:
-                logger.debug("approval settle hook failed", exc_info=True)
+            for callback in ([settle] if settle is not None else []) + observers:
+                try:
+                    callback(reason)
+                except Exception:
+                    logger.debug("approval settle hook failed", exc_info=True)
         return choice
 
     from approval.human_input_hooks import human_input_request

@@ -190,7 +190,7 @@ def test_skill_scope_used_through_dispatch_keeps_its_reload_baseline(monkeypatch
     monkeypatch.setattr(sc, "_resolve_skill_commands_project", lambda: project["value"])
     monkeypatch.setattr(sc, "_skill_dirs_signature", lambda: ("sig",))
     monkeypatch.setattr(sc, "get_plugin_skill_commands", lambda: {"/plugin:stable": {"name": "plugin:stable", "description": "same"}})
-    monkeypatch.setattr(st, "_skill_catalog", list)
+    monkeypatch.setattr(st, "_skill_catalog", lambda **_: [])
 
     sc.get_interactive_skill_commands()  # the live scope's palette view: its /reload-skills baseline
     for i in range(sc._MAX_CACHED_SCOPES - 1):

@@ -309,7 +309,7 @@ def test_a_gateway_start_waits_one_bounded_budget_for_another_installer(standin,
     profile has credentials for two platforms it owes waited up to five minutes per row for it, serving
     nothing meanwhile (Docker: ~70 s before api_server answered). It now waits one budget, then starts."""
     import threading
-    from gateway.run_startup import recover_left_core_at_gateway_start
+    from gateway.run_catalog_recovery import recover_left_core_at_gateway_start
     home, calls, _ = standin
     rows = tuple(lcm.LeftCoreFeature(plugin=name, label=name.title(), unchanged="nothing changes", platform=name,
                                      in_use=lambda h, **_: True) for name in ("standin", "other"))

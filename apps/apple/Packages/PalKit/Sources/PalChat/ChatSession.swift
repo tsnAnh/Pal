@@ -765,20 +765,7 @@ public actor ChatSession: OutboxSubmitter {
     }
 
     private func makeTimelineSnapshot() -> TimelineSnapshot {
-        TimelineSnapshot(
-            version: timelineVersion,
-            sessionID: timeline.live.sessionID,
-            rows: timeline.rows(links: botThreadLinks),
-            older: timeline.older.state,
-            isRunning: timeline.live.isRunning,
-            pendingPrompts: timeline.live.pendingPrompts,
-            hasPendingConnection: !timeline.live.pendingConnections().isEmpty,
-            lastError: timeline.live.lastError,
-            executionGeneration: timeline.live.executionGeneration,
-            runningToolName: timeline.live.runningToolName,
-            streamingText: timeline.live.streamingText,
-            forwardedKeys: timeline.forwarded
-        )
+        timeline.snapshot(version: timelineVersion, links: botThreadLinks)
     }
 
     private func publishTimeline() {

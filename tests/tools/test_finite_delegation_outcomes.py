@@ -97,8 +97,8 @@ def harness(monkeypatch, tmp_path):
         return child
 
     monkeypatch.setattr(dt, "_build_child_agent", build_child)
-    monkeypatch.setattr("agent.subagents.config._load_config", dict)
-    monkeypatch.setattr(dt, "_get_max_concurrent_children", lambda: 2)
+    # delegate_task takes its concurrency from the one delegation section it reads.
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: {"max_concurrent_children": 2})
     monkeypatch.setattr("agent.subagents.child_run._get_worktree_isolation", lambda: False)
     monkeypatch.setattr("agent.subagents.child_run._get_child_timeout", lambda: 4)
     monkeypatch.setattr("agent.subagents.routes._resolve_delegation_credentials", lambda *_a, **_k: {
@@ -234,10 +234,11 @@ def test_nonfinite_marker_preserves_background_dispatch(harness, monkeypatch, ma
     assert result["status"] == "dispatched", result
     assert result["mode"] == "background"
     assert "results" not in result
-    event = process_registry.completion_queue.get(timeout=5)
-    assert event["type"] == "async_delegation"
+    events = [process_registry.completion_queue.get(timeout=5) for _ in children]
+    assert {event["type"] for event in events} == {"async_delegation"}
+    assert sorted(r["task_index"] for event in events for r in event["results"]) == [0, 1]
     if api_history:
-        assert event["origin_session_id"] == "history-session"
+        assert {event["origin_session_id"] for event in events} == {"history-session"}
     assert all(child.closed.wait(2) for child in children)
 
 

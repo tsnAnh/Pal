@@ -12,9 +12,10 @@ import os
 import sqlite3
 import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from functools import partial
+from typing import Any, Dict, Iterator, List, Optional
 
 from agent.agent_init_session import agent_interface
 from persistence.core.errors import STORE_FAILURES
@@ -28,6 +29,7 @@ _REASON_LEASE_LOST = "session turn lease lost"
 
 LEASE_TTL_SECONDS = 300.0
 LEASE_WAIT_SECONDS = 1800.0
+STOPPED_BEFORE_START = "Stopped before this turn started. Your message was not processed."
 # SessionDB's default write patience: a renewal waits this long for the write lock, never past the authority.
 _REFRESH_WRITE_PATIENCE_S = 20.0
 # Headroom before expiry for one BEGIN IMMEDIATE blocked in the writer's 1s busy handler, plus jitter.
@@ -50,7 +52,8 @@ class DurableTurnLease:
         self.agent = agent
         self.db = db
         self.persistence = persistence  # the owner's interface handle; None when ``db`` is a client store
-        self.session_id = session_id  # id at admission; release always targets this row
+        self.session_id = session_id  # id at admission or of the last ``rebinding``; release targets this row
+        self._row_lock = threading.Lock()  # a renewal never straddles a ``rebinding``
         self.holder = holder
         # Wall clock, same as the row's expires_at, never later than it: the row's committed expiry at
         # admission, then a timestamp taken BEFORE each successful renewal (the store stamps expiry
@@ -120,38 +123,55 @@ class DurableTurnLease:
         # The watchdog holds this lease's bound methods: drop it so the finished turn frees by refcount.
         self.timer_handles, self.watchdog = [], None
 
-    def _release_row(self) -> None:
+    def _release_row(self, session_id: str) -> None:
         if self.persistence is not None:
-            self.persistence.coordination.release_turn_lease(session_id=self.session_id, holder=self.holder)
+            self.persistence.coordination.release_turn_lease(session_id=session_id, holder=self.holder)
         else:
-            self.db.release_session_turn_lease(self.session_id, self.holder)
+            self.db.release_session_turn_lease(session_id, self.holder)
+
+    @contextmanager
+    def rebinding(self, session_id: str) -> Iterator[None]:
+        """Hold renewals while the body points the agent at *session_id*, whose lease this holder already
+        has; then free the row of the session it left."""
+        with self._row_lock:
+            yield
+            left, self.session_id = self.session_id, session_id
+        self._release_or_retry(left)
 
     def release(self) -> None:
         """Release the row and drop the agent's holder attrs (only if they still name this lease).
         A refused release retries on the shared scheduler (``_retry_release``)."""
         agent = self.agent
-        try:
-            self._release_row()
-        except Exception:
-            logger.error("Failed to release session turn lease (retrying every %.0fs until it lands or "
-                         "expires): %s", _RELEASE_RETRY_S, self.session_id, exc_info=True)
-            from agent.periodic_scheduler import schedule
-            schedule(self._retry_release, _RELEASE_RETRY_S)
+        self._release_or_retry(self.session_id)
         if getattr(agent, "_active_session_turn_lease_holder", None) == self.holder:
             agent._active_session_turn_lease_holder = None
             agent._active_session_turn_lease_ttl_seconds = None
 
-    def _retry_release(self) -> Optional[bool]:
+    def _release_or_retry(self, session_id: str) -> None:
+        try:
+            self._release_row(session_id)
+        except Exception:
+            logger.error("Failed to release session turn lease (retrying every %.0fs until it lands or "
+                         "expires): %s", _RELEASE_RETRY_S, session_id, exc_info=True)
+            from agent.periodic_scheduler import schedule
+            schedule(partial(self._retry_release, session_id), _RELEASE_RETRY_S)
+
+    def _retry_release(self, session_id: str) -> Optional[bool]:
         """One retry of a refused release; False stops it. The release is holder-qualified, so a late
         one never frees a successor's lease, and past the row's expiry any acquirer reclaims it."""
         if time.time() >= self._authority_deadline:
             return False
         try:
-            self._release_row()
+            self._release_row(session_id)
         except (OSError, sqlite3.Error, *STORE_FAILURES):
             return None  # still refused: the next tick tries again
-        logger.info("Released session turn lease after a refused release: %s", self.session_id)
+        logger.info("Released session turn lease after a refused release: %s", session_id)
         return False
+
+    def is_owned(self) -> bool:
+        """Whether no other process can have taken the row yet: it is reclaimable only past its expiry, which the
+        deadline never overstates. True does not mean the turn may continue; an interrupt says that."""
+        return time.time() < self._authority_deadline
 
     def is_turn_active(self) -> bool:
         with self._lock:
@@ -253,16 +273,18 @@ class DurableTurnLease:
             return self._stop_on_exhausted_authority()
         patience_s = min(_REFRESH_WRITE_PATIENCE_S, patience)
         try:
-            if (
-                self.persistence.coordination.refresh_turn_lease(
-                    session_id=self._current_session_id(), holder=self.holder,
-                    ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+            with self._row_lock:
+                refreshed = (
+                    self.persistence.coordination.refresh_turn_lease(
+                        session_id=self._current_session_id(), holder=self.holder,
+                        ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+                    )
+                    if self.persistence is not None else
+                    self.db.refresh_session_turn_lease(
+                        self._current_session_id(), self.holder, ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
+                    )
                 )
-                if self.persistence is not None else
-                self.db.refresh_session_turn_lease(
-                    self._current_session_id(), self.holder, ttl_seconds=LEASE_TTL_SECONDS, patience_s=patience_s,
-                )
-            ):
+            if refreshed:
                 self._authority_deadline = started + LEASE_TTL_SECONDS
                 return None
             if self.stop.is_set():
@@ -299,6 +321,7 @@ class DurableTurnLease:
 class TurnLeaseAdmission:
     """Outcome of ``admit_durable_turn_lease``: exactly one of ``lease`` / ``early_result`` may be set."""
 
+    input_already_stored: bool = False
     lease: Optional[DurableTurnLease] = None
     early_result: Optional[dict[str, Any]] = None
     conversation_history: Optional[list[dict[str, Any]]] = None
@@ -332,6 +355,85 @@ def _durable_session_exists(db, store, session_id: str) -> Optional[bool]:
         return None
 
 
+def _find_matching_assistant_index(reloaded: Any, owner: Any) -> int | None:
+    if not (isinstance(owner, dict) and owner.get("role") == "assistant"):
+        return None
+    from session_rules.turns import message_uid_or_none
+    uid = message_uid_or_none(owner)
+    if uid:
+        hits = [i for i, m in enumerate(reloaded)
+                if isinstance(m, dict) and m.get("role") == "assistant" and message_uid_or_none(m) == uid]
+        return hits[0] if len(hits) == 1 else None
+    rid = owner.get("_row_id")
+    if isinstance(rid, int):
+        hits = [i for i, m in enumerate(reloaded)
+                if isinstance(m, dict) and m.get("role") == "assistant" and m.get("_row_id") == rid]
+        return hits[0] if len(hits) == 1 else None
+    # Fail closed when occurrence identity cannot be established uniquely.
+    return None
+
+
+def _trailing_projected_orphan_ids(history: Any) -> set[str]:
+    from session_rules.recovery import is_projected_orphan, trailing_tool_run_start
+    start = trailing_tool_run_start(history)
+    return {
+        msg["tool_call_id"]
+        for msg in (history or ())[start:]
+        if is_projected_orphan(msg) and isinstance(msg.get("tool_call_id"), str)
+    }
+
+
+def _refresh_resolved_tail_orphans(history: Any, reloaded: Any) -> Any:
+    from copy import deepcopy
+    from session_rules.recovery import is_projected_orphan, tool_run_end, trailing_tool_run_start
+    from session_rules.turns import repair_message_sequence
+    h_start = trailing_tool_run_start(history)
+    if h_start == 0:
+        return None
+    owner = history[h_start - 1]
+    # Run canonical store-read repair on the full authoritative reload so the matched
+    # trailing batch carries exact predecessor AND successor retirement coverage (provisional
+    # drafts, leading strays, and subsequently pruned read-only assistants, even when caller
+    # loaded with include_row_ids=False), while splicing only [f_owner, *its tool run] onto
+    # history[:h_start - 1] to preserve gateway observed-chatter isolation.
+    repaired = [deepcopy(m) for m in reloaded]
+    repair_message_sequence(None, repaired, store_read=True)
+    f_owner_idx = _find_matching_assistant_index(repaired, owner)
+    if f_owner_idx is None:
+        return None
+    f_tool_end = tool_run_end(repaired, f_owner_idx + 1)
+    reconciled = repaired[f_owner_idx:f_tool_end]
+    old_real = sum(
+        1 for m in history[h_start:]
+        if isinstance(m, dict) and m.get("role") == "tool" and not is_projected_orphan(m)
+    )
+    new_real = sum(
+        1 for m in reconciled[1:]
+        if isinstance(m, dict) and m.get("role") == "tool" and not is_projected_orphan(m)
+    )
+    if new_real <= old_real:
+        return None
+    return [*history[:h_start - 1], *reconciled]
+
+
+def _apply_reloaded_history(
+    admission: TurnLeaseAdmission, conversation_history: Any, reloaded: Any, *,
+    reload_needed: bool, durable: Any, adoption: Any, stale_orphan_ids: set[str],
+) -> None:
+    if reload_needed:
+        if durable or reloaded or adoption:
+            from agent.session_persistence import _PERSIST_AFTER_ADMISSION_INTERRUPT
+            reloaded.extend(
+                m for m in (conversation_history or [])
+                if isinstance(m, dict) and m.get(_PERSIST_AFTER_ADMISSION_INTERRUPT)
+                and "_row_id" not in m
+            )
+            admission.conversation_history = reloaded
+    elif stale_orphan_ids and reloaded and conversation_history is not None:
+        if refreshed := _refresh_resolved_tail_orphans(conversation_history, reloaded):
+            admission.conversation_history = refreshed
+
+
 def admit_durable_turn_lease(
     agent, *, session_id: str, relay_turn_id: str, task_context: dict[str, Any],
     conversation_history: Optional[list[dict[str, Any]]],
@@ -361,7 +463,16 @@ def admit_durable_turn_lease(
         f"pid={os.getpid()}{holder_namespace_token()}:turn={relay_turn_id}"
         f":platform={task_context['platform'] or 'unknown'}"
     )
-    reload_needed = announced = False
+    adoption = agent._adopted_turn
+    if adoption is not None:
+        agent._adopted_turn = None
+        if adoption[0] is agent._pending_cli_user_message:
+            agent._pending_cli_user_message = None
+        else:
+            adoption = None
+    reload_needed = adoption is not None
+    stale_orphan_ids = _trailing_projected_orphan_ids(conversation_history)
+    announced = False
 
     def _on_contended() -> None:
         # A busy state.db, not a known holder: say nothing, but still reload after admission,
@@ -393,8 +504,13 @@ def admit_durable_turn_lease(
     else:
         acquired = db.acquire_session_turn_lease(session_id, holder, **wait)
     if not acquired:
+        if adoption:
+            conversation_history = [*(conversation_history or []), *adoption]
+            admission.input_already_stored = True
         admission.early_result = _lease_not_acquired_result(agent, session_id, conversation_history,
                                                             waited=announced)
+        if adoption and admission.early_result.get("failed"):
+            admission.early_result["failure_retryable"] = False
         return admission
 
     # Assign only after admission so the finally cannot release a holder that never owned the
@@ -420,39 +536,58 @@ def admit_durable_turn_lease(
         # row is written, and reloading an absent row would erase that seed. An unknown row still
         # reads the transcript after a wait and adopts it only if it returns rows; that read
         # raising ends the turn.
-        if reload_needed and durable is not False:
-            if announced:
+        reloaded = []
+        if (reload_needed or stale_orphan_ids) and durable is not False:
+            if reload_needed and announced:
                 agent._emit_status("Session is free; loading the latest transcript...")
             # The holder may have compressed/rotated the session while we waited: reload only
-            # AFTER admission; an immediate acquisition skips this (needless prompt-cache miss).
-            latest_session_id = (
-                store.lineage.resolve_resume_target(session_id) if store is not None
-                else db.resolve_resume_session_id(session_id)
-            )
-            if latest_session_id:
-                agent.session_id = latest_session_id
-                task_context["session_id"] = latest_session_id
+            # AFTER admission; only a retry needs to recheck its input even on immediate acquisition.
+            if reload_needed:
+                latest_session_id = (
+                    store.lineage.resolve_resume_target(session_id) if store is not None
+                    else db.resolve_resume_session_id(session_id)
+                )
+                if latest_session_id:
+                    agent.session_id = latest_session_id
+                    task_context["session_id"] = latest_session_id
+            # Compare the same projection the DM dispatcher adopted. Alternation repair
+            # can reorder parallel results or erase a newly parked call before validation;
+            # uncontended tail-orphan refresh also reads raw so pruned read-only siblings
+            # remain visible for cross-call receipt ambiguity checks.
+            repair = reload_needed and adoption is None
+            target_sid = agent.session_id if reload_needed else session_id
             if store is not None:
                 from persistence.conversation.messages import ConversationRequest
 
                 reloaded = [m.as_openai_message() for m in store.messages.read_conversation(
-                    agent.session_id, ConversationRequest(repair_alternation=True, include_row_ids=True))]
+                    target_sid, ConversationRequest(repair_alternation=repair, include_row_ids=True))]
             else:
                 reloaded = db.get_messages_as_conversation(
-                    agent.session_id, repair_alternation=True, include_row_ids=True
+                    target_sid, repair_alternation=repair, include_row_ids=True
                 )
-            # Decide on the stored rows alone: an unknown row that reloads nothing keeps the
-            # caller's history, which already holds any carried input below.
-            if durable or reloaded:
-                # A follow-up that aborted an earlier wait carries that turn's never-persisted
-                # input only in memory (see carry_unadmitted_user_message); the reload drops it.
-                from agent.session_persistence import _PERSIST_AFTER_ADMISSION_INTERRUPT
-                reloaded.extend(
-                    m for m in (conversation_history or [])
-                    if isinstance(m, dict) and m.get(_PERSIST_AFTER_ADMISSION_INTERRUPT)
-                    and "_row_id" not in m
-                )
-                admission.conversation_history = reloaded
+        if adoption:
+            from agent.session_persistence import adopt_unanswered_turn
+            from session_rules.turns import message_uid_or_none, repair_message_sequence
+
+            if agent.session_id != session_id or not adopt_unanswered_turn(
+                reloaded, adoption[0]["content"], agent,
+                expected_uids=tuple(message_uid_or_none(row) for row in adoption),
+            ):
+                lease.release()
+                admission.early_result = {
+                    "messages": reloaded, "api_calls": 0, "completed": False, "failed": True,
+                    "final_response": "The conversation changed before the retry. No message was sent.",
+                    "error": "stale_turn_retry", "failure_reason": "stale_turn_retry", "failure_retryable": False,
+                }
+                return admission
+            # Raw rows were kept only to validate and pop the adopted trailing user turn; now
+            # run store-read repair on the remaining durable prefix so earlier zero-receipt
+            # side-effecting batches still project UNKNOWN.
+            repair_message_sequence(None, reloaded, store_read=True)
+        _apply_reloaded_history(
+            admission, conversation_history, reloaded,
+            reload_needed=reload_needed, durable=durable, adoption=adoption, stale_orphan_ids=stale_orphan_ids,
+        )
         lease.build_threads()
     except BaseException:
         # The façade never saw this lease; release here so an admitted row is not leaked.
@@ -510,8 +645,7 @@ def _lease_not_acquired_result(agent, session_id: str, conversation_history, *, 
             "final_response": (
                 "Stopped waiting for another Hermes process on this session. "
                 "Your message was not processed."
-                if waited else
-                "Stopped before this turn started. Your message was not processed."
+                if waited else STOPPED_BEFORE_START
             ),
             **base,
             "interrupted": True,

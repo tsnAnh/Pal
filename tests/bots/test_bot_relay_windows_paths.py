@@ -1,22 +1,11 @@
-r"""Windows-path viability and venv CLI resolution for bot relay (#93590).
+"""Windows-path viability of the bot relay waiter (#93590).
 
-Two failures on a Windows desktop install talking to a remote gateway:
-
-1. ``waiter_command`` used to embed the reply path into generated ``python -c``
-   source, where the Windows execution layer's backslash folding turned
-   ``C:\\Users`` into a unicode escape and SyntaxErrored the script. The waiter
-   is now a runner entrypoint (``bot_mode_dm.py --wait-reply``) that takes the
-   path as argv, rewritten to forward slashes the way the delivery runner's
-   argv is — the tracked local backend runs commands through Git Bash there.
-
-2. the delivery runner argv hardcoded ``"hermes"``, relying on PATH —
-   which service contexts (systemd units, desktop launchers, non-login
-   SSH shells) do not provide, so delivery died with ENOENT. ``_hermes_cli``
-   resolves the CLI next to this gateway's own interpreter (the venv
-   bin/Scripts sibling), falling back to the bare name.
+``waiter_command`` used to embed the reply path into generated ``python -c`` source, where the
+Windows execution layer's backslash folding turned ``C:\\Users`` into a unicode escape and
+SyntaxErrored the script. The waiter now takes the path as argv, rewritten to forward slashes:
+the tracked local backend runs commands through Git Bash there.
 """
 
-from pathlib import Path
 
 import pytest
 

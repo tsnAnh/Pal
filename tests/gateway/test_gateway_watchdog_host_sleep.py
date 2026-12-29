@@ -9,6 +9,7 @@ what ``CLOCK_MONOTONIC`` / ``mach_absolute_time`` do across suspend.
 import asyncio
 import threading
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -100,21 +101,17 @@ async def test_turn_poll_loop_ignores_host_sleep(clock, monkeypatch):
     async def _no_backup_check(*_args):
         return None
 
-    async def _poll_without_waiting(_fs, timeout=None):
-        await asyncio.sleep(0)
-        return set(), set()
-
     runner._run_agent_inactivity_warning = _warn
     runner._run_agent_backup_interrupt_check = _no_backup_check
     runner._run_agent_timeout_result = lambda _worker, _ctx: "timed out"
-    monkeypatch.setattr(asyncio, "wait", _poll_without_waiting)
     monkeypatch.setattr(
         gateway_run, "_abandon_timed_out_gateway_turn", lambda **_kw: fired_at_read.append(agent.reads))
     worker = GatewayRunner._RunAgentWorker(
         agent_timeout=TIMEOUT_S, agent_warning=900.0, task_id="t", process_baseline=None,
         worker_done=threading.Event(), timeout_fired=threading.Event(),
         cleanup_lock=threading.Lock(), is_current=lambda: True)
-    worker.executor_task = object()
+    worker.executor_task = SimpleNamespace(done=lambda: False)
+    turn_ctx.mover = SimpleNamespace(begin=AsyncMock(), wait=AsyncMock(return_value=False))
 
     result = await runner._run_agent_await_turn_worker(worker, turn_ctx, asyncio.Event(), None)
 

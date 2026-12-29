@@ -54,9 +54,9 @@ extension RootView {
             } content: {
                 LibraryView(model: $0)
             }
-        case .routines(let name):
+        case .routines(let name, let focus):
             ModelHost {
-                RoutinesModel(botName: name, services: bots.services)
+                RoutinesModel(botName: name, services: bots.services, displayName: roster.bot(named: name)?.displayName, focus: focus)
             } content: {
                 RoutinesView(model: $0)
             }

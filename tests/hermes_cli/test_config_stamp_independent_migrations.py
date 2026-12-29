@@ -34,8 +34,8 @@ def _latest() -> int:
 
 
 def _stamped_config(home: Path, extra: str = "") -> None:
-    """A config.yaml stamped at the CURRENT schema version, i.e. nothing left to migrate by stamp."""
-    (home / "config.yaml").write_text(f"_config_version: {_latest()}\n{extra}", encoding="utf-8")
+    """A config.yaml stamped at the CURRENT schema versions, i.e. nothing left to migrate by stamp."""
+    (home / "config.yaml").write_text(f"_config_version: {_latest()}\n_pal_config_version: 1\n{extra}", encoding="utf-8")
 
 
 DISABLED_SERVER = "mcp_servers:\n  demo:\n    command: /bin/true\n    disabled: true\n"

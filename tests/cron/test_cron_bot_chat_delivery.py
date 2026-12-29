@@ -45,9 +45,6 @@ def test_non_bot_chat_tokens_pass_through():
 # ── target resolution ────────────────────────────────────────────────────────
 
 
-
-
-
 def test_unknown_profile_resolves_to_none():
     with mock.patch("hermes_cli.profiles.profile_exists", return_value=False):
         assert _resolve_bot_chat_target({"id": "j1"}, "ghost") is None
@@ -109,13 +106,15 @@ def test_deliver_message_carries_cron_attribution(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     captured = {}
 
-    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None):
-        captured["message"], captured["delivery"] = message, cron_delivery
+    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None,
+                     presentation=None):
+        captured.update(message=message, delivery=cron_delivery, presentation=presentation)
         return {"status": "settled", "message": message, "delivery_id": delivery_id}
 
     monkeypatch.setattr(mailbox, "find_canonical_live_owner", lambda home: {"session_id": "local-bot"})
     monkeypatch.setattr(mailbox, "deliver_to_live_owner", fake_deliver)
     assert _deliver_to_bot_chat({"id": "j1", "name": "Daily digest", "execution_id": "r1"}, "the payload", "") is None
+    assert captured["presentation"] == "notice"  # a producer's report: Bot Chat paints it as a notice, never a DM
     assert 'Cronjob "Daily digest" output' in captured["message"]
     assert "not the user" in captured["message"]
     assert "the payload" in captured["message"]
@@ -131,7 +130,8 @@ def test_failure_notice_reaches_the_owner_as_a_diagnostic(tmp_path, monkeypatch)
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     seen = []
 
-    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None):
+    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None,
+                     presentation=None):
         seen.append((notification_category, cron_delivery["execution_id"]))
         return {"status": "settled", "message": message, "delivery_id": delivery_id,
                 "notification_category": notification_category}
@@ -185,24 +185,6 @@ def test_busy_owner_refusal_defers_instead_of_failing(tmp_path, monkeypatch):
     assert record["id"] == receipt["delivery_id"]
 
 
-def test_terminal_refusal_stays_unverified_and_defers_nothing(tmp_path, monkeypatch):
-    """Every other RPC refusal (permission_denied, admission_conflict, ...) is final for the
-    delivery: today's unverified outcome, never a parked record."""
-    from hermes_cli.gateway_client import GatewayRPCError
-    from bots import live_delivery as mailbox
-
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-    monkeypatch.setattr(mailbox, "find_canonical_live_owner", lambda home: {"session_id": "bot"})
-    monkeypatch.setattr(mailbox, "deliver_to_live_owner", mock.Mock(
-        side_effect=GatewayRPCError("permission_denied")))
-
-    job = {"id": "j1", "name": "n", "execution_id": "r1"}
-    err = _deliver_to_bot_chat(job, "the page", "")
-    assert err is not None and "unverified" in err and "permission_denied" in err
-    assert "_bot_chat_delivery_receipts" not in job
-    assert not list((tmp_path / "cron" / "bot_chat_pending").glob("*.json"))
-
-
 def test_dial_failure_before_the_send_is_parked_but_a_later_one_is_not(tmp_path, monkeypatch):
     """The authority vanishing between discovery and the dial (a gateway restart) is a definite
     no-send: parked like an absent authority. A transport failure after the RPC went out may have
@@ -240,7 +222,8 @@ def test_failure_notice_to_a_profile_hiding_warnings_is_suppressed_not_sent(tmp_
     (tmp_path / "config.yaml").write_text("display: {suppress_warning_notifications: true}\n")
     admitted = []
 
-    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None):
+    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None,
+                     presentation=None):
         admitted.append(message)
         return {"status": "queued", "message": message, "delivery_id": delivery_id}
 
@@ -305,7 +288,8 @@ def test_tick_hands_legacy_pending_records_to_the_live_owner_once(tmp_path, monk
             profile="", home=str(tmp_path), sequence=1, for_failure=True)))
     admitted = []
 
-    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None):
+    def fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None,
+                     presentation=None):
         admitted.append((delivery_id, message, notification_category))
         return {"status": "queued", "message": message, "delivery_id": delivery_id}
 

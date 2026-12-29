@@ -7,11 +7,22 @@ single-element lists so mutation stays visible to the outer body.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional
 
 from agent.interim_delivery import InterimPolicy
 from agent.session_activity import AwakeIdleMeter
+
+
+class TurnAbandoned(Exception):
+    """The turn was closed while its worker was still building or adopting the agent."""
+
+
+def turn_abandoned(ctx) -> bool:
+    """True once ``_cancel_abandoned_tasks`` closed this turn (stub contexts never are)."""
+    flag = getattr(ctx, "abandoned", None)
+    return isinstance(flag, threading.Event) and flag.is_set()
 
 
 @dataclass
@@ -23,6 +34,9 @@ class TurnContext:
     # registered the watch.  Their routine delivery surfaces stay quiet.
     scheduled_heartbeat: bool = False
     _run_still_current: Callable[[], bool] = field(default=lambda: True)
+    moved: Optional[str] = None  # the session this turn runs in since it left the chat (``gateway/turn_move.py``)
+    mover: Any = None  # the TurnMover that decides whether the turn ends in the chat or leaves it
+    prompt_lease: Any = None  # the ``NotifyLease`` its approval and question cards answer to
     _live_status_adapter: Any = None
     _live_status_mode: str = "off"
     _thinking_enabled: bool = False
@@ -38,6 +52,9 @@ class TurnContext:
     repeat_count: list = field(default_factory=lambda: [0])
     long_tool_hint_fired: list = field(default_factory=lambda: [False])
     agent_holder: list = field(default_factory=lambda: [None])
+    # Set (from any thread) once the turn is closed. The worker checks it before caching its agent and
+    # after publishing agent_holder[0], so either the closer sees the agent or the worker sees the flag.
+    abandoned: threading.Event = field(default_factory=threading.Event)
     # Turn-scoped so the poll loop and stale-agent eviction both discount host sleep from idle.
     awake_idle: AwakeIdleMeter = field(default_factory=AwakeIdleMeter)
     _LONG_TOOL_THRESHOLD_S: float = 30.0
@@ -49,6 +66,7 @@ class TurnContext:
     message: Optional[str] = None  # the only rebindable field
     typed_message: Optional[str] = None
     card_answer: Optional[dict] = None
+    job_media: str = ""  # MEDIA: lines of the job this turn reports, delivered with its reply
     # turn parameters / config snapshots (read-only in run_sync)
     history: Any = None
     context_prompt: Optional[str] = None
@@ -69,6 +87,10 @@ class TurnContext:
     # "internal_notification" for async-delegation/background notifications (#82888).
     persist_user_display_kind: Optional[str] = None
     persist_user_display_metadata: Optional[dict] = None
+    # The wire ``turn_id`` the claim's ``message.start`` carried; a background notice's
+    # persisted user row reuses it as ``message_uid`` so Desktop's hydrate-then-replay
+    # recognises the card instead of painting a second one.
+    wire_turn_id: Optional[str] = None
     user_config: Any = None
     mute_notification_reply: bool = False
     voice_turn: bool = False  # a voice-note turn: runs on auxiliary.voice_chat
