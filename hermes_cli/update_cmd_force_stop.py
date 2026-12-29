@@ -153,6 +153,11 @@ def stop_gateway_now(pid: int, home: Path | None) -> bool:
     return ask_gateway_to_stop_now(pid, home) and _wait_for_pid_exit(pid, FORCE_KILL_AFTER_S)
 
 
+def end_gateway_now(pid: int, home: Path | None) -> bool:
+    from hermes_cli.gateway import _escalate_wedged_gateway
+    return stop_gateway_now(pid, home) or _escalate_wedged_gateway(pid, term_grace=FORCE_KILL_AFTER_S)
+
+
 def _signal_stop(entry: dict) -> None:
     """Planned-stop marker + SIGTERM: the gateway's immediate ``stop()``, read as a planned stop."""
     from hermes_cli.update_cmd_windows import _write_update_planned_stop_marker

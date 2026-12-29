@@ -16,15 +16,16 @@ LABEL = "ai.hermes.gateway"
 @pytest.fixture
 def busy_gateway(monkeypatch, tmp_path):
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
-    seen = SimpleNamespace(process=proc, pid=proc.pid, takes_force=True, forced=0, polite=0, kickstarts=0)
+    seen = SimpleNamespace(process=proc, pid=proc.pid, takes_force=True, exits=True, forced=0, polite=0, kickstarts=0)
 
     def _control(home, verb, params=None, **_):
         if verb == "identify":
             return {"pid": proc.pid}
         if verb == "pause-for-update" and (params or {}).get("force") and seen.takes_force:
             seen.forced += 1
-            proc.kill()
-            proc.wait()
+            if seen.exits:
+                proc.kill()
+                proc.wait()
             return {"pid": proc.pid, "pausing": True, "force": True}
         return None
 
@@ -77,12 +78,15 @@ def test_a_confirmed_interruption_restarts_now(busy_gateway, restart, monkeypatc
     assert (busy_gateway.forced, busy_gateway.polite, busy_gateway.kickstarts) == (1, 0, 0)
 
 
-@pytest.mark.parametrize("takes_force", [True, False])
-def test_the_yes_flag_restarts_now_even_on_a_gateway_that_takes_no_force(busy_gateway, restart, takes_force):
-    busy_gateway.takes_force = takes_force
+@pytest.mark.parametrize("takes_force, exits", [(True, True), (True, False), (False, False)],
+                         ids=["stops", "outlives-its-stop", "takes-no-force"])
+def test_the_yes_flag_restarts_only_once_the_old_gateway_is_gone(
+        busy_gateway, restart, monkeypatch, takes_force, exits):
+    monkeypatch.setattr("hermes_cli.update_cmd_force_stop.FORCE_KILL_AFTER_S", 1.0)
+    busy_gateway.takes_force, busy_gateway.exits = takes_force, exits
     restart(interrupt=True)
-    assert busy_gateway.polite == 0
-    assert (busy_gateway.forced, busy_gateway.kickstarts) == ((1, 0) if takes_force else (0, 1))
+    assert busy_gateway.process.poll() is not None
+    assert (busy_gateway.forced, busy_gateway.polite, busy_gateway.kickstarts) == (int(takes_force), 0, 0)
 
 
 def test_an_update_recovery_restart_still_lets_live_work_finish(busy_gateway, restart, monkeypatch):
