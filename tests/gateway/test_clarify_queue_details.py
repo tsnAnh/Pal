@@ -59,7 +59,8 @@ async def owner(headless, monkeypatch):
 
 def _agent(owner):
     agent = SimpleNamespace(valid_tool_names={'clarify'}, clarify_callback=None, session_id='cron-run-1',
-                            _scheduled_run=ScheduledRun('job-ci', 'CI watch'))
+                            _scheduled_run=ScheduledRun('job-ci', 'CI watch'),
+                            _last_dropped_text=None, _last_dropped_row=None)
     agent._strip_think_blocks = partial(strip_think_blocks, agent)
     return clarify_queue.attach(agent, owner.home, clarify_queue.Origin.CRON)
 

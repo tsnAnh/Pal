@@ -2,24 +2,22 @@ import Foundation
 
 public struct ChatDiscordThreadOutputsWire: Decodable, Sendable, Hashable {
     public var toolProgress: Bool
-    public var interim: Bool
     public var status: Bool
     public var warnings: Bool
 
-    public init(toolProgress: Bool, interim: Bool, status: Bool, warnings: Bool) {
+    public init(toolProgress: Bool, status: Bool, warnings: Bool) {
         self.toolProgress = toolProgress
-        self.interim = interim
         self.status = status
         self.warnings = warnings
     }
 
     enum CodingKeys: String, CodingKey {
-        case interim, status, warnings
+        case status, warnings
         case toolProgress = "tool_progress"
     }
 
     public var jsonValue: JSONValue {
-        .object(["tool_progress": .bool(toolProgress), "interim": .bool(interim), "status": .bool(status), "warnings": .bool(warnings)])
+        .object(["tool_progress": .bool(toolProgress), "status": .bool(status), "warnings": .bool(warnings)])
     }
 }
 

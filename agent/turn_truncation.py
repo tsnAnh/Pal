@@ -16,7 +16,9 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 from agent.error_classifier import FailoverReason
+from agent.interim_delivery import drop_commentary, narration_withheld
 from agent.message_metadata import append_message
+from agent.stream_delivery import settle_narration_hold
 from agent.message_sanitization import close_interrupted_tool_sequence
 from agent.repetition_guard import is_repetition_dominated
 from agent.turn_api_call import stop_thinking_spinner
@@ -312,6 +314,16 @@ def _content_filter_fallback(st: _Trunc, _retry: TurnRetryState) -> Optional[Tru
     return None
 
 
+def _dropped_call_failure(st: _Trunc) -> tuple[str, str]:
+    """``(chat copy, failure_reason)`` for a stream that kept dropping inside a tool call."""
+    label = provider_label_for(st.agent.provider)
+    # #102766: no transport error — the server (or a proxy) closed the stream cleanly without a
+    # finish_reason, so "check your network" copy / a timeout stamp would mislead.
+    if getattr(st.response, "_clean_eof", False):
+        return site_copy("stream_closed_tool_call", label=label), "truncated"
+    return site_copy("stream_dropped_tool_call", label=label), FailoverReason.timeout.value
+
+
 def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -> TruncationVerdict:
     """Text truncation (no tool calls): append the fragment + a continuation nudge (up to
     4), then the ceiling exit that drops the fragment trail and keeps the stitched partial.
@@ -324,10 +336,15 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
     st.length_continue_retries += 1
     n = st.length_continue_retries
     _interim_content = getattr(assistant_message, "content", None)
+    _dropped_tools = getattr(st.response, "_dropped_tool_names", None) if st.is_stub else None
+    withheld_call = bool(_dropped_tools) and narration_withheld(agent)
     if not _interim_content and not st.is_stub:
         # Thinking-only truncation: continuing with thinking ON re-burns the budget.
         agent._ephemeral_reasoning_off = True
-    if _interim_content:
+    if withheld_call:
+        settle_narration_hold(agent, deliver=False)
+    elif _interim_content:
+        settle_narration_hold(agent)
         interim_msg = agent._build_assistant_message(assistant_message, st.finish_reason)
         interim_msg["_length_continuation_fragment"] = True  # ceiling exit drops these
         append_message(messages, interim_msg)
@@ -335,8 +352,7 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
 
     filled = st.window_filled
     if n < 4 and filled is None:
-        _dropped_tools = getattr(st.response, "_dropped_tool_names", None)
-        if st.is_stub and _dropped_tools:
+        if _dropped_tools:
             agent._vprint(
                 f"{agent.log_prefix}↻ Stream interrupted mid "
                 f"tool-call ({', '.join(_dropped_tools[:3])}) — requesting chunked retry ({n}/4)...", diagnostic=True,
@@ -374,6 +390,11 @@ def _continue_text(st: _Trunc, _retry: TurnRetryState, assistant_message: Any) -
             f"{partial_response}\n\n{notice}" if partial_response else notice,
             f"Prompt used {filled[0]} of {filled[1]} context tokens; no room to answer",
         )
+    if withheld_call:
+        notice, reason = _dropped_call_failure(st)
+        final_response = f"{partial_response}\n\n{notice}" if partial_response else notice
+        close_interrupted_tool_sequence(messages, final_response)
+        return st.end_turn(final_response, "Stream kept dropping mid tool-call", failure=(reason, True))
     return st.end_turn(
         partial_response or _CEILING_NO_TEXT,
         "Response remained truncated after 4 continuation attempts",
@@ -430,23 +451,15 @@ def _retry_truncated_tool_call(st: _Trunc, api_kwargs: Any) -> TruncationVerdict
         )
         return st.done("continue")  # don't append the broken response
     agent._flush_status_buffer()
-    _failure = FailoverReason.timeout.value if st.is_stub else "truncated"
-    if st.is_stub and getattr(st.response, "_clean_eof", False):
-        # #102766: no transport error — the server (or a proxy) closed the stream cleanly
-        # without a finish_reason, so "check your network" copy / a timeout stamp would mislead.
+    if st.is_stub:
+        _final_response, _failure = _dropped_call_failure(st)
+        _line = "Server kept closing the stream" if _failure == "truncated" else "Stream kept dropping"
         agent._vprint(
-            f"{agent.log_prefix}⚠️  Server kept closing the stream mid tool-call after 4 retries — the action was not executed.",
+            f"{agent.log_prefix}⚠️  {_line} mid tool-call after 4 retries — the action was not executed.",
             force=True, diagnostic=True,
         )
-        _final_response = site_copy("stream_closed_tool_call", label=provider_label_for(agent.provider))
-        _failure = "truncated"
-    elif st.is_stub:
-        agent._vprint(
-            f"{agent.log_prefix}⚠️  Stream kept dropping mid tool-call after 4 retries — the action was not executed.",
-            force=True, diagnostic=True,
-        )
-        _final_response = site_copy("stream_dropped_tool_call", label=provider_label_for(agent.provider))
     else:
+        _failure = "truncated"
         agent._vprint(
             f"{agent.log_prefix}⚠️  Truncated tool call response detected again — refusing to execute incomplete tool arguments.",
             force=True, diagnostic=True,
@@ -623,6 +636,8 @@ def continue_codex_incomplete(
     n = agent._codex_incomplete_retries
 
     interim_msg = agent._build_assistant_message(assistant_message, finish_reason)
+    if drop_commentary(agent, interim_msg):
+        agent._empty_response_retry_hint = _CODEX_INCOMPLETE_NUDGE
     interim_has_content = bool((interim_msg.get("content") or "").strip())
     _reasoning = interim_msg.get("reasoning")
     interim_has_reasoning = isinstance(_reasoning, str) and bool(_reasoning.strip())

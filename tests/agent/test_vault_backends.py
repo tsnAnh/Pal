@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -211,7 +212,8 @@ def test_onepassword_multi_url_item_binds_every_saved_web_origin():
         "id": "single", "title": "Shop", "created_at": "2026-01-01T00:00:00Z",
         "urls": [{"href": "https://shop.example.com"}],
     }])
-    with patch.object(OnePasswordLoginBackend, "is_unlocked", return_value=True), \
+    sign_in = SimpleNamespace(signed_in=lambda: True, blocked=lambda: None, credentials=lambda: {"made-up": "multi-url"})
+    with patch.object(backend, "sign_in", sign_in), \
          patch.object(backend, "_run", return_value=items_json):
         metas = {m.id: m for m in backend.list_items()}
     assert metas["op:multi"].origin == "https://amazon.co.uk"
@@ -231,7 +233,7 @@ def test_onepassword_backend_env_forwards_config_directory(monkeypatch):
     monkeypatch.setenv("OP_CONFIG_DIR", "/tmp/op-config")
     backend = OnePasswordLoginBackend({"enabled": True})
 
-    assert backend._env(None)["OP_CONFIG_DIR"] == "/tmp/op-config"
+    assert backend._env()["OP_CONFIG_DIR"] == "/tmp/op-config"
 
 
 # A stand-in `op` holding the real CLI's service-account rule: `item get` without a vault query exits 1
@@ -255,9 +257,10 @@ sys.exit(2)
 
 
 @pytest.fixture
-def fake_op_service_account(tmp_path):
+def fake_op_service_account(tmp_path, monkeypatch):
     from agent.vault_backends.onepassword import OnePasswordLoginBackend
 
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
     exe = tmp_path / "op"
     exe.write_text(_FAKE_OP, encoding="utf-8")
     exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
@@ -274,19 +277,20 @@ def test_onepassword_service_account_reads_name_the_items_own_vault(fake_op_serv
     fill = new_backend()  # a fill: get_meta proves handle + origin, then the read reuses that listing
     assert fill.get_meta("op:item-b") is not None
     assert fill.resolve_password("op:item-b") == "dummy-password"
-    assert new_backend().resolve_otp("op:item-a") == "123456"  # a code read on a fresh backend lists once
+    assert new_backend().resolve_otp("op:item-a") == "123456"
     calls = [a[:2] if a[:2] == ["item", "list"] else a for a in map(json.loads, log.read_text(encoding="utf-8-sig").splitlines())]
-    assert calls == [["item", "list"], ["item", "get", "item-b", "--vault", "vault-b", "--fields", "label=password", "--reveal"],
-                     ["item", "list"], ["item", "get", "item-a", "--vault", "vault-a", "--otp"]]
+    assert calls == [["item", "list"]] + [
+        ["item", "get", "item-b", "--vault", "vault-b", "--fields", "label=password", "--reveal"],
+        ["item", "get", "item-a", "--vault", "vault-a", "--otp"]]  # the listing is remembered between tool calls
 
 
 def test_onepassword_service_account_refusals_name_the_real_cause(fake_op_service_account):
     """A handle no listing returned is refused before any secret read, and a token op rejects
-    surfaces op's error rather than an unlock prompt a service account can never satisfy."""
+    says so rather than showing an unlock prompt a service account can never satisfy."""
     new_backend, log = fake_op_service_account
     with pytest.raises(RuntimeError, match="not found"):
         new_backend().resolve_password("op:--help")
     assert new_backend().resolve_otp("op:ghost") is None
     assert all(json.loads(a)[:2] != ["item", "get"] for a in log.read_text(encoding="utf-8-sig").splitlines())
-    with pytest.raises(RuntimeError, match="DecodeSACredentials"):
+    with pytest.raises(RuntimeError, match="did not accept the sign-in"):
         new_backend().resolve_password("op:item-c")

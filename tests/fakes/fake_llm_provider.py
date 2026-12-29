@@ -88,10 +88,13 @@ class Hang:
 
 @dataclass
 class DropMidStream:
-    """Stream ``text[:after_chars]`` then close the socket without a finish chunk."""
+    """Stream ``text[:after_chars]`` then close the socket without a finish chunk. ``tool`` opens a call whose
+    arguments never finish; ``abort`` breaks the transport (short body) instead of ending the stream cleanly."""
 
     text: str = "partial answer that never finishes"
     after_chars: int = 12
+    tool: str | None = None
+    abort: bool = False
 
 
 @dataclass
@@ -365,9 +368,14 @@ def _handler_for(server: FakeLLMServer) -> type[BaseHTTPRequestHandler]:
                 self.close_connection = True
                 return
             if isinstance(resp, DropMidStream):
-                self._start_sse()
+                self._start_sse({"Content-Length": "1000000"} if resp.abort else None)
                 self._sse(_chunk({"role": "assistant", "content": ""}))
                 self._sse(_chunk({"content": resp.text[: resp.after_chars]}))
+                if resp.tool:
+                    self._sse(_chunk({"tool_calls": [{
+                        "index": 0, "id": server.next_tool_call_id(), "type": "function",
+                        "function": {"name": resp.tool, "arguments": '{"todos": [{"id": "1", "content": "'},
+                    }]}))
                 self.wfile.flush()
                 self.close_connection = True
                 return
@@ -416,11 +424,13 @@ def _handler_for(server: FakeLLMServer) -> type[BaseHTTPRequestHandler]:
             self.wfile.flush()
             self.close_connection = True
 
-        def _start_sse(self) -> None:
+        def _start_sse(self, headers: dict[str, str] | None = None) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             self.end_headers()
 
         def _sse(self, payload: dict[str, Any]) -> None:

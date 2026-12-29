@@ -6368,15 +6368,9 @@ def _mk_merge_fake_db(verbatim, repaired, replaced):
     return _FakeDB()
 
 
-def test_prompt_submit_resolves_row_id_swallowed_by_marker_merge(monkeypatch):
-    """#94486 (live-session shape): model-switch markers persist as role=user
-    (#48338), so the just-sent prompt forms a user;user run that
-    repair_message_sequence merges into the FIRST row — the target's _row_id
-    vanishes from the repaired view and truncate_before_row_id fails closed
-    (4018) even though the row is physically present. Identity resolution must
-    read the un-repaired durable transcript, the same discipline the rebind
-    path already applies ('repair can merge a physical user;user pair while
-    preserving only the first row id').
+def test_prompt_submit_resolves_row_id_after_a_marker_run(monkeypatch):
+    """#94486 (live-session shape): model-switch markers persist as role=user (#48338), so the just-sent
+    prompt ends a user;user run. Every row stays its own, and truncate_before_row_id resolves the prompt.
     """
     import contextlib
     import copy
@@ -6401,8 +6395,8 @@ def test_prompt_submit_resolves_row_id_swallowed_by_marker_merge(monkeypatch):
         {"_row_id": 205, "role": "user", "content": "the interrupted prompt"},
     ]
     repaired = copy.deepcopy(verbatim)
-    assert repair_message_sequence(None, repaired) == 1  # the two markers; the prompt stays its own row
-    assert len(repaired) == 4
+    assert repair_message_sequence(None, repaired) == 0
+    assert repaired == verbatim
 
     replaced = []
     fake_db = _mk_merge_fake_db(verbatim, repaired, replaced)
@@ -6455,13 +6449,9 @@ def test_prompt_submit_resolves_row_id_swallowed_by_marker_merge(monkeypatch):
         server._sessions.pop("marker-merge-sid", None)
 
 
-def test_prompt_submit_resolves_row_id_swallowed_by_plain_user_merge(monkeypatch):
-    """Same swallowed-id class with NO display marker: an interrupted turn
-    persists no assistant row, the user's resend lands as a second consecutive
-    plain user row, and repair merges it into the earlier one — the resend's
-    row id is unresolvable on every later rewind/edit. Repair-side address
-    preservation keyed on display_kind cannot reach this shape; reading the
-    un-repaired transcript for identity can.
+def test_prompt_submit_resolves_row_id_of_a_resent_prompt(monkeypatch):
+    """An interrupted turn persists no assistant row, so the resend lands as a second consecutive user row.
+    Resume keeps both, and a later rewind to the resend cuts between them.
     """
     import contextlib
     import copy
@@ -6475,9 +6465,8 @@ def test_prompt_submit_resolves_row_id_swallowed_by_plain_user_merge(monkeypatch
         {"_row_id": 304, "role": "user", "content": "the resent prompt"},
     ]
     repaired = copy.deepcopy(verbatim)
-    assert repair_message_sequence(None, repaired) == 1
-    assert len(repaired) == 3
-    assert repaired[2]["_row_id"] == 303  # merge keeps only the FIRST row id
+    assert repair_message_sequence(None, repaired) == 0
+    assert repaired == verbatim
 
     replaced = []
     fake_db = _mk_merge_fake_db(verbatim, repaired, replaced)
@@ -6486,15 +6475,8 @@ def test_prompt_submit_resolves_row_id_swallowed_by_plain_user_merge(monkeypatch
     def _fake_session_db(_session):
         yield fake_db
 
-    # Production cold resume materializes the live history from the DB with
-    # repair_alternation=True (server._load_resume_transcript), stamps kept:
-    # rows 303/304 collapse into ONE live carrier at 303, so 304 has no live
-    # user ordinal. The un-repaired DB read finds 304 as physical ordinal 2,
-    # but the live list only has user ordinals 0/1 — resolution must map the
-    # DB row onto the repaired live carrier instead of trusting the same
-    # ordinal against a list that cannot have it.
     live = copy.deepcopy(repaired)
-    assert live[2]["_row_id"] == 303
+    assert [m["_row_id"] for m in live[2:]] == [303, 304]
     server._sessions["plain-merge-sid"] = _session(history=list(live))
     monkeypatch.setattr(server, "_session_db", _fake_session_db)
     monkeypatch.setattr(server, "_get_db", lambda: fake_db)
@@ -6519,8 +6501,6 @@ def test_prompt_submit_resolves_row_id_swallowed_by_plain_user_merge(monkeypatch
         err = resp.get("error")
         assert err is None, err
         assert len(replaced) == 1
-        # The cut retains 303: deriving it from the physical durable prefix
-        # keeps the inner row boundary instead of collapsing the pair.
         assert [m.content for m in replaced[0][1]] == [
             "first",
             "reply 1",

@@ -34,9 +34,8 @@ from agent.conversation_compression_codex import _compress_context_via_codex_app
 from agent.native_manual_compaction import has_new_native_compaction_checkpoint, wrap_compress_with_native_manual
 from agent.conversation_compression_deadline import CompressionClock, resolve_context_compression_timeouts
 from agent.conversation_compression_scaffolding import (
-    _SYNTHETIC_USER_FLAGS, _message_text, _strip_stale_todo_snapshot, _strip_stale_todo_snapshot_from_row,
+    _SYNTHETIC_USER_FLAGS, _message_text, _strip_stale_todo_snapshot,
     _todo_snapshot_is_only_content, close_todo_snapshot, is_user_role_scaffolding, pruned_skill_reload_notice,
-    strip_stale_todo_snapshot_from_merge_prefix,
 )
 from agent.conversation_compression_telemetry import (
     _emit_aborted_attempt_telemetry, _emit_blocked_attempt_telemetry, _emit_bypassed_attempt_telemetry,
@@ -2862,7 +2861,7 @@ def _fold_todo_snapshot(agent: Any, compressed: list) -> None:
             if not isinstance(_todo_message, dict) or _todo_message.get("role") != "user":
                 continue
             _todo_content = _todo_message.get("content")
-            _todo_stripped = _strip_stale_todo_snapshot_from_row(_todo_message)
+            _todo_stripped = _strip_stale_todo_snapshot(_todo_content)
             if _todo_stripped == _todo_content:
                 continue
             if _todo_message.get("_todo_snapshot_synthetic") and _todo_snapshot_is_only_content(
@@ -2874,7 +2873,6 @@ def _fold_todo_snapshot(agent: Any, compressed: list) -> None:
                     # assistant rows, so use the normal replay repair to keep metadata consistent.
                     agent._repair_message_sequence(compressed)
             else:
-                strip_stale_todo_snapshot_from_merge_prefix(_todo_message)
                 _replace_message_content(_todo_message, _todo_stripped)
                 # No longer todo-only scaffolding; other synthetic flags stay authoritative and
                 # _is_real_user_message() recomputes provenance from content + flags.

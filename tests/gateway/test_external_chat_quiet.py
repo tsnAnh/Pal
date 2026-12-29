@@ -339,7 +339,7 @@ def test_external_chat_defaults_are_quiet_and_operator_values_still_win(platform
             "busy_ack_enabled": True, "busy_steer_ack_enabled": True, "interim_assistant_messages": True}
     for config in ({"display": loud}, {"display": {"platforms": {platform: loud}}}):
         assert ({key: resolve_display_setting(config, platform, key) for key in loud}
-                == {**loud, "interim_assistant_messages": InterimPolicy.ALL})
+                == {**loud, "interim_assistant_messages": InterimPolicy.NONE})
 
 
 @pytest.mark.asyncio
@@ -552,10 +552,10 @@ async def test_a_turn_with_tool_calls_posts_only_the_final_answer_by_default(mon
     lambda platform: _platform_display(platform, interim_assistant_messages=True),
     lambda platform: {"display": {"interim_assistant_messages": True}},
 ], ids=["platform", "global"])
-async def test_explicit_interim_messages_restore_the_sentence_between_tools(monkeypatch, home, platform, config):
+async def test_an_old_interim_setting_does_not_restore_the_sentence_between_tools(monkeypatch, home, platform, config):
     adapter = await _narrated_turn(monkeypatch, home, platform, config(platform))
 
-    assert _sent(adapter) == [INTERIM, FINAL]
+    assert _sent(adapter) == [FINAL]
 
 
 @pytest.mark.asyncio

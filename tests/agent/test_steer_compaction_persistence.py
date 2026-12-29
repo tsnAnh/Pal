@@ -50,14 +50,13 @@ def test_flushed_steer_keeps_one_display_identity_across_compactions(tmp_path):
     ]
 
 
-@pytest.mark.parametrize("earlier, rows_after_repair", [
-    ({"role": "user", "content": "[System: The active model for this chat has changed to haiku.]",
-      "display_kind": "model_switch"}, 2),
-    ({"role": "user", "content": "an earlier unanswered ask"}, 1),
+@pytest.mark.parametrize("earlier", [
+    {"role": "user", "content": "[System: The active model for this chat has changed to haiku.]",
+     "display_kind": "model_switch"},
+    {"role": "user", "content": "an earlier unanswered ask"},
 ], ids=["model-switch-marker", "unanswered-typed-message"])
-def test_steer_after_model_switch_keeps_correction_through_repair_and_flush(tmp_path, earlier, rows_after_repair):
-    """#132165, the full sequence: a row precedes the opening prompt (a model-switch marker stays apart;
-    a typed message merges, so no exact match for the prompt survives), a mid-turn steer
+def test_steer_after_model_switch_keeps_correction_through_repair_and_flush(tmp_path, earlier):
+    """#132165, the full sequence: a row precedes the opening prompt and stays apart, a mid-turn steer
     row lands after a tool result, and the persist override is flushed. The correction must be
     stored as the steer row's content, not displaced by the opening prompt."""
     from agent.turn_context import _reset_per_turn_agent_state
@@ -88,7 +87,7 @@ def test_steer_after_model_switch_keeps_correction_through_repair_and_flush(tmp_
         agent, messages=messages, api_call_count=1, user_message=prompt, current_turn_user_idx=1,
     )
     messages = prep.messages
-    assert len(messages) == rows_after_repair
+    assert [m["content"] for m in messages] == [earlier["content"], prompt]
     messages += [
         {"role": "assistant", "content": "", "tool_calls": [
             {"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}]},

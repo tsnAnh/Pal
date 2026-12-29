@@ -105,10 +105,6 @@ struct DiscordThreadDetail: View {
                 String(localized: "Tool progress"), isOn: flag(\.outputs.toolProgress), accessibilityIdentifier: "discordThreadsToolProgress"
             )
             PalHairline()
-            SettingsRow.toggle(
-                String(localized: "Thinking-out-loud messages"), isOn: flag(\.outputs.interim), accessibilityIdentifier: "discordThreadsInterim"
-            )
-            PalHairline()
             SettingsRow.toggle(String(localized: "Status updates"), isOn: flag(\.outputs.status), accessibilityIdentifier: "discordThreadsStatus")
             PalHairline()
             SettingsRow.toggle(String(localized: "Warnings"), isOn: flag(\.outputs.warnings), accessibilityIdentifier: "discordThreadsWarnings")

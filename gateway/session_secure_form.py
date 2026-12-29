@@ -53,7 +53,7 @@ class SecureFormStore:
             self.events.publish(session_id, dict(prompt), event_type="form.request")
         return entry
 
-    def _settle(self, entry: PendingForm, status: str, handles: dict | None = None) -> bool:
+    def _settle(self, entry: PendingForm, status: str, handles: dict | None = None, note: str = "") -> bool:
         with self.events.lock:
             if self.pending.get(entry.form_id) is not entry:
                 return False
@@ -61,7 +61,8 @@ class SecureFormStore:
             self.settled[entry.form_id] = status
             while len(self.settled) > _REMEMBERED_SETTLED:
                 del self.settled[next(iter(self.settled))]
-            entry.outcome = {"status": status, "form_id": entry.form_id, "handles": dict(handles or {})}
+            entry.outcome = {"status": status, "form_id": entry.form_id, "handles": dict(handles or {}),
+                             **({"message": note} if note else {})}
             self.events.publish(entry.session_id, {"prompt_id": entry.form_id, "execution_generation": entry.generation,
                                                    "status": status}, event_type="form.settled")
         entry.event.set()
@@ -129,17 +130,18 @@ class SecureFormStore:
             except FormRejected:
                 return {"status": "failed"}
             entry.submitting = True
-        handles = None
+        committed = None
         try:
-            handles = await asyncio.to_thread(commit, writes)
+            committed = await asyncio.to_thread(commit, writes)
         except VaultWriteFailed:
             pass
         finally:
             del writes, values
             with self.events.lock:
                 entry.submitting = False
-        if handles is None:
+        if committed is None:
             return {"status": "failed"}
-        if not self._settle(entry, "submitted", handles):
+        if not self._settle(entry, "submitted", committed.handles, committed.note):
             return {"status": "already_resolved"}
-        return {"status": "submitted", "handles": handles}
+        return {"status": "submitted", "handles": committed.handles,
+                **({"message": committed.note} if committed.note else {})}

@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from agent.compaction_events import publish_micro
 from agent.context_compressor_telemetry import _safe_int
 from agent.conversation_compression_scaffolding import is_user_role_scaffolding
-from session_rules.turns import _content_text_for_contains, joins_notice_to_typed, record_absorbed_message
+from session_rules.turns import _content_text_for_contains
 from agent.message_metadata import data_use_requirement, stamp_data_use, typed_ask_text
 from agent.model_metadata import estimate_messages_tokens_rough, estimate_tokens_rough
 
@@ -510,7 +510,7 @@ class MicroCompactionMixin:
         self, messages: list[dict[str, Any]], splice_start: int, splice_end: int, supersede: bool = True,
     ) -> list[dict[str, Any]]:
         """Replace *messages[splice_start:splice_end]* with an assistant-role summary marker.
-        Merges user turns left adjacent by a superseded marker so the result is alternation-valid."""
+        User turns left adjacent by a superseded marker stay separate rows."""
         cc = _cc()
         summary_text = self._micro_compact_rolling_summary
         if not summary_text.strip():
@@ -533,7 +533,7 @@ class MicroCompactionMixin:
         # it has MICRO_COMPACT_MARKER_KEY (provably absorbed); a batch marker holds MORE history.
         stale = [i for i, m in enumerate(result) if _is_micro_marker(m)][:-1] if supersede else []
         if stale:
-            result = self._merge_adjacent_user_turns([m for i, m in enumerate(result) if i not in stale])
+            result = [m for i, m in enumerate(result) if i not in stale]
 
         # Deliberately no _strip_persistence_markers: micro archives in place under the same session
         # id, so stamps stay accurate and a failed archive keeps the append-only flush idempotent.
@@ -544,36 +544,3 @@ class MicroCompactionMixin:
         """Assemble the marker content wrapper around *summary_text*."""
         cc = _cc()
         return f"{cc.SUMMARY_PREFIX}\n\n{cc.HISTORICAL_TASK_HEADING}\n{summary_text.strip()}\n\n{cc._SUMMARY_END_MARKER}"
-
-    def _merge_adjacent_user_turns(self, result: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Merge consecutive plain-text real user turns left by a supersede. Same ``\\n\\n`` join as
-        ``repair_message_sequence`` pass 2, done here so the marker and cursor are never collateral
-        damage of the downstream repair. Lists untouched."""
-        from session_rules.turns import drop_stale_api_content
-
-        def _plain_user(m: Any) -> bool:
-            return (
-                isinstance(m, dict) and m.get("role") == "user" and not _is_summary_marker(m)
-                and isinstance(m.get("content"), str)
-            )
-
-        merged: list[dict[str, Any]] = []
-        for msg in result:
-            prev = merged[-1] if merged else None
-            if prev is not None and _plain_user(msg) and _plain_user(prev) and not joins_notice_to_typed(prev, msg):
-                prev["content"] = "\n\n".join(c for c in (prev["content"], msg["content"]) if c)
-                drop_stale_api_content(prev)  # merged content invalidates the api_content sidecar
-                # The originals stay in display history as compacted rows; showing the join too
-                # would paint every merged input twice on resume.
-                prev["display_metadata"] = {**(prev.get("display_metadata") or {}),
-                                            _cc().MODEL_ONLY_DISPLAY_METADATA_KEY: True}
-                # The merge rewrites a live dict that may carry _db_persisted: pop the stamp
-                # and flag the finalizer to invalidate the bounded flush-scan cursor, or the
-                # merged text is identity-skipped and never reaches state.db. Same contract
-                # as the defrag rewrite site above.
-                prev.pop(_cc()._DB_PERSISTED_MARKER, None)
-                self._flush_scan_cursor_invalidated = True
-                record_absorbed_message(prev, msg)  # merge witness: prev keeps its uid, records msg's
-            else:
-                merged.append(msg)
-        return merged

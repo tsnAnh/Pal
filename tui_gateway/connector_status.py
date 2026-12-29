@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from agent.vault_backends import onepassword_connection
 from tui_gateway.contracts.connectors import ConnectorCatalogStatus
 
 
@@ -19,6 +20,11 @@ def catalog_status(entry, accounts: list[dict], servers: Mapping[str, dict]) -> 
     from hermes_cli.pal_connectors import ConnectionMethod
     from tui_gateway.mcp_account_rpc import aggregate_status
 
+    if entry.method is ConnectionMethod.SERVICE_ACCOUNT:
+        connection = onepassword_connection.load()
+        if connection is None:
+            return ConnectorCatalogStatus.not_connected
+        return ConnectorCatalogStatus.needs_reconnect if connection.rejected else ConnectorCatalogStatus.connected
     if entry.method is ConnectionMethod.OAUTH_CLIENT:
         from tui_gateway.oauth_client_rpc import oauth_client_status
         status = oauth_client_status(entry, servers)

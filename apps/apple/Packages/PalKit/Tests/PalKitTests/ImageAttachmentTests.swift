@@ -84,6 +84,89 @@ struct MessageImagesTests {
     }
 }
 
+@Suite("Image data that cannot be drawn")
+struct HiddenImageDataTests {
+    static let blob = Data((0..<900).map { UInt8(($0 &* 7) % 251) }).base64EncodedString()
+    static let path = "/h/cache/images/img_made_up.jpg"
+
+    private func carriesNoData(_ text: String) -> Bool {
+        !text.contains("base64") && !text.contains(String(Self.blob.prefix(40)))
+    }
+
+    @Test("text glued to the end of the data is hidden with the data, and the photo placeholder stays")
+    func gluedText() {
+        let content = MessageImages.extract(from: "what is this?\ndata:image/png;base64,\(Self.blob)see the note", role: .user)
+        #expect(content.text == "what is this?")
+        #expect(content.images.count == 1)
+    }
+
+    @Test("a cut data string is hidden in a user message and in a bot message")
+    func cutData() {
+        let cut = String(Self.blob.dropLast(3))
+        let user = MessageImages.extract(from: "data:image/jpeg;base64,\(cut)", role: .user)
+        #expect(user.text.isEmpty)
+        #expect(user.images.count == 1)
+        let bot = MessageImages.extract(from: "Here it is\ndata:image/jpeg;base64,\(cut)\nAnything else?", role: .assistant)
+        #expect(bot.text == "Here it is\nAnything else?")
+        #expect(bot.images.count == 1)
+    }
+
+    @Test("a bot message with undrawable data and a named photo shows the photo once")
+    func botWithPath() {
+        let content = MessageImages.extract(from: "Done\nMEDIA:\(Self.path)\ndata:image/png;base64,\(Self.blob)tail", role: .assistant)
+        #expect(content.text == "Done")
+        #expect(content.images.map(\.name) == ["img_made_up.jpg"])
+    }
+
+    @Test("two photos keep their two names and the typed words")
+    func twoPhotos() {
+        let second = "/h/cache/images/img_second.jpg"
+        let reversed = String(Self.blob.reversed())
+        let text = "compare\n[Image attached at: \(Self.path)]\ndata:image/jpeg;base64,\(Self.blob)one\n"
+            + "[Image attached at: \(second)]\ndata:image/jpeg;base64,\(reversed)two\nwhich is sharper?"
+        let content = MessageImages.extract(from: text, role: .user)
+        #expect(content.text == "compare\nwhich is sharper?")
+        #expect(content.images.map(\.name) == ["img_made_up.jpg", "img_second.jpg"])
+    }
+
+    @Test("two undrawable strings with no other source give two placeholders")
+    func twoWithoutSource() {
+        let other = String(Self.blob.reversed())
+        let content = MessageImages.extract(from: "data:image/png;base64,\(Self.blob)a\ndata:image/png;base64,\(other)b", role: .user)
+        #expect(content.text.isEmpty)
+        #expect(content.images.count == 2)
+    }
+
+    @Test("replay of a stored row: path line, image data, a glued note and typed words")
+    func replayedRow() {
+        let text = "[Image attached at: \(Self.path)]\ndata:image/jpeg;base64,\(Self.blob)Please keep it short\nwhat breed is this?"
+        let content = MessageImages.extract(from: text, role: .user)
+        #expect(content.text == "what breed is this?")
+        #expect(content.images.map(\.name) == ["img_made_up.jpg"])
+        #expect(carriesNoData(content.text))
+        let sameLine = MessageImages.extract(from: "[Image attached at: \(Self.path)]data:image/jpeg;base64,\(Self.blob)Please keep it short", role: .user)
+        #expect(sameLine.text.isEmpty)
+        #expect(sameLine.images.map(\.name) == ["img_made_up.jpg"])
+    }
+
+    @Test("a short data:image example typed about code stays visible")
+    func shortExample() {
+        let typed = "In CSS write url(data:image/png;base64,iVBORw0KGgo=) for the icon\ndata:image/png;base64,QUJD is only a sample"
+        let content = MessageImages.extract(from: typed, role: .user)
+        #expect(content.text == typed)
+        #expect(content.images.isEmpty)
+        #expect(MessageImages.extract(from: typed, role: .assistant).text == typed)
+    }
+
+    @Test("hiding works on a multi megabyte string without a slow pass")
+    func largeString() {
+        let big = String(repeating: Self.blob, count: 4000)
+        let content = MessageImages.extract(from: "hi\ndata:image/png;base64,\(big)glued", role: .user)
+        #expect(content.text == "hi")
+        #expect(content.images.count == 1)
+    }
+}
+
 @Suite("Failed image loads")
 struct ImageLoadFailureTests {
     @Test("the placeholder message carries the reason")

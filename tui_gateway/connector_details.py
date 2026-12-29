@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from tools.mcp_action_gate import ActionPolicy
 from tools.mcp_connector_policy import (
     ALL_TOOLS, GROUP_NEVER, GROUP_TOOL, GROUP_WRITE, GROUPS, MODES, OFF, POLICY_KEY, group_of, parse, with_mode)
+from tui_gateway import onepassword_connector as onepassword
 from tui_gateway.contracts.connectors import (
     ConnectorDetailsPolicy, ConnectorDetailsPolicySetResult, ConnectorDetailsResult, ConnectorDetailsSkill,
     ConnectorDetailsTool, ConnectorErrorReason)
@@ -84,6 +85,8 @@ def _skills(slug: str) -> list[ConnectorDetailsSkill]:
 
 
 def details(slug: str) -> ConnectorDetailsResult:
+    if slug == onepassword.SLUG:
+        return onepassword.details()
     connector = _connector(slug)
     tools = connector.tools()
     rows = sorted((ConnectorDetailsTool(name=name, title=humanize(name, slug), description=description,
@@ -102,6 +105,11 @@ def _invalid(message: str) -> DetailsRpcError:
 def set_mode(slug: str, group: str, mode: str) -> ConnectorDetailsPolicySetResult:
     from hermes_cli.mcp_accounts import update_template
 
+    if slug == onepassword.SLUG:
+        try:
+            return ConnectorDetailsPolicySetResult(ok=True, policy=onepassword.set_mode(group, mode))
+        except onepassword.OnePasswordRpcError as exc:
+            raise DetailsRpcError(exc.code, exc.reason, exc.message) from None
     connector = _connector(slug)
     if group == GROUP_NEVER:
         raise _invalid("Steps that are never allowed have no setting.")

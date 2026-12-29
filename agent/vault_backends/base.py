@@ -26,11 +26,21 @@ class UnlockRequired(Exception):
         self.backend = backend
 
 
+class VaultSourceError(RuntimeError):
+    """A manager could not answer. The message is fixed plain text for people, never the CLI's own output."""
+
+    def __init__(self, error_type: str, message: str):
+        super().__init__(message)
+        self.error_type = error_type
+
+
 class LoginBackend(ABC):
     name: str                # config key: local | onepassword | bitwarden
     display_name: str        # user-facing
     prefix: str              # handle prefix ("vault_", "op:", "bw:")
     needs_unlock: bool = False
+    # False: the apps never offer the master password, only a terminal does; a bot reads "needs permission".
+    master_password_in_app: bool = True
 
     def owns(self, handle: str) -> bool:
         return handle.startswith(self.prefix)
@@ -42,6 +52,17 @@ class LoginBackend(ABC):
         """Optional profile-exclusive context, entered after the origin pre-check: covers the in-context
         metadata re-check, secret resolution and the CDP write."""
         return nullcontext()
+
+    def blocked(self) -> Optional[VaultSourceError]:
+        """Why this backend may not be used to sign in now (its access is broken or the owner turned it off)."""
+        return None
+
+    # The owner's auto / ask / off choice for a fill or a code, and for saving a new login here.
+    fill_mode: str = "auto"
+    save_mode: str = "off"
+
+    def save_login(self, label: str, secret: dict[str, str], origin: str) -> VaultItemMeta:
+        raise NotImplementedError
 
     @abstractmethod
     def list_items(self) -> list[VaultItemMeta]:
