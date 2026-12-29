@@ -938,9 +938,9 @@ def _wait_for_launchd_service_pid(
 
 def _stop_for_relaunch(pid: int, born: int | None, *, interrupt: bool) -> Literal["exited", "pending", "stuck"]:
     if interrupt:
-        from hermes_cli.update_cmd_force_stop import stop_gateway_now
+        from hermes_cli.update_cmd_force_stop import end_gateway_now
         print(f"→ Stopping gateway (PID {pid}) now, interrupting its live work...")
-        if stop_gateway_now(pid, _gw().get_hermes_home()):
+        if end_gateway_now(pid, _gw().get_hermes_home()):
             return "exited"
         print("⚠ Gateway did not stop when asked — forcing launchd restart")
         return "stuck"
