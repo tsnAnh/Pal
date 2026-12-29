@@ -10,13 +10,13 @@ import Testing
 
 @testable import Pal
 
-private struct NoNetwork: HTTPTransport {
+private struct SetupRouteNoNetwork: HTTPTransport {
     func send(_ request: URLRequest) async throws -> HTTPResult { throw URLError(.cannotConnectToHost) }
 }
 
 private let bot = "setup-route-tests"
 
-private func catalogApp(_ slug: String, _ method: PalCatalogEntry.Method, status: PalCatalogEntry.Status = .notConnected) -> ConnectApp {
+func setupRouteApp(_ slug: String, _ method: PalCatalogEntry.Method, status: PalCatalogEntry.Status = .notConnected) -> ConnectApp {
     let entry = PalCatalogEntry(slug: slug, name: slug.capitalized, method: method, status: status)
     return ConnectApp(
         id: "connector:\(slug)", name: entry.name, summary: "", category: "Other", source: .catalog(entry),
@@ -25,10 +25,10 @@ private func catalogApp(_ slug: String, _ method: PalCatalogEntry.Method, status
 }
 
 @MainActor
-private func makeModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
+func setupRouteModel(_ apps: [ConnectApp]) throws -> ConnectAppsModel {
     let root = FileManager.default.temporaryDirectory.appending(path: "\(bot)-\(UUID().uuidString)", directoryHint: .isDirectory)
     let identity = DeviceIdentity(deviceID: "0B7F3F2E-5A4B-4E5E-9D1C-1F2E3D4C5B6A", formFactor: .phone, appVersion: "0.1.0 (1)")
-    let transport = NoNetwork()
+    let transport = SetupRouteNoNetwork()
     let connection = ConnectionModel(
         auth: try AuthSession(store: InMemoryCredentialStore(), transport: transport),
         transport: transport,
@@ -68,8 +68,20 @@ struct ConnectorSetupRouteTests {
         #expect(router.appsRequest.setup == nil)
     }
 
+    #if os(macOS)
+    @Test func theSettingsWindowIsHandedTheAppAndItsPendingSetup() {
+        let router = AppRouter()
+        let shell = MacShell(defaults: UserDefaults(suiteName: "setup-route-\(UUID().uuidString)") ?? .standard)
+        router.openAppSetup(profile: "helper", service: "canva")
+        shell.followSettingsRequest(of: router)
+        #expect(shell.settingsPage == SettingsDestination.apps.macPage)
+        #expect(shell.appsRequest == router.appsRequest)
+        #expect(shell.appsRequest.setup?.isPending == true)
+    }
+    #endif
+
     @Test func aBrowserSignInAppStartsItsSignInOnceInsteadOfStoppingOnItsPage() async throws {
-        let model = try makeModel([catalogApp("notion", .mcpOAuth)])
+        let model = try setupRouteModel([setupRouteApp("notion", .mcpOAuth)])
         let setup = AppsSetupRequest()
         model.land(on: "connector:notion", setup: setup)
         await settle { model.mcpSignIn != nil }
@@ -83,20 +95,20 @@ struct ConnectorSetupRouteTests {
     }
 
     @Test func aBotTokenAppOpensItsStepFlow() async throws {
-        let model = try makeModel([catalogApp("discord", .botTokenStdio)])
+        let model = try setupRouteModel([setupRouteApp("discord", .botTokenStdio)])
         model.land(on: "connector:discord", setup: AppsSetupRequest())
         await settle { model.discordFlow != nil }
         #expect(model.discordFlow?.app.id == "connector:discord")
     }
 
     @Test func anAppWithAGuidedClientSetupOpensThatGuide() throws {
-        let model = try makeModel([catalogApp("canva", .oauthClient)])
+        let model = try setupRouteModel([setupRouteApp("canva", .oauthClient)])
         model.land(on: "connector:canva", setup: AppsSetupRequest())
         #expect(model.ownerSetup != nil)
     }
 
     @Test func anAppThatIsAlreadyConnectedIsNeverOfferedForDisconnect() async throws {
-        let model = try makeModel([catalogApp("notion", .mcpOAuth, status: .connected)])
+        let model = try setupRouteModel([setupRouteApp("notion", .mcpOAuth, status: .connected)])
         model.land(on: "connector:notion", setup: AppsSetupRequest())
         await settle { model.mcpSignIn != nil || model.disconnectTarget != nil }
         #expect(model.disconnectTarget == nil)

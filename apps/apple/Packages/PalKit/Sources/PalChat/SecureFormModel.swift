@@ -178,6 +178,21 @@ public final class SecureFormModel {
         phase = .error(String(localized: "Couldn't cancel. Check your connection and try again."))
     }
 
+    public func decide(
+        _ decision: ConnectorDecision,
+        answer: @MainActor (ConnectorDecision) async throws -> ConnectorAnswerStatus,
+        connect: @MainActor (String) -> Void
+    ) async {
+        guard beginDecision() else { return }
+        do {
+            let status = try await answer(decision)
+            finishDecision(status)
+            if status == .notConnected, let service = request.service { connect(service) }
+        } catch {
+            decisionThrew()
+        }
+    }
+
     public func beginDecision() -> Bool {
         guard kind == .permission, phase.acceptsInput else { return false }
         phase = .sending

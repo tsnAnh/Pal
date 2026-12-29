@@ -128,8 +128,7 @@ struct MacSettingsOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(of: router.settingsWindowRequests) {
-            if let destination = router.settingsDestination { shell.openSettings(destination) }
-            if router.settingsDestination == .apps { shell.appsRequest = router.appsRequest }
+            shell.followSettingsRequest(of: router)
             openWindow(id: MacSettingsWindow.sceneID)
         }
     }

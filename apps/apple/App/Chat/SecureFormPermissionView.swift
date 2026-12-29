@@ -43,7 +43,7 @@ struct SecureFormPermissionView: View {
     let form: SecureFormModel
     let botName: String
     let botProfile: String?
-    let answer: (ConnectorDecision) async throws -> ConnectorAnswerStatus
+    let answer: @MainActor (ConnectorDecision) async throws -> ConnectorAnswerStatus
 
     @Environment(\.openBotApps) private var openApps
 
@@ -62,15 +62,8 @@ struct SecureFormPermissionView: View {
     }
 
     private func decide(_ decision: ConnectorDecision) {
-        guard form.beginDecision() else { return }
         Task {
-            do {
-                let status = try await answer(decision)
-                form.finishDecision(status)
-                if status == .notConnected, let service = form.request.service { openApps(botProfile, service) }
-            } catch {
-                form.decisionThrew()
-            }
+            await form.decide(decision, answer: answer) { openApps(botProfile, $0) }
         }
     }
 }
