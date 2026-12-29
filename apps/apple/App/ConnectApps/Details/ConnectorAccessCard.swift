@@ -13,6 +13,11 @@ struct ConnectorAccessCard: View {
         _model = LazyState { ConnectorGrantsModel(service: parent.access, connector: connector) }
     }
 
+    init(parent: ConnectAppsModel, connector: String, service: ConnectorAccessService) {
+        self.parent = parent
+        _model = LazyState { ConnectorGrantsModel(service: service, connector: connector) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let grants = model.grants { section(grants) }
