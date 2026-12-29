@@ -23,7 +23,7 @@ def test_user_restart_never_reads_the_system_unit(tmp_path, monkeypatch):
     monkeypatch.setattr(status, "get_running_pid", lambda **kw: 5151)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
     seen = []
-    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid: seen.append((system, pid)))
+    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid, **k: seen.append((system, pid)))
 
     gw.systemd_restart(system=False)
 
