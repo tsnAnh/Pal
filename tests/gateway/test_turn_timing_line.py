@@ -10,7 +10,7 @@ import logging
 import os
 import re
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -35,6 +35,7 @@ async def test_a_streamed_gateway_turn_logs_its_hops_in_order(monkeypatch, caplo
     home = Path(os.environ["HERMES_HOME"])
     authority = MagicMock()
     authority.sessions = {"sid": MagicMock()}
+    authority.persistence.aio.admissions.list = AsyncMock(return_value=[])
     authority.db.get_session.return_value = {"runtime_generation": 1}
     authority.publish_execution.return_value = True
     source = SessionSource(platform=Platform.LOCAL, chat_id="sid", user_id="u", chat_type="dm")

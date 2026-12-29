@@ -43,17 +43,17 @@ class MovedTurn:
 
 def blocks_move(agent: Any) -> Optional[MoveRefused]:
     """Why this turn cannot move now, read without a lock; None when a move is worth trying."""
-    if getattr(agent, "api_mode", None) == "codex_app_server":
+    if agent.api_mode == "codex_app_server":
         return MoveRefused("its provider process owns the conversation")
-    if getattr(agent, "_persist_disabled", False) or agent_interface(agent) is None:
+    if agent._persist_disabled or agent_interface(agent) is None:
         return MoveRefused("its session is not stored by this gateway")
-    if getattr(agent, "_interrupt_requested", False):
+    if agent._interrupt_requested:
         return MoveRefused("it is stopping")
     if vars(agent).get("_compression_commit_fence_stack"):
         return MoveRefused("its context is being compressed", retry=True)
     if agent._active_turn_lease is None:
         return MoveRefused("it has not started", retry=True)
-    if getattr(agent, "_executing_tools", False):
+    if agent._executing_tools:
         return None
     if is_writing_text(agent):
         return MoveRefused("it is writing its answer", retry=True)
@@ -82,14 +82,14 @@ def _closing_rows(messages: list, job_id: str) -> list[NewMessage]:
 
 
 def _is_current_list(agent: Any, messages: list) -> bool:
-    flushed = getattr(agent, "_db_flush_scan_prefix", None)
+    flushed = agent._db_flush_scan_prefix
     return not flushed or (len(messages) >= len(flushed) and messages[len(flushed) - 1] is flushed[-1])
 
 
 def _bind_compressor(agent: Any) -> None:
     from agent.conversation_compression import context_engine_persistence, context_engine_session_db
-    engine = getattr(agent, "context_compressor", None)
-    if engine is None or not hasattr(engine, "bind_session_state"):
+    engine = agent.context_compressor
+    if not hasattr(engine, "bind_session_state"):
         return
     try:
         engine.bind_session_state(context_engine_session_db(agent, agent._session_db), agent.session_id,
@@ -122,7 +122,7 @@ def _move_locked(agent, messages, lease, *, session_id, job_id, subagent_id):
     holder = lease.holder
     guard = {"turn_lease_holder": holder, "turn_lease_ttl_seconds": LEASE_TTL_SECONDS}
     live = [m for m in messages if isinstance(m, dict) and not _is_ephemeral_scaffolding(m)]
-    index = getattr(agent, "_persist_user_message_idx", None)
+    index = agent._persist_user_message_idx
     asked = messages[index] if isinstance(index, int) and 0 <= index < len(messages) else None
     rows = [_db_flush_row(agent, {k: v for k, v in m.items() if k not in _CHAT_ROW_FIELDS}, m is asked) for m in live]
     try:

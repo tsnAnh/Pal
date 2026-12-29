@@ -123,7 +123,7 @@ async def test_work_no_person_started_gives_way_too(monkeypatch, tmp_path, platf
 async def test_a_message_sent_right_after_another_is_answered_at_once(monkeypatch, tmp_path, platform):
     async with busy_chat(monkeypatch, tmp_path, platform) as chat:
         await chat.say("work alpha")
-        await async_wait_until(lambda: chat.authority.executing, interval=0.001, what="the first message's turn to begin")
+        await async_wait_until(chat.begun, interval=0.001, what="the first message's turn to begin")
         await chat.say("how are you")
         await chat.reply("re: how are you")
         assert len(chat.moved()) == 1

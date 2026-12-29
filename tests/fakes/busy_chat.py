@@ -218,6 +218,10 @@ class BusyChat:
                          or process_registry.completion_queue.qsize() or background.active_count()),
             timeout=30, what="a quiet chat")
 
+    def begun(self):
+        """The first message's turn is fixed: a later message is no longer joined to it."""
+        return self.authority.executing
+
     def writing(self):
         return any(state.turn.agent is not None and is_writing_text(state.turn.agent)
                    for state in self.runner._sessions.values())
@@ -282,6 +286,9 @@ class PalChat(BusyChat):
             "session_id": self.session_id(), "submission_id": f"s{self.message_ids}", "text": text}})
         assert "error" not in answer, answer
         return at
+
+    def begun(self):
+        return any(state.turn.mover is not None for state in self.runner._sessions.values())
 
     def session_id(self):
         return self.chat.session_id

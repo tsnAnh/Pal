@@ -492,6 +492,8 @@ def _db_flush_failed(agent, e: Exception, batch_rows: list[dict[str, Any]], adop
 class SessionPersistenceMixin:
     """Session DB flush and trajectory persistence (see module docstring)."""
 
+    _db_flush_scan_prefix: list[dict] | None = None  # the transcript as of the last completed flush
+
     def _apply_persist_user_message_override(self, messages: list[dict]) -> None:
         """Rewrite the current-turn user message in place: some paths send an API-only variant that must not
         leak into transcripts or resumed history."""
