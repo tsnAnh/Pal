@@ -120,7 +120,6 @@ def test_resume_predicate_covers_results_not_diagnostics():
     assert completion_resumes_parent({'type': 'completion', 'exit_code': 0})
     assert not completion_resumes_parent({'type': 'async_delegation', 'task_failure_notice': True})
     assert not completion_resumes_parent({'type': 'async_delegation', 'role': 'cron_run'})
-    assert completion_resumes_parent({'type': 'async_delegation', 'role': 'cron_run', '_sibling_resumes': True})
     for kind in ('watch_match', 'watch_disabled', 'heartbeat', 'cron'):
         assert not completion_resumes_parent({'type': kind})
 

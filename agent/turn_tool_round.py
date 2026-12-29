@@ -17,6 +17,7 @@ from agent.message_metadata import append_message
 from agent.message_sanitization import normalize_provider_tool_call_ids
 from session_rules.turns import coalesce_tool_call_id
 from agent.turn_preflight import compress_after_tool_results
+from agent.subagents.browser_turn import wait_for_browser
 from agent.turn_tool_validation import validate_tool_calls
 
 logger = logging.getLogger("agent.conversation_loop")
@@ -43,6 +44,15 @@ class ToolRoundVerdict:
     truncated_tool_call_retries: Any
     current_turn_user_idx: Any
     result: Optional[dict[str, Any]] = None
+
+
+def _background_delegations(agent: Any, tool_calls: list) -> bool:
+    """Whether this round's ``delegate_task`` calls detach: the running-job line bounds those, so none is dropped.
+    A joined call runs inside the turn and keeps the per-turn cap."""
+    if not any(tc.function.name == "delegate_task" for tc in tool_calls):
+        return False
+    from agent.subagents.batch import delegations_detach
+    return delegations_detach(agent)
 
 
 def run_tool_round(
@@ -95,7 +105,8 @@ def run_tool_round(
     # Post-call guardrails. A dropped call gets no result, so it must leave the native
     # replay sidecars too (before id normalization, while their ids still match).
     emitted = assistant_message.tool_calls
-    assistant_message.tool_calls = agent._deduplicate_tool_calls(agent._cap_delegate_task_calls(emitted))
+    assistant_message.tool_calls = agent._deduplicate_tool_calls(
+        emitted if _background_delegations(agent, emitted) else agent._cap_delegate_task_calls(emitted))
     if provider_data and len(assistant_message.tool_calls) < len(emitted):
         prune_native_tool_blocks(provider_data, emitted, assistant_message.tool_calls)
     # Filtering can turn a mixed batch into an all-provider one; re-check the final batch
@@ -177,6 +188,7 @@ def run_tool_round(
     from agent.prepared_compaction import maybe_prepare
     maybe_prepare(agent, messages, origin="tool-batch")
 
+    wait_for_browser(agent, assistant_message.tool_calls)
     agent._execute_tool_calls(assistant_message, messages, effective_task_id, api_call_count)
     from hermes_cli.observability.shared_metrics_harness import finish_tool_round
 

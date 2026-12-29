@@ -14,7 +14,7 @@ import contextvars
 import json
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -80,11 +80,18 @@ def _stand_in_parent(runner: Any, db: Any, record: dict[str, Any], source: Any, 
 
 def _continue_as_parent(runner: Any, db: Any, record: dict[str, Any], unit: dict[str, Any], route: dict[str, str],
                         message: str) -> dict[str, Any]:
+    from agent.subagents.continuation import continue_subagent
+    return act_as_parent(runner, db, record, unit, route, lambda parent: continue_subagent(
+        record["subagent_id"], message, parent, background=True, auto=True))
+
+
+def act_as_parent(runner: Any, db: Any, record: dict[str, Any], unit: dict[str, Any], route: dict[str, str],
+                  act: Callable[[Any], str]) -> dict[str, Any]:
+    """The tool result of *act* on a stand-in for the parent conversation of ledger row *unit*."""
     from gateway.session_authorities import active_authority
     from gateway.session_local_recovery import restore_completion_route
     from gateway.session_policy import policy_for_source, policy_scope
     from agent.subagents.auto_resume import STAND_IN_FAILED
-    from agent.subagents.continuation import continue_subagent
     try:
         # As a completion's delivery does: boot leaves an automatically ended local parent unrestored, and without
         # its frozen policy the stand-in would run on the launch route.
@@ -97,17 +104,22 @@ def _continue_as_parent(runner: Any, db: Any, record: dict[str, Any], unit: dict
         try:
             parent = _stand_in_parent(runner, db, record, source, route, policy)
         except Exception as exc:  # health: allow BLE001 -- as above
-            logger.warning("automatic resume of %s: no stand-in parent", record["subagent_id"], exc_info=True)
+            logger.warning("no stand-in parent for %s", record["subagent_id"], exc_info=True)
             return {"error": f"{STAND_IN_FAILED}: {type(exc).__name__}: {exc}"}
         try:
-            return json.loads(continue_subagent(record["subagent_id"], message, parent, background=True, auto=True))
+            return json.loads(act(parent))
         finally:
             parent.release_clients()
 
 
 def _start_continue(runner: Any, record: dict[str, Any], unit: dict[str, Any], message: str) -> Optional[str]:
-    """Continue one claimed child; None once it is dispatched, else the refusal text. Runs on a worker thread in the
-    profile's scope, inside a fresh context so the parent's routing binding never leaks into another task."""
+    """Continue one claimed child; None once it is dispatched, else the refusal text."""
+    return start_on_route(unit, lambda db, route: _continue_as_parent(runner, db, record, unit, route, message))
+
+
+def start_on_route(unit: dict[str, Any], start: Callable[[Any, dict[str, str]], dict[str, Any]]) -> Optional[str]:
+    """Run *start* with the parent conversation's routing bound; None once it dispatched, else the refusal text. Runs
+    on a worker thread in the profile's scope, inside a fresh context so the binding never leaks into another task."""
     from gateway.session_context import reset_session_vars, set_session_vars
     from persistence_assembly import open_persistence, profile_scope
     reset_session_vars()
@@ -115,10 +127,10 @@ def _start_continue(runner: Any, record: dict[str, Any], unit: dict[str, Any], m
     # An api_server parent has no push channel: its result is persisted for its next request, as at dispatch.
     set_session_vars(**route, async_delivery=not unit.get("origin_session_id"), cron_session="")
     with open_persistence(profile_scope()) as db:  # the bound profile's store, never the launch profile's
-        out = _continue_as_parent(runner, db, record, unit, route, message)
+        out = start(db, route)
     if out.get("status") == "dispatched":
         return None
-    return str(out.get("error") or out.get("note") or "the continue returned no dispatch")
+    return str(out.get("error") or out.get("note") or "it returned no dispatch")
 
 
 def _profile_homes(runner: Any) -> list[tuple[str, Path]]:
@@ -130,29 +142,33 @@ def _profile_homes(runner: Any) -> list[tuple[str, Path]]:
 
 
 def _capacity() -> int:
-    """The bound profile's ``delegation.max_concurrent_children`` minus the units THIS profile has running."""
+    """The bound profile's running-job limit minus the jobs THIS profile has running."""
     from hermes_constants import get_hermes_home
     from agent.subagents.background import active_count
-    from agent.subagents.config import _get_max_concurrent_children
-    return _get_max_concurrent_children() - active_count(home=get_hermes_home())
+    from agent.subagents.config import _get_max_running_jobs
+    return _get_max_running_jobs() - active_count(home=get_hermes_home())
 
 
 def tick_profiles(runner: Any) -> list[str]:
     """One scheduler pass over every served profile, each under its own scope (blocking: run off the loop)."""
     from gateway.run import _profile_runtime_scope
     from persistence_assembly import profile_scope, store_exists
-    from gateway.delegation_idle_gates import profile_has_auto_resume_work
+    from gateway.delegation_idle_gates import profile_has_auto_resume_work, profile_has_waiting_jobs
+    from gateway.run_job_line import restore_waiting_jobs
     from agent.subagents.auto_resume import tick
     from agent.subagents.resumable import has_pending_hand_backs
     resumed: list[str] = []
     hand_backs_pending = has_pending_hand_backs()
     for name, home in _profile_homes(runner):
-        if not (hand_backs_pending or profile_has_auto_resume_work(home)):
+        waiting = profile_has_waiting_jobs(home)
+        if not (waiting or hand_backs_pending or profile_has_auto_resume_work(home)):
             continue
         if not store_exists(profile_scope(home=home)):
             continue
         try:
             with _profile_runtime_scope(home, None):
+                if waiting:
+                    restore_waiting_jobs(runner)
                 start = (lambda record, unit, message:
                          contextvars.copy_context().run(_start_continue, runner, record, unit, message))
                 resumed += tick(start, capacity=_capacity())

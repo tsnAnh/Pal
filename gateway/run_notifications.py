@@ -1050,22 +1050,21 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
             yield
 
     async def _deliver_completion_notification(
-        self, synth_text: str, evt: dict, *, sibling_claims=(),
+        self, synth_text: str, evt: dict,
     ) -> Optional[bool]:
-        """Acknowledge one admitted batch, refund refusals, or release failed deliveries.
+        """Acknowledge one admitted completion, refund refusals, or release failed deliveries.
 
         True means adapter admission, not model execution; None means deduplicated or
-        terminal. False remains retryable. Claims are settled together for every sibling.
+        terminal. False remains retryable.
         """
         scope = await completion_event_scope_or_refuse(self, evt, "completion notification")
         if scope is None:
             return None  # terminal: never retried
         async with scope:
-            return await self._deliver_completion_notification_scoped(
-                synth_text, evt, sibling_claims=sibling_claims)
+            return await self._deliver_completion_notification_scoped(synth_text, evt)
 
     async def _deliver_completion_notification_scoped(
-        self, synth_text: str, evt: dict, *, sibling_claims=(),
+        self, synth_text: str, evt: dict,
     ) -> Optional[bool]:
         from gateway.session_local_recovery import restore_completion_route
         from gateway.wake import WakeNotAccepted
@@ -1095,10 +1094,8 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                 # Admission settles the durable claim, so the resolver starts from the owner proven here.
                 evt = {**evt, "parent_session_id": claim.owner_session_id,
                        "proven_session_id": claim.proven_session_id}
-            # The rows this admission settles: a turn that cannot confirm the owner offers them again.
-            completion_ids = [claim.delegation_id] if claim.claim_id else []
-            completion_ids += [sibling["delegation_id"] for sibling, claim_id in sibling_claims if claim_id]
-            evt = {**evt, "completion_ids": completion_ids}
+            # The row this admission settles: a turn that cannot confirm the owner offers it again.
+            evt = {**evt, "completion_ids": [claim.delegation_id] if claim.claim_id else []}
             injection_result = await self._inject_watch_notification(synth_text, evt, raise_not_accepted=True)
             if injection_result is not True:
                 return injection_result
@@ -1119,11 +1116,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                     self._completion_deliveries_inflight.discard(identity)
             operation = "complete" if accepted else "defer" if refused or claim.defer else "release"
             await _ledger.settle_claims(self._settle_durable_claim, [
-                (operation, claim.delegation_id, claim.claim_id),
-                *((operation, str(sibling.get("delegation_id") or ""), claim_id) for sibling, claim_id in sibling_claims),
-            ])
-            if accepted and sibling_claims:
-                self._record_coalesced_completion_siblings([event for event, _claim_id in sibling_claims])
+                (operation, claim.delegation_id, claim.claim_id)])
 
     @staticmethod
     def _event_route_key(evt: dict, fields: tuple[str, ...]) -> tuple[str, ...]:
@@ -1302,11 +1295,10 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
             evt["thread_id"] = parsed["thread_id"]
 
     async def _deliver_async_delegation_group(self, group: list[dict]) -> Optional[bool]:
-        """Deliver a same-session batch of async completions as ONE turn: the primary carries the
-        consolidated text of every sibling THIS runner claimed (siblings owned elsewhere are excluded;
-        their claims are acked only after adapter acceptance). True after acceptance, False to requeue
-        the group, None when nothing is deliverable here (retry siblings requeued)."""
-        # The group shares one session_key, hence one profile: scope the pre-checks and sibling claims too.
+        """Deliver a same-session batch of async completions, each job as its own turn, so each reports on its
+        own. True after acceptance, False to requeue the group (its delivered members are deduplicated on the
+        retry), None when nothing is deliverable here."""
+        # The group shares one session_key, hence one profile: scope the pre-checks too.
         scope = await completion_event_scope_or_refuse(self, group[0], "async delegation completions")
         if scope is None:
             return None  # dropped from the queue, not requeued: no retry storm
@@ -1316,78 +1308,12 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
     async def _deliver_async_delegation_group_scoped(self, group: list[dict]) -> Optional[bool]:
         from gateway.run import _format_gateway_process_notification
         from gateway.session_local_recovery import restore_completion_route
-        from terminal_backends.process_registry import process_registry as _pr
         restore_completion_route(self, str(group[0].get("session_key") or ""))
-        # API delivery does not start a model turn, so there is nothing to coalesce.
-        # Keep each unit's stable identity with its row across partial delivery/retry.
-        if group and group[0].get("origin_session_id"):
-            outcomes = []
-            for evt in group:
-                text = _format_gateway_process_notification(evt)
-                if text:
-                    outcomes.append(await self._deliver_completion_notification(text, evt))
-            return False if False in outcomes else True
-        deliverable: list[tuple[dict, str]] = []
-        acknowledged = False
+        outcomes = []
         for evt in group:
-            synth_text = _format_gateway_process_notification(evt)
-            if not synth_text:
-                continue
-            if getattr(self, 'session_authority', None) is not None:
-                from gateway.session_automation import completion_admission
-                if completion_admission(self, evt) is not None:
-                    acknowledged = await self._deliver_completion_notification(synth_text, evt) is True or acknowledged
-                    continue
-            parent = str(evt.get("parent_session_id") or "")
-            if parent and await self._classify_completion_target(parent, str(evt.get("session_key") or "")) == "terminal":
-                await self._deliver_completion_notification(synth_text, evt)
-                continue
-            identity = self._completion_delivery_identity(evt)
-            if identity is not None and self._completion_identity_seen(identity):
-                continue
-            deliverable.append((evt, synth_text))
-        if not deliverable:
-            return True if acknowledged else None
-        if len(deliverable) == 1:
-            evt, synth_text = deliverable[0]
-            return await self._deliver_completion_notification(synth_text, evt)
-        # Check the entire group before claiming ANY row: an unavailable sibling must
-        # not exhaust its budget just because the primary has a usable route.
-        for evt, _text in deliverable:
-            if not await self._completion_delivery_ready(evt):
-                return False
-        primary_evt, primary_text = deliverable[0]
-        claimed = await _ledger.claim_async_delegation_siblings(self, deliverable[1:])
-        if claimed is None:
-            return False
-        siblings = [(evt, claim_id) for evt, _text, claim_id in claimed]
-        blocks = [primary_text, *(text for _evt, text, _claim_id in claimed)]
-        if not siblings:
-            return await self._deliver_completion_notification(primary_text, primary_evt)
-        header = (
-            f"[IMPORTANT: {len(blocks)} background subagent delegations "
-            "completed for this session. Treat these results as one "
-            "completion batch and send at most one consolidated user-facing "
-            "response. If a result does not change the current conclusion, absorb it silently.]"
-        )
-        consolidated = "\n\n".join([header, *blocks])
-        if getattr(self, 'session_authority', None) is not None:
-            from gateway.session_automation import producer_identity
-            from agent.completion_notices.rendering import completion_resumes_parent, delegation_wakes_parent
-            primary_evt = dict(primary_evt, _automation_identities=[
-                producer_identity(self, event) for event in [primary_evt, *(e for e, _ in siblings)]],
-                # One admission carries the whole batch: a failed sibling wakes the parent too, and a
-                # sibling the parent carries on from resumes it under a cron-run primary.
-                **({"_sibling_failed": True} if any(delegation_wakes_parent(e) for e, _ in siblings) else {}),
-                **({"_sibling_resumes": True} if any(completion_resumes_parent(e) for e, _ in siblings) else {}))
-        delivered = await self._deliver_completion_notification(
-            consolidated, primary_evt, sibling_claims=siblings,
-        )
-        if delivered is None:
-            # Primary dropped/owned elsewhere: retry the unadmitted siblings.
-            for evt, _claim_id in siblings:
-                _pr.completion_queue.put(evt)
-        return delivered
+            if text := _format_gateway_process_notification(evt):
+                outcomes.append(await self._deliver_completion_notification(text, evt))
+        return False if False in outcomes else True if True in outcomes else None
 
     def _restore_secondary_completion_ledgers(self, profile_homes) -> None:
         """Re-queue undelivered async completions from every SECONDARY profile's ledger. The process

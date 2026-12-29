@@ -529,6 +529,8 @@ class SubagentLedgerVerbs:
             conn.execute(f"UPDATE async_delegations SET delivery_state='dropped' WHERE state='running' AND ({where}) "
                          "AND delivery_state!='dropped' AND delegation_id IN "
                          "(SELECT json_extract(record_json, '$.unit_id') FROM resumable_subagents)", values)
+            conn.execute("UPDATE async_delegations SET state='interrupted', delivery_state='delivered', completed_at=?, "
+                         f"updated_at=? WHERE state='queued' AND ({where})", (now, now, *values))
             # Preserve the first stop reason, owner and pin age even if settings change before the child exits.
             conn.execute(f"UPDATE resumable_subagents SET record_json=json_set(record_json, {_SET_CANCEL}) "
                          "WHERE state='running' AND json_extract(record_json, '$.auto_cancel') IS NULL "

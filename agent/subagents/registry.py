@@ -291,9 +291,23 @@ def session_has_background_work(parent_agent: Any) -> bool:
            for r in records):
         return True
     from agent.subagents.auto_resume import waiting_entries
-    return bool(waiting_entries(parent_agent))
+    return bool(_waiting_in_line(parent_agent) or waiting_entries(parent_agent))
+
+def _waiting_in_line(parent_agent: Any) -> dict[str, tuple[str, dict[str, Any]]]:
+    """``subagent_id -> (delegation_id, list entry)`` of this conversation's subagents whose job has not started."""
+    from agent.subagents.background import waiting_units  # health: allow PLC0415 -- background imports this module through progress
+    found = {}
+    for delegation_id, place, unit, record in waiting_units():
+        for _, task, child in list(unit.children):
+            if _owns_subagent_record({"agent": child, "owner_agent_session_id": record["parent_session_id"]}, parent_agent):
+                found[child._subagent_id] = (delegation_id, {
+                    "subagent_id": child._subagent_id, "goal": task["goal"], "model": getattr(child, "model", None),
+                    "status": "waiting", "place_in_line": place,
+                    "waiting_seconds": round(time.time() - record["dispatched_at"], 1), "accepting_steer": True})
+    return found
 
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
+    from agent.subagents.browser_turn import waits_for_browser  # health: allow PLC0415 -- it imports ancestors from here
     with _active_subagents_lock:
         records = list(_active_subagents.values())
     entries = []
@@ -310,14 +324,16 @@ def _list_payload(parent_agent: Any) -> dict[str, Any]:
             "running_seconds": round(time.time() - started, 1) if isinstance(started, (int, float)) else None,
             "accepting_steer": bool(r.get("accepting_steer", False)),
             "live_transcript": getattr(r.get("agent"), "_live_transcript_path", None),
+            **({"waiting_for": "browser"} if waits_for_browser(r.get("agent")) else {}),
         })
+    entries += [entry for _, entry in _waiting_in_line(parent_agent).values()]
     from agent.subagents.auto_resume import waiting_entries
     live = {e["subagent_id"] for e in entries}
     entries += [w for w in waiting_entries(parent_agent) if w["subagent_id"] not in live]
     payload: dict[str, Any] = {"action": "list", "count": len(entries), "subagents": entries}
     if not entries:
         payload["note"] = (
-            "No live subagents right now. Children that already finished "
+            "No running or waiting subagents right now. Children that already finished "
             "have delivered (or will deliver) their results as normal "
             "completion messages — there is nothing to steer or stop."
         )
@@ -333,6 +349,14 @@ def _handle_control_action(action: str, subagent_id: Optional[str], message: Opt
     sid = (subagent_id or "").strip()
     if not sid:
         return tool_error(f"action='{action}' requires subagent_id (from the spawn dispatch response or action='list').")
+    if waiting := _waiting_in_line(parent_agent).get(sid):
+        from agent.subagents.background import steer_waiting, stop_waiting  # health: allow PLC0415 -- background imports this module through progress
+        if action == "stop" and stop_waiting(waiting[0], sid):
+            return json.dumps({"action": "stop", "subagent_id": sid, "status": "stopped",
+                               "note": "It was still waiting in line, so nothing ran. No completion message follows."})
+        if action == "steer" and (message or "").strip() and steer_waiting(waiting[0], sid, message.strip()):
+            return json.dumps({"action": "steer", "subagent_id": sid, "status": "added_to_task",
+                               "note": "It is still waiting in line and starts with this text in its task."})
     with _active_subagents_lock:
         record = _active_subagents.get(sid)
     if record is None and action == "stop":

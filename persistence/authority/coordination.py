@@ -282,6 +282,7 @@ class OrphanCompletion:
 class DelegationState(StrEnum):
     """The delegation states the ledger stores: the active and recovery states and the completion statuses."""
 
+    QUEUED = "queued"
     RUNNING = "running"
     STALLING = "stalling"
     COMPLETED = "completed"
@@ -361,7 +362,7 @@ class PendingCompletion:
 
 @dataclass(frozen=True, slots=True)
 class InflightDelegation:
-    """A ``running`` row with what the recovery helper needs to build its event."""
+    """A ``running`` or ``queued`` row with what the recovery helper needs to build its event."""
 
     delegation_id: DelegationId
     origin_session: str
@@ -528,8 +529,16 @@ class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
 
     # ── delegation ledger (agent/subagents/background.py) ──
 
-    def record_delegation_dispatch(self, *, delegation_id: DelegationId, origin_session: str, origin_ui_session_id: str, parent_session_id: Optional[SessionId], dispatched_at: float, owner: OwnerStamp, task: JsonValue, origin_session_id: str = '') -> None:
-        """Insert or replace the row: state ``running``, delivery ``pending`` with 0 attempts, ``updated_at`` now, the owner stamp and the task payload."""
+    def record_delegation_dispatch(self, *, delegation_id: DelegationId, origin_session: str, origin_ui_session_id: str, parent_session_id: Optional[SessionId], dispatched_at: float, owner: OwnerStamp, task: JsonValue, origin_session_id: str = '', state: Literal["running", "queued"] = "running") -> None:
+        """Insert or replace the row: ``state`` (``queued`` for a job that waits in line), delivery ``pending`` with 0 attempts, ``updated_at`` now, the owner stamp and the task payload."""
+        ...
+
+    def start_queued_delegation(self, *, delegation_id: DelegationId) -> bool:
+        """``queued`` to ``running``, ``updated_at`` now; False, writing nothing, when the row is not ``queued``."""
+        ...
+
+    def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:
+        """Replace the task payload of a ``queued`` row, ``updated_at`` now; False, writing nothing, for any other row."""
         ...
 
     def prune_delegation_ledger(self) -> None:
@@ -661,7 +670,7 @@ class CoordinationRepository(SubagentLedger, WebhookEventLedger, Protocol):
         ...
 
     def list_inflight_delegations(self) -> tuple[InflightDelegation, ...]:
-        """One read: every ``running`` delegation row."""
+        """One read: every ``running`` or ``queued`` delegation row, by dispatch time."""
         ...
 
     def has_replayable_completions(self) -> bool:

@@ -9,6 +9,7 @@ from gateway.store_idle_gate import StoreIdleGate
 
 _auto_resume_gate = StoreIdleGate()
 _orphan_sweep_gate = StoreIdleGate()
+_waiting_jobs_gate = StoreIdleGate()
 
 
 def _ledger_holds(home: Path, holds: Callable[[Any], Any]) -> bool:
@@ -32,6 +33,14 @@ def _orphan_work(home: Path) -> bool:
     return _ledger_holds(
         home, lambda ledger: ledger.has_replayable_completions() or ledger.list_inflight_delegations()
         or ledger.list_inflight_subagents())
+
+
+def _waiting_jobs(home: Path) -> bool:
+    return _ledger_holds(home, lambda ledger: any(row.state == "queued" for row in ledger.list_inflight_delegations()))
+
+
+def profile_has_waiting_jobs(home: Path) -> bool:
+    return _waiting_jobs_gate.has_work(Path(home), _waiting_jobs)
 
 
 def profile_has_auto_resume_work(home: Path) -> bool:

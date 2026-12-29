@@ -398,6 +398,11 @@ class SubagentRecords:
         if not selectors:
             return 0
         units = {row["delegation_id"] for row in self._table("async_delegations").values() if any(row[column] == value for column, value in selectors)}
+        for unit in units:
+            delegation = self._table("async_delegations")[unit]
+            if delegation["state"] == "queued":
+                at = time.time()
+                delegation.update(state="interrupted", delivery_state="delivered", completed_at=at, updated_at=at)
         for row in self._subagents().values():
             unit = row["document"].get("unit_id")
             if unit not in units:

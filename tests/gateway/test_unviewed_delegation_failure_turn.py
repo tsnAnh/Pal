@@ -77,8 +77,8 @@ async def test_unviewed_failed_delegation_runs_as_a_turn(tmp_path, monkeypatch, 
 
 
 @pytest.mark.asyncio
-async def test_failed_sibling_in_a_coalesced_group_wakes_the_parent(tmp_path, monkeypatch):
-    """Two units of one session coalesce into one admission: the failure of the non-primary decides too."""
+async def test_jobs_that_end_together_each_wake_the_parent(tmp_path, monkeypatch):
+    """Two jobs of one session that end together are two admissions, each with its own result."""
     runner, authority, ref, _actor = await _local(tmp_path, monkeypatch)
     try:
         route, target = authority.sessions[ref.session_id].route, _target(runner, authority, ref)
@@ -87,8 +87,9 @@ async def test_failed_sibling_in_a_coalesced_group_wakes_the_parent(tmp_path, mo
         assert await runner._deliver_async_delegation_group([ok, bad]) is True
         seen = _turns(runner, authority, target, "deleg_")
         await authority._drain(ref)
-        assert len(seen) == 1 and "deleg_ok" in seen[0][0] and "deleg_bad" in seen[0][0]
-        assert len(_admissions(authority, ref)) == 1
+        assert ["deleg_ok" in seen[0][0], "deleg_bad" in seen[0][0]] == [True, False]
+        assert ["deleg_ok" in seen[1][0], "deleg_bad" in seen[1][0]] == [False, True]
+        assert len(seen) == len(_admissions(authority, ref)) == 2
     finally:
         close_stores_under(authority.persistence.scope.profile_dir)
 
@@ -192,12 +193,10 @@ async def test_failed_manual_cron_run_stays_a_note(tmp_path, monkeypatch):
         close_stores_under(authority.persistence.scope.profile_dir)
 
 
-def test_cron_run_coalesced_with_a_failed_delegation_still_wakes():
-    """One admission carries the batch: a cron run as its primary must not hide a failed sibling."""
+def test_a_failed_cron_run_stays_a_note():
     from agent.completion_notices.rendering import delegation_wakes_parent
     cron = {"type": "async_delegation", "role": "cron_run", "status": "error", "error": "job failed"}
     assert not delegation_wakes_parent(cron)
-    assert delegation_wakes_parent(dict(cron, _sibling_failed=True))
     assert not delegation_wakes_parent(dict(cron, status="completed", summary="ok"))
 
 
