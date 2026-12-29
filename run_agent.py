@@ -816,7 +816,7 @@ class AIAgent(
 
     _looks_like_codex_intermediate_ack = _forward("agent.agent_runtime_helpers", "looks_like_codex_intermediate_ack")
     _extract_reasoning = _forward("agent.agent_runtime_helpers", "extract_reasoning")
-    _cleanup_task_resources = _forward("agent.chat_completion_helpers", "cleanup_task_resources")
+    _cleanup_task_resources = _forward("agent.task_resources", "cleanup_task_resources")
 
     # Background memory/skill review — prompts live in agent.background_review.
     from agent.background_review import _MEMORY_REVIEW_PROMPT, _SKILL_REVIEW_PROMPT, _COMBINED_REVIEW_PROMPT

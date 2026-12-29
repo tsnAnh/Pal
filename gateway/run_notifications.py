@@ -745,7 +745,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                 source = replace_source(source, message_id=None)
             synth_event = MessageEvent(
                 text=synth_text, message_type=MessageType.TEXT, source=source, internal=True,
-                metadata=metadata,
+                metadata=metadata, job_media=str(evt.get("media") or ""),
             )
             synth_event.set_turn_origin(_process_event_turn_origin(evt))
             logger.info(

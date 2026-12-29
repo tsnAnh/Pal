@@ -31,6 +31,7 @@ from agent.turn_facade_lease import STOPPED_BEFORE_START
 from gateway.config import Platform
 from gateway.display_config import is_external_chat, status_notices_enabled, uses_compact_slack_replies
 from gateway.display_markers import display_text
+from gateway.run_media_append import add_job_media, take_job_media
 from gateway.media_repair import repair_explicit_computer_use_media_paths
 from gateway.silent_reaction import take_accepted_reaction
 from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter
@@ -1460,6 +1461,13 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 combined = (combined + "\n\n" + extra).strip()
         return combined
 
+    def _files_instead_of_silence(self, final_response: str, result, reaction) -> str:
+        """A report the model leaves unanswered still delivers the job's files."""
+        from gateway.response_filters import is_intentional_silence_agent_result
+        if self._ctx.job_media and is_intentional_silence_agent_result({**result, "reaction": reaction}, final_response):
+            return self._ctx.job_media
+        return final_response
+
     def _append_auto_media_tags(self, final_response: str, result, agent_history, history_media_paths) -> str:
         """Append MEDIA:<path> tags from tool results (e.g. TTS) that the model's final text omits, so
         extract_media() delivers each file once. Scoped to THIS turn (slice at len(agent_history)) so
@@ -1555,6 +1563,12 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                     if cli_fields else result
                 )
             return result
+
+    def _as_job_result(self, result, agent_history, history_media_paths) -> dict[str, Any]:
+        """What a turn that left its chat hands its report: its files apart, so no model has to repeat a path."""
+        text = self._append_auto_media_tags(result.get("final_response") or "", result, agent_history, history_media_paths)
+        media, text = take_job_media(add_job_media(text, self._ctx.job_media))
+        return {**result, "final_response": text, "media": media}
 
     def _end_in_chat(self, agent, local_sinks) -> bool:
         """End the turn's chance to leave its chat and settle its local viewer; False when it already left."""
@@ -1725,7 +1739,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             user_device_bridge.release_turn(device_token)
             in_chat = self._end_in_chat(agent, local_sinks)
         if not in_chat:
-            return result
+            return self._as_job_result(result, agent_history, history_media_paths)
         if self._viewer_reply is not None and not ctx.mute_notification_reply and ctx._run_still_current():
             self._viewer_reply.close_segment()
         persisted_turn = _persisted_turn(agent, agent_history, result, compressions)
@@ -1806,13 +1820,14 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # A machinery turn the model chose to leave unanswered (``notification_no_reply``) stays
         # empty: the delivery seam gates that silence by turn kind, and a "no response" notice
         # filled in here would reach the chat for a turn no human started (#135816).
-        final_response = final_response or ""
+        final_response = self._files_instead_of_silence(final_response or "", result, reaction)
         if (not final_response and not is_intentional_silence_agent_result({**result, "reaction": reaction}, final_response)
                 and self._runner._diagnostic_egress_allowed(ctx.source)):
             final_response = _normalize_empty_agent_response(result, final_response or "", history_len=len(agent_history))
             final_response = _sanitize_gateway_final_response(ctx.source.platform, final_response)
             if not final_response:
                 final_response = t("gateway.shared.warn_passthrough", error=result["error"]) if result.get("error") else ""
+            final_response = add_job_media(final_response, ctx.job_media)
             # NOTE: deliberately omits response_reused (and last_reasoning outside a local
             # viewer's turn). agent_persisted rides along explicitly: the caller's absent-key
             # default reads the runner's CURRENT handle, which can disagree with the one this
@@ -1827,7 +1842,8 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 }
             return {"final_response": final_response, **common,
                     "agent_persisted": _agent_persisted_flag(result, agent)}
-        final_response = self._append_auto_media_tags(final_response, result, agent_history, history_media_paths)
+        final_response = add_job_media(
+            self._append_auto_media_tags(final_response, result, agent_history, history_media_paths), ctx.job_media)
         # Auto-titling runs at TURN START (agent/turn_context.py) from the user's message alone, so a
         # failed/interrupted turn is still titled.
         return {

@@ -66,6 +66,7 @@ class TurnContext:
     message: Optional[str] = None  # the only rebindable field
     typed_message: Optional[str] = None
     card_answer: Optional[dict] = None
+    job_media: str = ""  # MEDIA: lines of the job this turn reports, delivered with its reply
     # turn parameters / config snapshots (read-only in run_sync)
     history: Any = None
     context_prompt: Optional[str] = None

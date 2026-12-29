@@ -14,6 +14,7 @@ from typing import Any, Generator, Iterator, List, Optional
 from agent.activity_tracking import reset_local_activity_labels
 from agent.bot_chain import clear_bot_turn
 from agent.lazy_forward import forward as _forward
+from agent.task_resources import hold_task_resources
 from terminal_backends.terminal_scope import bind_terminal_task
 
 # Same logger name as the origin module so log records / caplog filters are unchanged.
@@ -214,7 +215,7 @@ class TurnFacadeMixin:
             with (bind_detached_fork_origin(getattr(self, "_turn_origin", None) or ""),
                   bind_subagent_parent(self), scoped_runtime_main({}), track_in_interrupt_scope(self),
                   bind_session_data_use(data_use_requirement(conversation_history)),
-                  bind_terminal_task(effective_task_id)):
+                  bind_terminal_task(effective_task_id), hold_task_resources(self, effective_task_id)):
                 try:
                     if lease is not None:
                         start_turn_clock(self)

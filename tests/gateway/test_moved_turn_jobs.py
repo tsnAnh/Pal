@@ -4,12 +4,15 @@ import json
 
 import pytest
 
+import run_agent
+from agent import task_resources
 from approval import gate
 from gateway.config import Platform
 from terminal_backends.process_registry import process_registry
 from tests.fakes.busy_chat import CHATS, MESSAGING, busy_chat, job_id, text_of
 from tests.fakes.fake_llm_provider import Text, ToolCall
 from tests.waiting import async_wait_until
+from tools.registry import registry
 
 
 @pytest.mark.asyncio
@@ -205,3 +208,63 @@ async def test_stop_ends_the_chats_background_work(monkeypatch, tmp_path, platfo
         await chat.say("/stop")
         await async_wait_until(lambda: not chat.moved(), timeout=20, what="the job to stop")
         assert not (tmp_path / "alpha.done").exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", CHATS)
+async def test_a_turn_that_ends_leaves_the_sandbox_and_browser_of_the_other_alone(monkeypatch, tmp_path, platform):
+    async with busy_chat(monkeypatch, tmp_path, platform) as chat:
+        cleaned = []
+
+        def record(task_id):
+            working = {path.stem for path in tmp_path.glob("*.started")} - {path.stem for path in tmp_path.glob("*.done")}
+            cleaned.append((task_id, working))
+        monkeypatch.setattr(run_agent, "cleanup_vm", record)
+        monkeypatch.setattr(run_agent, "cleanup_browser", record)
+        monkeypatch.setattr(task_resources, "is_persistent_env", lambda task_id: False)
+        await chat.say("work alpha")
+        await chat.working("alpha")
+        await chat.say("how are you")
+        await chat.reply("re: how are you")
+        await chat.idle()
+        await chat.say("work beta")
+        await chat.working("beta")
+        chat.finish("alpha")
+        await async_wait_until(lambda: not chat.moved(), timeout=30, what="the job to end")
+        assert cleaned == []
+        chat.finish("beta")
+        await chat.reply("report: alpha finished")
+        await chat.quiet()
+        assert {task for task, _ in cleaned} == {chat.session_id()}
+        assert not any(working for _, working in cleaned)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["report: done", "[SILENT]"])
+@pytest.mark.parametrize("platform", CHATS)
+async def test_a_file_made_by_moved_work_arrives_with_its_report(monkeypatch, tmp_path, platform, answer):
+    audio = tmp_path / ".hermes" / "cache" / "audio" / "talk.ogg"
+    speech = json.dumps({"success": True, "file_path": str(audio), "media_tag": f"[[audio_as_voice]]\nMEDIA:{audio}"})
+    monkeypatch.setattr(registry.get_entry("text_to_speech"), "handler", lambda args, **kw: speech)
+    monkeypatch.setattr(registry.get_entry("text_to_speech"), "check_fn", None)
+
+    def record(asked, since):
+        made = sum(m["role"] == "tool" for m in since)
+        return [ToolCall("text_to_speech", {"text": "hi"}), ToolCall("terminal", {"command": chat.command("alpha")}),
+                Text("recorded")][made]
+
+    async with busy_chat(monkeypatch, tmp_path, platform) as chat:
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        audio.write_bytes(b"OggS")
+        chat.script["record a talk"] = record
+        chat.script["ASYNC DELEGATION COMPLETE"] = lambda asked, since: Text(answer)
+        await chat.say("record a talk")
+        await chat.working("alpha")
+        await chat.say("how are you")
+        await chat.reply("re: how are you")
+        assert chat.files() == []
+        chat.finish("alpha")
+        await async_wait_until(chat.files, timeout=60, what="the file")
+        await chat.quiet()
+        assert chat.files() == [str(audio)]
+        assert not any("SILENT" in reply for reply in chat.replies)

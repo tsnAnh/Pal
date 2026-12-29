@@ -385,6 +385,7 @@ def _format_async_delegation(evt: dict) -> str:
         f"Status: {status}" + (f"   API calls: {evt['api_calls']}" if evt.get("api_calls") is not None else "")
         + f"   Duration: {evt.get('duration_seconds', '?')}s"
         + (" [TRUNCATED: hit max_iterations — work may be incomplete]" if truncated else ""),
+        *(["Its files are attached to your reply by themselves; do not send them again."] if evt.get("media") else []),
         "--- RESULT ---"]
     if status in _DONE and summary:
         if truncated:
