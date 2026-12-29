@@ -99,7 +99,7 @@ extension DiscordSetupPlan {
             status.reason = String(localized: "Your Pal could not connect to Discord in time. Retry in a moment.")
         case "rate_limited":
             status.title = String(localized: "Discord asked Pal to wait")
-            status.reason = error.retryAfterSeconds.map { String(localized: "Discord is limiting requests. Retry in \($0) s.") }
+            status.reason = error.retryAfterSeconds.map { String(localized: "Discord is limiting requests. Retry in \(String($0)) s.", table: "DateWords") }
                 ?? String(localized: "Discord is limiting requests. Retry in a moment.")
         default:
             let unreachable = error.code == .providerUnreachable

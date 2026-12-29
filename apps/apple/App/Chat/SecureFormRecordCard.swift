@@ -16,7 +16,7 @@ struct SecureFormRecordCard: View {
     private var timeText: String? {
         guard let time = record.time else { return nil }
         let label = ChatTimestampCache.shared.label(for: time, style: Self.timeStyle(record.kind, at: time, now: Date()))
-        return record.outcome == .expired ? String(localized: "Expired \(label)") : label
+        return record.outcome == .expired ? DateSentence.expired(label) : label
     }
 
     var body: some View {

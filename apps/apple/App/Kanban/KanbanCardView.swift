@@ -148,7 +148,7 @@ struct KanbanCardView: View {
 
     private func evidenceRow(_ group: KanbanEvidenceGroup) -> SettingsRow {
         let detail = group.url.map { KanbanPresentation.pullRequestRow($0).title } ?? group.summary
-        let last = KanbanTime.text(group.latest.observedAt).map { String(localized: "last \($0)") }
+        let last = KanbanTime.text(group.latest.observedAt).map { DateSentence.last($0) }
         let subtitle = [detail, last].compactMap { $0 }.joined(separator: " · ").nonEmpty
         var open: (() -> Void)?
         if let url = group.url { open = { ExternalLink.open(url) } }

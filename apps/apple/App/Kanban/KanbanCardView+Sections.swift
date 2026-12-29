@@ -23,13 +23,13 @@ extension KanbanCardView {
                 KanbanFactRow("Branch", value: branch, identifier: "kanbanLifecycleBranch")
             }
             if let created = KanbanTime.text(state.createdAt) {
-                KanbanFactRow("Created", value: created, identifier: "kanbanLifecycleCreated")
+                KanbanFactRow(DateSentence.createdLabel(), value: created, identifier: "kanbanLifecycleCreated")
             }
             if let started = KanbanTime.text(state.startedAt) {
-                KanbanFactRow("Started", value: started, identifier: "kanbanLifecycleStarted")
+                KanbanFactRow(DateSentence.startedLabel(), value: started, identifier: "kanbanLifecycleStarted")
             }
             if let completed = KanbanTime.text(state.completedAt) {
-                KanbanFactRow("Completed", value: completed, identifier: "kanbanLifecycleCompleted")
+                KanbanFactRow(DateSentence.completedLabel(), value: completed, identifier: "kanbanLifecycleCompleted")
             }
         }
     }
