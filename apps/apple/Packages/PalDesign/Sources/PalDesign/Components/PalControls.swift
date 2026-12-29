@@ -20,7 +20,7 @@ public extension View {
     func glassButtonStyle(prominent: Bool = false, tint: Color = PalTokens.textPrimary) -> some View {
         #if os(macOS)
         if prominent {
-            buttonStyle(.borderedProminent).tint(tint).foregroundStyle(PalTokens.content).buttonBorderShape(.automatic)
+            buttonStyle(.borderedProminent).tint(tint).modifier(ProminentButtonInk()).buttonBorderShape(.automatic)
         } else {
             buttonStyle(.bordered).buttonBorderShape(.automatic)
         }
@@ -54,3 +54,13 @@ extension View {
         contentShape(Rectangle().inset(by: -max(0, (ChatMetrics.minimumHitTarget - side) / 2)))
     }
 }
+
+#if os(macOS)
+private struct ProminentButtonInk: ViewModifier {
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(controlActiveState == .inactive ? PalTokens.textPrimary : PalTokens.content)
+    }
+}
+#endif
