@@ -61,6 +61,19 @@ extension ConnectAppsModel {
         openDetails(app)
     }
 
+    func land(on appID: String?, setup: AppsSetupRequest?) {
+        guard let setup, setup.isPending, let app = catalog.apps.first(where: { $0.id == appID }) else {
+            openDetails(appID: appID)
+            return
+        }
+        setup.consume()
+        let state = listRow(for: app).state
+        switch state {
+        case .connect, .setUp, .needsAttention: performRowAction(app, state: state)
+        case .connected, .notAllowed, .waiting, .unavailable: openDetails(app)
+        }
+    }
+
     func closeDetails() {
         details = nil
         releaseUnusedDetailsModels()

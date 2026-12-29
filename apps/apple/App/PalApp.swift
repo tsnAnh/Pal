@@ -304,7 +304,9 @@ struct RootView: View {
                     case .createBot:
                         CreateBotSheet(model: createBot, importer: templateImport, roster: roster, router: router)
                     case .connectApps:
-                        AppsScreen(profile: router.connectAppsProfile, focus: router.connectAppsFocus) { router.dismissSheet() }
+                        AppsScreen(
+                            profile: router.connectAppsProfile, focus: router.connectAppsFocus, setup: router.connectAppsSetup
+                        ) { router.dismissSheet() }
                         .zoomDestination(router.connectAppsZoom)
                     case .kanban:
                         EmptyView()

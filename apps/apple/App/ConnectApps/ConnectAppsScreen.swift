@@ -7,14 +7,19 @@ import SwiftUI
 struct ConnectAppsScreen<Header: View>: View {
     @State var model: ConnectAppsModel
     let focus: String?
+    let setup: AppsSetupRequest?
     let close: (() -> Void)?
     let header: (CGFloat) -> Header
 
     @Environment(\.scenePhase) private var scenePhase
 
-    init(model: ConnectAppsModel, focus: String? = nil, close: (() -> Void)?, @ViewBuilder header: @escaping (CGFloat) -> Header) {
+    init(
+        model: ConnectAppsModel, focus: String? = nil, setup: AppsSetupRequest? = nil, close: (() -> Void)?,
+        @ViewBuilder header: @escaping (CGFloat) -> Header
+    ) {
         _model = State(initialValue: model)
         self.focus = focus
+        self.setup = setup
         self.close = close
         self.header = header
     }
@@ -23,7 +28,7 @@ struct ConnectAppsScreen<Header: View>: View {
         chrome
             .task {
                 await model.start()
-                model.openDetails(appID: focus)
+                model.land(on: focus, setup: setup)
             }
             .googleSignInReload(model)
             .onDisappear { Task { await model.stop() } }

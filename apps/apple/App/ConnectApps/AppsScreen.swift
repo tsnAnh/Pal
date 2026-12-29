@@ -4,15 +4,17 @@ import SwiftUI
 struct AppsScreen: View {
     let profile: String?
     var focus: String?
+    var setup: AppsSetupRequest?
     var close: (() -> Void)?
 
     @Environment(AppsDependencies.self) private var dependencies
     @State private var chosen: String?
     @State private var switched = false
 
-    init(profile: String?, focus: String? = nil, close: (() -> Void)? = nil) {
+    init(profile: String?, focus: String? = nil, setup: AppsSetupRequest? = nil, close: (() -> Void)? = nil) {
         self.profile = profile
         self.focus = focus
+        self.setup = setup
         self.close = close
         _chosen = State(initialValue: profile)
     }
@@ -31,7 +33,7 @@ struct AppsScreen: View {
                 currentBot: roster.currentBotName(forProfile: current)
             )
         } content: { model in
-            ConnectAppsScreen(model: model, focus: switched ? nil : focus, close: close) { margin in
+            ConnectAppsScreen(model: model, focus: switched ? nil : focus, setup: switched ? nil : setup, close: close) { margin in
                 if switcherBots.count > 1 {
                     AppsBotSwitcher(bots: switcherBots, selected: roster.currentBotName(forProfile: current), leadingMargin: margin) { bot in
                         switched = true

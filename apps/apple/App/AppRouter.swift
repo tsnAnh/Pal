@@ -63,6 +63,7 @@ final class AppRouter {
     private(set) var capabilities: Set<AppCapability>
     private(set) var connectAppsProfile: String?
     private(set) var connectAppsFocus: String?
+    private(set) var connectAppsSetup: AppsSetupRequest?
     private(set) var settingsDestination: SettingsDestination?
     private(set) var settingsAfterSearch: SettingsDestination?
     private(set) var settingsWindowRequests = 0
@@ -104,9 +105,14 @@ final class AppRouter {
         #endif
     }
 
-    func openApps(profile: String? = nil, focus appID: String? = nil, zoom: ZoomSource? = nil) {
+    func openAppSetup(profile: String?, service: String) {
+        openApps(profile: profile, focus: "connector:\(service)", setup: AppsSetupRequest())
+    }
+
+    func openApps(profile: String? = nil, focus appID: String? = nil, setup: AppsSetupRequest? = nil, zoom: ZoomSource? = nil) {
         connectAppsProfile = profile
         connectAppsFocus = appID
+        connectAppsSetup = setup
         connectAppsZoom = zoom
         #if os(macOS)
         presentSettings(destination: .apps)
@@ -116,7 +122,7 @@ final class AppRouter {
     }
 
     var appsRequest: AppsRequest {
-        AppsRequest(profile: connectAppsProfile, focus: connectAppsFocus)
+        AppsRequest(profile: connectAppsProfile, focus: connectAppsFocus, setup: connectAppsSetup)
     }
 
     func presentKanban() {
