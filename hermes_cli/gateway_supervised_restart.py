@@ -71,22 +71,28 @@ def _wait_for_supervised_gateway_replacement(
     return poll_until(_fresh_pid, max(timeout, 0.5), poll_interval)
 
 
-def restart_externally_supervised_gateway(supervised_pid: int) -> None:
+def restart_externally_supervised_gateway(supervised_pid: int, *, interrupt: bool = False) -> None:
     """Hand ``supervised_pid`` back to its supervisor (SIGUSR1 drain) and report the fresh PID.
+    ``interrupt`` stops its live work now; a gateway too old to take that still drains.
 
     Never falls through to SIGTERM + foreground run on either failure branch: that would
     SIGTERM a KeepAlive-armed process and stamp this CLI's PID, recreating the competing-owner
     wedge (#110637). A broken/unloaded supervisor surfaces as exit 1, not a success printed over
     a dead gateway (the contract ``launchd_restart`` enforces via ``_wait_for_launchd_service_pid``).
     """
-    from hermes_cli.gateway import _get_restart_exit_wait_budget, _graceful_restart_via_sigusr1, _print_lines
+    from hermes_cli.gateway import (
+        _get_restart_exit_wait_budget, _graceful_restart_via_sigusr1, _print_lines, _wait_for_pid_exit, get_hermes_home,
+    )
+    from hermes_cli.update_cmd_force_stop import FORCE_KILL_AFTER_S, ask_gateway_to_stop_now
 
     from gateway.status import get_process_start_time
-    wait_budget = _get_restart_exit_wait_budget()
     born = get_process_start_time(supervised_pid)  # the identity signalled
-    print(f"→ Restarting externally-supervised gateway (PID {supervised_pid}) — "
-          f"draining in-flight runs (up to {wait_budget:.0f}s)...")
-    if _graceful_restart_via_sigusr1(supervised_pid, wait_budget):
+    stopping = interrupt and ask_gateway_to_stop_now(supervised_pid, get_hermes_home())
+    wait_budget = FORCE_KILL_AFTER_S if stopping else _get_restart_exit_wait_budget()
+    how = "interrupting its live work" if stopping else f"draining in-flight runs (up to {wait_budget:.0f}s)"
+    print(f"→ Restarting externally-supervised gateway (PID {supervised_pid}) — {how}...")
+    wait_for_exit = _wait_for_pid_exit if stopping else _graceful_restart_via_sigusr1
+    if wait_for_exit(supervised_pid, wait_budget):
         replacement_pid = _wait_for_supervised_gateway_replacement(supervised_pid)
         if replacement_pid is not None:
             print()
@@ -95,9 +101,9 @@ def restart_externally_supervised_gateway(supervised_pid: int) -> None:
         print("⚠ Supervisor did not relaunch the gateway after its graceful exit")
     else:
         from hermes_cli.update_cmd_drain_report import leave_restart_pending
-        if leave_restart_pending(supervised_pid, f"Gateway PID {supervised_pid}", start_time=born):
+        if not stopping and leave_restart_pending(supervised_pid, f"Gateway PID {supervised_pid}", start_time=born):
             return  # still working: its supervisor relaunches it once it is idle
-        print(f"⚠ Gateway did not exit within {wait_budget:.0f}s of SIGUSR1 (or the signal could not be sent)")
+        print(f"⚠ Gateway did not exit within {wait_budget:.0f}s of the restart request (or it could not be sent)")
     _print_lines(
         "",
         "✗ Not stopping or foreground-running a supervisor-owned gateway.",

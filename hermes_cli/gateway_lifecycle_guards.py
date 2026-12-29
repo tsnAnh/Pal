@@ -11,9 +11,8 @@ Two rules, one per failure that took a production gateway down:
   ``refuse_foreign_launchd_plist``.
 * **Live sessions.** ``gateway stop``/``restart`` name the turns, cron jobs or background delegations the
   gateway is running and ask y/N before interrupting them; ``-y``/``--yes`` (alias ``--interrupt``)
-  skips the question, and with no terminal to ask on they refuse. The in-band restart
-  drains turns, but its stop still interrupts every async delegation (``interrupt_all``), and a stop
-  ends the sessions outright.
+  skips the question, and with no terminal to ask on they refuse. Either answer makes the
+  restart immediate; without live work to ask about it is the in-band one, which waits for idle.
 """
 
 from __future__ import annotations
@@ -98,8 +97,9 @@ def _work_lines(verb: str, home: Path, work: dict[str, Any], flag_hint: str) -> 
     return lines
 
 
-def refuse_while_sessions_live(verb: str, args, *, host_home: Optional[Path] = None, profile: Optional[str] = None) -> None:
+def refuse_while_sessions_live(verb: str, args, *, host_home: Optional[Path] = None, profile: Optional[str] = None) -> bool:
     """Exit 1 naming the live work unless ``--interrupt`` was passed; with it, say what is interrupted.
+    True when the user chose to interrupt, by the flag or by answering the question.
     ``host_home``/``profile``: a served profile's stop/restart unserves only that profile in the host,
     so only its work counts."""
     if profile:
@@ -108,15 +108,16 @@ def refuse_while_sessions_live(verb: str, args, *, host_home: Optional[Path] = N
         lines = refusal_lines(verb, [Path(host_home)], profile=profile, flag_hint=hint)
     else:
         lines = refusal_lines(verb, _candidate_homes(getattr(args, "system", False)))
+    interrupt = bool(getattr(args, "interrupt", False))
     if not lines:
-        return
+        return interrupt
     from hermes_cli.gateway import print_error, print_warning
 
-    if getattr(args, "interrupt", False):
+    if interrupt:
         print_warning(lines[0].replace(f"Refusing to {verb} the gateway", f"--yes: {verb} proceeds"))
         for line in lines[1:-2]:
             print(line)
-        return
+        return True
     if sys.stdin.isatty() and sys.stdout.isatty():
         from hermes_cli.cli_output import prompt_yes_no
 
@@ -124,7 +125,7 @@ def refuse_while_sessions_live(verb: str, args, *, host_home: Optional[Path] = N
         for line in lines[1:-2]:
             print(line)
         if prompt_yes_no(f"Interrupt them and {verb} the gateway?", default=False):
-            return
+            return True
         print(f"  Cancelled: the gateway was not {'stopped' if verb == 'stop' else 'restarted'}.")
         sys.exit(1)
     print_error(lines[0])

@@ -14,6 +14,7 @@ import shlex
 import subprocess
 import sys
 import time
+from typing import Literal
 from xml.sax.saxutils import escape
 from datetime import UTC
 
@@ -935,7 +936,32 @@ def _wait_for_launchd_service_pid(
     return poll_until(_fresh_pid, max(timeout, 0.5), 0.5)
 
 
-def launchd_restart() -> int | None:
+def _stop_for_relaunch(pid: int, born: int | None, *, interrupt: bool) -> Literal["exited", "pending", "stuck"]:
+    if interrupt:
+        from hermes_cli.update_cmd_force_stop import stop_gateway_now
+        print(f"→ Stopping gateway (PID {pid}) now, interrupting its live work...")
+        if stop_gateway_now(pid, _gw().get_hermes_home()):
+            return "exited"
+        print("⚠ Gateway did not stop when asked — forcing launchd restart")
+        return "stuck"
+    from hermes_cli.update_cmd_drain_report import drain_progress_reporter, leave_restart_pending
+    from hermes_cli.update_cmd_posix_pause import is_left_pending
+    if is_left_pending(pid) and leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):
+        return "pending"  # the update's pause already waited it out
+    # Graceful in-band restart via SIGUSR1 (mirrors systemd); the budget covers both the idle wait
+    # and the drain. A bare SIGTERM would lose the resume_pending handoff. Announce BEFORE waiting:
+    # surfaces with no other feedback (desktop updater) read silence as "update stuck".
+    wait_budget = _gw()._get_restart_exit_wait_budget()
+    print(f"→ Stopping gateway (PID {pid}) — draining in-flight runs (up to {wait_budget:.0f}s)...")
+    if _gw()._graceful_restart_via_sigusr1(pid, wait_budget, on_progress=drain_progress_reporter(budget_s=wait_budget)):
+        return "exited"
+    if leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):
+        return "pending"  # the budget bounds the wait, never the work: KeepAlive relaunches it once idle
+    print(f"⚠ Gateway drain timed out after {wait_budget:.0f}s — forcing launchd restart")
+    return "stuck"
+
+
+def launchd_restart(*, interrupt: bool = False) -> int | None:
     """Restart the invoking profile's launchd gateway. Returns the PID left running with its restart
     pending (live work outlived the drain wait; KeepAlive relaunches it once idle), else None."""
     gateway_service_owner.refuse_foreign_launchd_plist("restart")
@@ -965,28 +991,16 @@ def launchd_restart() -> int | None:
             print(f"⚠ Gateway PID {pid} event loop is unresponsive — " "skipping drain and forcing a bounded stop...")
             _gw()._escalate_wedged_gateway(pid)
             pid = None
-        from hermes_cli.update_cmd_drain_report import leave_restart_pending
-        from hermes_cli.update_cmd_posix_pause import is_left_pending
-        if pid is not None and is_left_pending(pid) and leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):
-            return pid  # the update's pause already waited it out
-        if pid is not None:
-            # Graceful in-band restart via SIGUSR1 (mirrors systemd); the budget covers both the idle wait
-            # and the drain. A bare SIGTERM would lose the resume_pending handoff. Announce BEFORE waiting:
-            # surfaces with no other feedback (desktop updater) read silence as "update stuck".
-            wait_budget = _gw()._get_restart_exit_wait_budget()
-            print(f"→ Stopping gateway (PID {pid}) — draining in-flight runs (up to {wait_budget:.0f}s)...")
-            from hermes_cli.update_cmd_drain_report import drain_progress_reporter
-            if _gw()._graceful_restart_via_sigusr1(pid, wait_budget, on_progress=drain_progress_reporter(budget_s=wait_budget)):
-                # KeepAlive revives a planned exit, so do NOT kickstart (-k would kill the replacement) —
-                # but a clean exit doesn't prove supervision, so verify a replacement PID appears first.
-                if _gw()._wait_for_launchd_service_pid(label, pid, timeout=15.0, domain=domain):
-                    _launchd_ok("✓ Service restart requested")
-                    return
-                print("⚠ launchd did not revive the gateway after its graceful exit — forcing restart")
-            else:
-                if leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):
-                    return pid  # the budget bounds the wait, never the work: KeepAlive relaunches it once idle
-                print(f"⚠ Gateway drain timed out after {wait_budget:.0f}s — forcing launchd restart")
+        stop = _stop_for_relaunch(pid, born, interrupt=interrupt) if pid is not None else None
+        if stop == "pending":
+            return pid
+        if stop == "exited":
+            # KeepAlive revives a planned exit, so do NOT kickstart (-k would kill the replacement) —
+            # but a clean exit doesn't prove supervision, so verify a replacement PID appears first.
+            if _gw()._wait_for_launchd_service_pid(label, pid, timeout=15.0, domain=domain):
+                _launchd_ok("✓ Service restart requested")
+                return
+            print("⚠ launchd did not revive the gateway after its graceful exit — forcing restart")
         # A refresh that refused an unbootable definition kept a registered job: the kickstart below runs it.
         if (not refresh_ok and _gw().get_launchd_plist_path().exists() and not _gw().launchd_plist_is_current()
                 and definition_launcher_failure(_gw().generate_launchd_plist()) is None):

@@ -136,6 +136,10 @@ def _child_environment(profile: str | None = None) -> dict[str, str]:
     return env
 
 
+def is_recovery_child() -> bool:
+    return os.environ.get(_RECOVERY_ENV) == "1"
+
+
 def _run_profile_restart(profile: str, *, run: Callable[..., Any]) -> bool:
     """Run one profile restart without inheriting the updater's process state."""
     kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "env": _child_environment(profile)}
