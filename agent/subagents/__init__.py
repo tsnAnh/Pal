@@ -1,5 +1,6 @@
 """Delegated child agents: routing, building and running them, and tracking each one afterwards.
 
+- ``guidance``: the system-prompt rules on what a bot does itself and what it hands to a job.
 - ``spawn``: ``delegate_task``; routes one call's tasks, builds each child ``AIAgent`` and runs a single child.
 - ``batch``: runs a call's children joined in the call or as detached background units.
 - ``child_run``: one pre-built child's run: heartbeat, workspace, timeout, result entry and cleanup.

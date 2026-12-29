@@ -90,7 +90,7 @@ class TestClassification:
         assert EAGER_TOOL_NAMES | BRIDGE_TOOL_NAMES == {
             "tool_search", "tool_describe", "tool_call", "terminal", "read_file", "write_file", "patch",
             "search_files", "web_search", "web_extract", "clarify", "memory", "skills_list",
-            "skill_view", "execute_code", "browser_exec"}
+            "skill_view", "execute_code", "browser_exec", "delegate_task"}
         assert not EAGER_TOOL_NAMES & BRIDGE_TOOL_NAMES
 
     def test_every_registered_tool_outside_the_eager_set_defers(self):
