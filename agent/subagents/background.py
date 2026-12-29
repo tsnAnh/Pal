@@ -28,7 +28,7 @@ from persistence.authority.coordination import (
 )
 from agent.daemon_pool import DaemonThreadPoolExecutor
 from approval.notify_lease import acquire, run as run_with_notify_lease
-from hermes_cli.backend_retirement import retirement
+from hermes_cli import backend_retirement
 from tools.context import propagate_context_to_thread
 from agent.subagents.auto_resume import waiting_on_resume
 from agent.subagents.job_line import DEFAULT_MAX_RUNNING_JOBS, GROWING_SECONDS, may_start
@@ -871,7 +871,7 @@ def _drop_unsubmitted(delegation_id: str) -> None:
 
 def _dispatch(**kwargs) -> dict[str, Any]:
 
-    with retirement.work() as admitted:
+    with backend_retirement.retirement.work() as admitted:
         if not admitted:
             return {"status": "rejected", "error": "backend is retiring; reconnect to continue"}
         return _dispatch_admitted(**kwargs)
@@ -983,7 +983,7 @@ def _dispatch_admitted(
             if completed.cancelled():
                 _finalize(delegation_id, crash_result("Worker cancelled before start", 0), "interrupted")
         finally:
-            retirement.release()
+            backend_retirement.retirement.release()
 
     def launch() -> None:
         with _records_lock:
@@ -997,7 +997,7 @@ def _dispatch_admitted(
 
     # The outer dispatch reservation prevents a freeze during this handoff. Retain a job reservation
     # too: the stall monitor may finalize its registry record before its worker really exits.
-    retirement.acquire()
+    backend_retirement.retirement.acquire()
     with _records_lock:
         record["_approval_lease"] = lease
         # The line only sees a job once it is durable, so a start never races its own ledger row.
@@ -1007,7 +1007,7 @@ def _dispatch_admitted(
         try:
             launch()
         except Exception as exc:  # pragma: no cover — pool submit failure is rare
-            retirement.release()
+            backend_retirement.retirement.release()
             lease.release()
             _drop_unsubmitted(delegation_id)
             return {"status": "rejected", "error": f"Failed to schedule async delegation{label}: {exc}"}
@@ -1162,7 +1162,7 @@ def _cancel_waiting(record: dict[str, Any], reason: str) -> bool:
         context.run(settle)
     finally:
         record["_approval_lease"].release()
-        retirement.release()
+        backend_retirement.retirement.release()
         _line_wake.set()
     return True
 
@@ -1226,7 +1226,7 @@ def _start_next(home: str) -> bool:
     except Exception as exc:  # health: allow BLE001 -- the job was accepted, so its failure is reported, not raised
         crash = _batch_crash if record.get("is_batch") else _single_crash
         context.run(_finalize, delegation_id, crash(f"Failed to start: {exc}", 0), "error")
-        retirement.release()
+        backend_retirement.retirement.release()
     return True
 
 
