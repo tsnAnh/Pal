@@ -32,7 +32,7 @@ private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder 
     let size = CGSize(width: width, height: height)
     NSApp.setActivationPolicy(.regular)
     for dark in [false, true] {
-        for state in ["active", "inactive"] {
+        for state in ["active", "main", "inactive"] {
             let root = body.frame(width: size.width, height: size.height).background(PalTokens.content)
                 .hermesTheme(mode: dark ? .dark : .light).environment(\.colorScheme, dark ? .dark : .light)
             let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -43,6 +43,13 @@ private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder 
             window.setFrameOrigin(CGPoint(x: 80, y: 80))
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
+            let panel = NSPanel(contentRect: CGRect(x: 900, y: 80, width: 200, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+            panel.isReleasedWhenClosed = false
+            if state == "main" {
+                window.makeMain()
+                panel.makeKeyAndOrderFront(nil)
+            }
+            defer { panel.close() }
             try await Task.sleep(for: .seconds(1.5))
             let stem = "\(name)-\(dark ? "dark" : "light")-\(state)"
             let file = directory.appending(path: "\(stem).png")
@@ -52,7 +59,7 @@ private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder 
             for _ in 0 ..< 300 where !FileManager.default.fileExists(atPath: done.path) {
                 try await Task.sleep(for: .milliseconds(100))
             }
-            let report = "\(stem): appActive=\(NSApp.isActive) keyWindow=\(window.isKeyWindow) captured=\(FileManager.default.fileExists(atPath: file.path))\n"
+            let report = "\(stem): appActive=\(NSApp.isActive) keyWindow=\(window.isKeyWindow) mainWindow=\(window.isMainWindow) captured=\(FileManager.default.fileExists(atPath: file.path))\n"
             let log = directory.appending(path: "states.txt")
             let previous = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
             try (previous + report).write(to: log, atomically: true, encoding: .utf8)

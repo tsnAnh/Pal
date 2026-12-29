@@ -50,9 +50,15 @@ jobs:
           touch /tmp/pal-shots/stop
           wait
           grep -E 'error:|✘|Test run' /tmp/render.log | head -40
-          cat /tmp/pal-shots/*/states.txt
+          cat /tmp/pal-shots/*/*/states.txt || true
           rm -rf /tmp/pal-shots/requests /tmp/pal-shots/stop
           exit $status
+      - name: Timestamp, record and string tests in English
+        if: always()
+        run: |
+          xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData -parallel-testing-enabled NO -destination 'platform=macOS' -only-testing:PalTests/ChatTimestampLanguageTests -only-testing:PalTests/ConnectorPermissionCardTests -only-testing:PalTests/PermissionStringsTests -only-testing:PalTests/ChatRowMemoTests > /tmp/tests.log 2>&1 || status=$?
+          grep -E '✘|✔ Test run|Test run with' /tmp/tests.log | head -40
+          exit ${status:-0}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
