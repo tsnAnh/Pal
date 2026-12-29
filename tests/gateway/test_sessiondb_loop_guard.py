@@ -18,7 +18,7 @@ import hermes_state_loop_guard as guard
 # it is paired, in one loop step, with loop-only state:
 KEPT_ON_LOOP = {
     # The pending/handle snapshot published under ``event_stream.lock`` with the stream's own state.
-    ('gateway/session_authority.py', '_handle'), ('gateway/session_authority.py', '_pending_rows'),
+    ('gateway/session_authority.py', '_handle_and_rows'), ('gateway/session_authority.py', '_pending_rows'),
     # Restores mutate ``authority.sessions`` and the SessionStore's entries, which only the loop mutates.
     ('gateway/session_local_recovery.py', 'owned_receipt'), ('gateway/session_local_recovery.py', '_stored_receipt'),
     ('gateway/session_local_recovery.py', '_checked_entry'),
@@ -39,7 +39,8 @@ KEPT_ON_LOOP = {
 # The hot paths: a running cron job's poll (every <= 2 s per job) and the FIFO claim's reads (every
 # turn). Their direct reads (the innermost caller of the store) must never be on the loop again.
 MOVED_OFF_LOOP = {('gateway/session_cron.py', 'operation'), ('gateway/session_cron.py', '_read_admission'),
-                  ('gateway/session_authority.py', '_claim_next'), ('gateway/session_results.py', 'admission_result')}
+                  ('gateway/session_authority.py', '_claim_next'), ('gateway/session_claim_local.py', 'prepare_local_head'),
+                  ('gateway/session_results.py', 'admission_result')}
 HOT_READS = {('persistence/sqlite/authority/_admission_store.py', 'get_session_admission'),
              ('persistence/sqlite/authority/_admission_store.py', 'list_session_admissions'),
              ('gateway/session_results.py', 'admission_result')}

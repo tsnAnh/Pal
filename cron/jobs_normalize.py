@@ -26,6 +26,17 @@ def _normalize_context_from(value: Any) -> Optional[list[str]]:
     return _normalize_str_list(value) if isinstance(value, list) else None
 
 
+def _normalize_enabled_toolsets(value: Any) -> Optional[list[str]]:
+    """Per-job toolset allowlist. An explicitly-set EMPTY list means 'nothing allowed' and must
+    persist as [] — normalizing it to None would read back as 'no restriction' (#82010). Absent
+    or None stays None (the unrestricted default); a non-list raises before anything is stored."""
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError("enabled_toolsets must be a list of toolset names (or [] for none).")
+    return [str(j).strip() for j in value if str(j).strip()]
+
+
 def _normalize_failure_deliver(value: Any) -> Optional[str]:
     """failure_deliver shares deliver's value grammar; flatten str/list like the tool layer's
     _normalize_deliver_param for direct create_job callers. Semantic validation happens at

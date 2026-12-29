@@ -59,6 +59,6 @@ def test_a_shared_effective_config_still_gives_other_callers_their_own_copy(tmp_
     path = tmp_path / "config.yaml"
     path.write_text("display:\n  skin: mono\n")
     config_effective.load_user_config_effective(path)
-    assert config_effective.load_user_config_effective(path, shared=True)["display"]["skin"] == "mono"
+    assert config_effective.load_user_config_effective(path, want_deepcopy=False)["display"]["skin"] == "mono"
     config_effective.load_user_config_effective(path)["display"]["skin"] = "edited"
-    assert config_effective.load_user_config_effective(path, shared=True)["display"]["skin"] == "mono"
+    assert config_effective.load_user_config_effective(path, want_deepcopy=False)["display"]["skin"] == "mono"

@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 import traceback
 
@@ -100,6 +101,34 @@ async def sockets_across_sign_out(runner, client, origin, ask):
     return report
 
 
+async def native_app_reach(runner, origin, sid):
+    import httpx
+    from websockets.asyncio.client import connect
+
+    from gateway.runtime_bootstrap import TicketStore
+    from hermes_cli import web_server
+    from tests.gateway.fixtures.local_recovery_probe import rpc
+
+    authority = runner.session_authority
+    if getattr(runner, "session_ticket_store", None) is None:
+        runner.session_ticket_store = TicketStore("webapp-listener", frozenset({authority.profile_id}))
+    async with httpx.AsyncClient(base_url=origin, timeout=10) as client:
+        client.headers["X-Hermes-Session-Token"] = web_server._SESSION_TOKEN
+        reach = {path: (await client.get(path)).status_code for path in ("/api/status", "/api/auth/providers")}
+        minted = await client.post("/api/webapp/socket-ticket?socket=gateway")
+    reach["socket_ticket"] = minted.status_code
+    native = runner.session_ticket_store.mint(
+        profile_id=authority.profile_id, subject="fixture-same-user", purpose="interactive")
+    socket = origin.replace("http:", "ws:") + "/api/ws"
+    async with connect(socket + "?native_dial=browser", origin=origin, subprotocols=[
+            "hermes-gateway-v1", f"hermes-gateway-ticket.{minted.json()['ticket']}"]) as ws:
+        reach["resumes_with_socket_ticket"] = (
+            await rpc(ws, "session.resume", session_id=sid))["result"]["session_id"] == sid
+    async with connect(socket, subprotocols=["hermes-gateway-v1", f"hermes-gateway-ticket.{native}"]) as ws:
+        reach["native_socket_answers"] = "result" in await rpc(ws, "session.list")
+    return reach
+
+
 async def probe(mode, port, dist, platform):
     import httpx
     from websockets.asyncio.client import connect
@@ -114,11 +143,13 @@ async def probe(mode, port, dist, platform):
     from tests.gateway.fixtures.local_recovery_probe import rpc
 
     home = Path(os.environ["HERMES_HOME"])
-    webapp_block = f"webapp:\n  enabled: true\n  port: {port}\n" if mode == "on" else ""
+    webapp_block = f"webapp:\n  enabled: true\n  port: {port}\n" if mode != "off" else ""
+    if mode == "isolated":
+        webapp_block += "  isolate_listener: true\n"
     (home / "config.yaml").write_text(
         "gateway:\n  multiplex_profiles: false\nmodel:\n  provider: custom\n  default: no-inference\n"
         "  base_url: http://127.0.0.1:1/v1\nauxiliary:\n  title_generation:\n    enabled: false\n" + webapp_block)
-    if mode == "on":
+    if mode != "off":
         # Seeded user-only, as the gateway writes it: a stored token other users can read is replaced.
         (home / TOKEN_PATH).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         (home / TOKEN_PATH).write_text(SEEDED_TOKEN + "\n", encoding="utf-8")
@@ -162,6 +193,23 @@ async def probe(mode, port, dist, platform):
                     created = await rpc(ws, "session.create", request_id="browser-create", source="gui",
                                         toolsets=[])
                     report["browser_session"] = "result" in created
+                    if mode == "isolated":
+                        from gateway.webapp_listener import has_isolated_owner_marker
+                        from tests.waiting import async_wait_until
+
+                        report["owner_marker_live"] = has_isolated_owner_marker(home, os.getpid())
+                        sid = created["result"]["session_id"]
+                        report["native_reach_before"] = await native_app_reach(runner, origin, sid)
+                        acceptor = api.acceptor
+                        first = acceptor.pid
+                        second = await acceptor.replace(first)
+                        os.kill(second, signal.SIGKILL)
+                        third = await async_wait_until(lambda: acceptor.pid if acceptor.pid != second else None,
+                                                      timeout=10, what="replacement accepting connections")
+                        resumed = await rpc(ws, "session.resume", session_id=sid)
+                        report["same_session"] = resumed["result"]["session_id"] == sid
+                        report["acceptors"] = [first, second, third]
+                        report["native_reach_after"] = await native_app_reach(runner, origin, sid)
             launched = ask("webapp-launch")
             report["launch_ok"] = launched["ok"]
             if launched["ok"]:

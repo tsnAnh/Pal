@@ -6,7 +6,7 @@ from tests.agent.test_skill_todo_retention_parity import _build_agent_with_db, _
 
 from agent.context_compressor import _skill_pruned_marker
 from agent.conversation_compression import _fold_todo_snapshot
-from agent.conversation_compression_scaffolding import PRUNED_SKILL_RELOAD_NOTICE_HEADER
+from agent.compaction._scaffolding import PRUNED_SKILL_RELOAD_NOTICE_HEADER
 from agent.message_metadata import authored_user_text
 from persistence_assembly import open_persistence, profile_scope
 from tests.fixtures.storage_seed import seed_session

@@ -496,14 +496,23 @@ class GatewaySlashCommandsMixin(
         pre_keys = [initial_key, initial_run_key]
         deferred_fallback_ids: dict[str, str] = {}
         pre_fallback = self._chat_scoped_run_keys(source, self._same_chat_runs(source, initial_key))  # ty: ignore[missing-attribute]  # GatewayRunner mixin
-        if pre_fallback and self._is_user_authorized_for_source(source):  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        # Snapshot answerable confirmation IDs, pre-existing idle resume targets, and live fallback
+        # run identities before the first await so a later replacement or shutdown mark is never hit.
+        pre_confirm_ids = self._snapshot_slash_confirm_ids(event, *pre_keys, *pre_fallback)
+        pre_idle_targets = self._snapshot_stop_durable_targets(*pre_keys)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        initial_fallback_runs = {
+            k: (ag, getattr(ag, "session_id", None))
+            for k in pre_fallback
+            if (ag := self._running_agents.get(k)) is not None  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        }
+        if pre_fallback and await self._authorize_source_prepared(source):  # ty: ignore[missing-attribute]  # GatewayRunner mixin
             if not self._running_agents.get(initial_run_key):  # ty: ignore[missing-attribute]  # GatewayRunner mixin
                 pre_keys.extend(pre_fallback)
             else:
-                deferred_fallback_ids = self._snapshot_slash_confirm_ids(
-                    event, *(k for k in pre_fallback if k not in pre_keys)
-                )
-        revoked = self._revoke_slash_confirm_for_stop(event, *pre_keys)
+                deferred_fallback_ids = {
+                    k: v for k, v in pre_confirm_ids.items() if k in pre_fallback and k not in pre_keys
+                }
+        revoked = self._revoke_slash_confirm_for_stop(event, *pre_keys, expected_ids=pre_confirm_ids)
         session_entry = await self.async_session_store.get_or_create_session(source)
         session_key = session_entry.session_key
         # A turn the app started while the chat was elsewhere still runs on its own key (/resume).
@@ -519,12 +528,14 @@ class GatewaySlashCommandsMixin(
                 invalidation_reason=invalidation_reason)
         agent = self._running_agents.get(run_key)
         if agent is _AGENT_PENDING_SENTINEL:  # force-clean the sentinel so the session is unlocked
+            process_kill = self._schedule_chat_process_stop(processes)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
             await _stop(run_key, "stop_command_pending")
             logger.info("STOP (pending) for session %s — sentinel cleared", run_key)
-            return stopped_reply("gateway.stop.stopped_pending", await stop_chat_processes(processes))
+            return stopped_reply("gateway.stop.stopped_pending", await process_kill if process_kill else 0)
         if agent:  # force-clean the session lock so a truly hung agent doesn't keep it forever
+            process_kill = self._schedule_chat_process_stop(processes)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
             await _stop(run_key, "stop_command_handler")
-            return stopped_reply("gateway.stop.stopped", await stop_chat_processes(processes))
+            return stopped_reply("gateway.stop.stopped", await process_kill if process_kill else 0)
 
         # No run under the caller's own key: a live turn in THIS chat may still carry a differently
         # shaped key. One scan feeds both tiers; the chat tier is a superset of the thread-sibling
@@ -542,20 +553,59 @@ class GatewaySlashCommandsMixin(
             if fallback_keys == sibling_keys
             else "stop_command_chat_scope"
         )
-        if fallback_keys and self._is_user_authorized_for_source(source):
-            if deferred_fallback_ids:
-                self._revoke_slash_confirm_for_stop(event, *fallback_keys, expected_ids=deferred_fallback_ids)
-            processes |= chat_process_ids(fallback_keys)  # their runs are live: no later turn holds them
-            for fallback_key in fallback_keys:
-                await _stop(fallback_key, reason)
-            logger.info("STOP (%s) by %s — interrupted %d run(s): %s",
-                        reason, session_key, len(fallback_keys), ", ".join(fallback_keys))
-            return stopped_reply("gateway.stop.stopped", await stop_chat_processes(processes))
+        expected_fallback = {
+            k: initial_fallback_runs[k] if k in initial_fallback_runs else (ag, getattr(ag, "session_id", None))
+            for k in fallback_keys
+            if k in initial_fallback_runs or (ag := self._running_agents.get(k)) is not None  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        }
+        if fallback_keys and await self._authorize_source_prepared(source):  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+            def _still_same_run(k: str) -> bool:
+                exp = expected_fallback.get(k)
+                cur = self._running_agents.get(k)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+                return exp is not None and cur is exp[0] and getattr(cur, "session_id", None) == exp[1]
 
+            live_keys = [k for k in fallback_keys if _still_same_run(k)]
+        else:
+            live_keys = []
+        if live_keys:
+            if deferred_fallback_ids:
+                self._revoke_slash_confirm_for_stop(event, *live_keys, expected_ids=deferred_fallback_ids)
+            processes |= chat_process_ids(live_keys)  # their runs are live: no later turn holds them
+            process_kill = self._schedule_chat_process_stop(processes)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+            # Re-verify _still_same_run right before each _stop (protecting replacements) while
+            # deferring bounded durable-cleanup waits until all fallback keys are interrupted.
+            from gateway.run_agent_cache import _defer_stop_durable_cleanups
+            deferred_cleanups: list = []
+            defer_token = _defer_stop_durable_cleanups.set(deferred_cleanups)
+            stopped_keys: list[str] = []
+            try:
+                for fallback_key in live_keys:
+                    if not _still_same_run(fallback_key):
+                        continue
+                    await _stop(fallback_key, reason)
+                    stopped_keys.append(fallback_key)
+            finally:
+                _defer_stop_durable_cleanups.reset(defer_token)
+            if deferred_cleanups:
+                await self._await_stop_durable_targets(deferred_cleanups)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+            if stopped_keys:
+                logger.info("STOP (%s) by %s — interrupted %d run(s): %s",
+                            reason, session_key, len(stopped_keys), ", ".join(stopped_keys))
+                return stopped_reply("gateway.stop.stopped", await process_kill if process_kill else 0)
+
+        # Interrupt background delegations and schedule durable cleanup synchronously, then
+        # terminate snapshotted chat processes BEFORE awaiting durable cleanup so cancelling
+        # idle /stop while SQLite is stalled never leaves delegations or processes alive.
         from agent.subagents.background import interrupt_for_session
         interrupted = interrupt_for_session(session_key=session_key, reason="stop_command",
                                             parent_session_id=str(getattr(session_entry, "session_id", "") or ""))
-        if (killed := await stop_chat_processes(processes)) or interrupted or revoked:
+        # Idle /stop clears only pre-await armed resume_pending targets on this route (never an
+        # active_turn_token that may still protect an undelivered reply handed off to delivery).
+        idle_targets = [t for t in pre_idle_targets if t.session_key in {session_key, run_key}]
+        scheduled_idle = self._schedule_stop_durable_targets(idle_targets)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        killed = await stop_chat_processes(processes)
+        await self._await_stop_durable_targets(scheduled_idle)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+        if killed or interrupted or revoked:
             return stopped_reply("gateway.stop.stopped", killed)
         # A platform status indicator can still be stuck —
         # e.g. Slack's persistent assistant.threads.setStatus survives a gateway restart or a turn
@@ -631,6 +681,37 @@ class GatewaySlashCommandsMixin(
             count = self._running_agent_count()
             return t("gateway.draining", count=count) if count else EphemeralReply(t("gateway.restart.in_progress"))
 
+        # A service manager restarts us; everything else needs a detached helper. Verify that a
+        # runnable copy of Hermes exists BEFORE any observable step: a Microsoft Store (MSIX)
+        # update deletes the versioned package folder (and its python.exe) while this gateway
+        # keeps serving. ACKing and stopping first would leave nothing to respawn it — fail
+        # closed here and keep the gateway up instead.
+        from gateway.restart import is_container_restart_context, is_gateway_supervisor_process
+        via_service = is_gateway_supervisor_process() or is_container_restart_context()
+        if not via_service:
+            # Bound before the probe: if the probe's own import is what fails (the package was
+            # replaced on disk), the refusal below still has its message.
+            refusal = None
+            try:
+                from gateway.restart_launch import plan_detached_restart, restart_abort_message
+                from gateway.run import _resolve_hermes_bin
+                refusal = restart_abort_message
+                viable = plan_detached_restart(
+                    _resolve_hermes_bin(), windows=sys.platform == "win32")
+            except Exception:
+                logger.warning("Could not verify a detached restart command for /restart", exc_info=True)
+                viable = None
+            if viable is None:
+                logger.warning(
+                    "Aborted /restart: no live Hermes interpreter or launcher is reachable (the "
+                    "install was likely updated or moved while the gateway was running); the "
+                    "gateway keeps running")
+                if refusal is None:
+                    return ("⚠️ /restart was not started: this install could not verify a working "
+                            "copy of Hermes to relaunch itself with. The gateway is still up and "
+                            "serving.")
+                return refusal()
+
         async def _write_marker(name: str, build, label: str) -> None:
             try:
                 await asyncio.to_thread(atomic_json_write, _hermes_home / name, build(), indent=None)
@@ -673,10 +754,7 @@ class GatewaySlashCommandsMixin(
         ack = t("gateway.draining", count=active_agents) if active_agents else EphemeralReply(t("gateway.restart.restarting"))
         sent = not active_agents and await send_restart_ack(self, self._delivery_adapter_for(event.source), event, ack)
         # Under a service manager (systemd/launchd) or Docker/Podman, exit 75 so the supervisor /
-        # restart policy restarts us — detached setsid+bash fails there (systemd KillMode=mixed kills
-        # the cgroup; tini exits with the gateway). The explicit marker covers ``sudo env -i`` wrappers.
-        from gateway.restart import is_container_restart_context, is_gateway_supervisor_process
-        via_service = is_gateway_supervisor_process() or is_container_restart_context()
+        # restart policy restarts us — the detached helper is not used there.
         self.request_restart(detached=not via_service, via_service=via_service)
         return None if sent else ack
 
@@ -1401,7 +1479,8 @@ class GatewaySlashCommandsMixin(
             try:
                 from gateway.platform_registry import platform_registry
                 # The answering bot's registration: a routed chat's profile may not load that plugin.
-                entry = self._under_authorization_profile(src, lambda: platform_registry.get(src.platform.value))
+                entry = await self._authorize_source_prepared(src, lambda: self._under_authorization_profile(  # ty: ignore[missing-attribute]  # GatewayRunner mixin
+                    src, lambda: platform_registry.get(src.platform.value)))
                 if not entry or not entry.allow_update_command:
                     return t("gateway.update.platform_not_messaging")
             except Exception:

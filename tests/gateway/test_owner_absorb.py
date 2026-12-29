@@ -12,6 +12,7 @@ import pytest
 from agent.interrupt_control import InterruptControlMixin, _steer_parts
 from gateway import send_stats, session_finite
 from gateway.session_contract import SessionActor, Submission
+from gateway.session_state import TurnState
 from tests.fixtures.storage_holder import raw_holder
 from tests.gateway.test_prompt_queued_controls import _call, _connection, _ledger, interactive
 from tests.gateway.test_session_authority_cancel_settlement import ACTOR, REF, _authority
@@ -55,7 +56,7 @@ class Turn:
 @pytest.fixture
 def bot_chat(tmp_path, monkeypatch):
     db, authority = _authority(tmp_path, monkeypatch)
-    unmovable = SimpleNamespace(turn=SimpleNamespace(agent=object(), mover=None))
+    unmovable = SimpleNamespace(turn=TurnState(agent=object()))
     authority.runner._peek_session_state = lambda key: unmovable
     interactive(db)
     (tmp_path / 'profiles' / 'chief').mkdir(parents=True)
@@ -125,6 +126,8 @@ async def test_the_send_trace_times_the_steer_by_admission_id_and_never_carries_
     assert any(f"send_trace admitted admission={second['admission_id']} status=steered why=absorbed absorb_ms=" in line for line in lines), lines
     assert any(f"send_trace steer_drained admission={second['admission_id']} wait_ms=" in line for line in lines), lines
     assert not any('SENTINEL' in line or 'weather' in line for line in lines), lines
+    await async_wait_until(lambda: (send_stats.summary(hours=1) or {}).get('by_status', {}).get('steered'), timeout=10,
+                           what='the background write of the send statistics')
     stats = send_stats.summary(hours=1)
     assert stats['by_status']['steered'] == 1 and stats['by_why']['absorbed'] == 1 and stats['steer_drained'] == 1
     assert 'SENTINEL' not in json.dumps(stats)

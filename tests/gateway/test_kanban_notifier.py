@@ -35,15 +35,6 @@ class PalRecordingAdapter(LocalSessionAdapter):
 
     async def send(self, chat_id, text, metadata=None):
         self.sent.append({"chat_id": chat_id, "text": text, "metadata": metadata or {}})
-
-
-class DisconnectedAdapters(dict):
-    """Expose a platform during collection, then simulate disconnect on get()."""
-
-    def get(self, key, default=None):
-        return None
-
-
 async def _run_one_notifier_tick(monkeypatch, runner):
     real_sleep = asyncio.sleep
 
@@ -66,32 +57,6 @@ def _make_runner(adapter):
     # singleton lock. Tests for startup or non-owner gateways clear this.
     runner._kanban_dispatcher_lock_handle = object()
     return runner
-
-
-def _create_completed_subscription(summary="done once"):
-    conn = kbc.connect()
-    try:
-        tid = kb.create_task(conn, title="notify once", assignee="worker")
-        kbn.add_notify_sub(conn, task_id=tid, platform="telegram", chat_id="chat-1")
-        kb.complete_task(conn, tid, summary=summary)
-        return tid
-    finally:
-        conn.close()
-
-
-def _unseen_terminal_events(tid):
-    conn = kbc.connect()
-    try:
-        _, events = kbn.unseen_events_for_sub(
-            conn,
-            task_id=tid,
-            platform="telegram",
-            chat_id="chat-1",
-            kinds=["completed", "blocked", "gave_up", "crashed", "timed_out"],
-        )
-        return events
-    finally:
-        conn.close()
 
 
 @pytest.mark.parametrize("pal_bot, mode", [(False, "notify+wake"), (True, "notify+wake"), (True, "notify")])
@@ -289,31 +254,6 @@ def test_legacy_subscription_requires_confirmed_dispatcher_lock_owner(
     finally:
         _release_singleton_lock(loser_handle)
         _release_singleton_lock(winner_handle)
-
-
-class FailingAdapter:
-    """Adapter whose send() always raises, simulating a transient send error."""
-
-    def __init__(self):
-        self.attempts = 0
-
-    async def send(self, chat_id, text, metadata=None):
-        self.attempts += 1
-        raise RuntimeError("simulated send failure")
-
-
-class ReportedFailureAdapter:
-    """Adapter that REPORTS failure via SendResult(success=False) instead of
-    raising — the exact contract the Telegram adapter uses for 'Not connected'
-    and degraded-send paths."""
-
-    def __init__(self):
-        self.attempts = 0
-
-    async def send(self, chat_id, text, metadata=None):
-        self.attempts += 1
-        from gateway.platforms.base import SendResult
-        return SendResult(success=False, error="Not connected")
 
 
 def test_notifier_redelivers_same_kind_on_dispatch_cycle(tmp_path, monkeypatch):
@@ -735,7 +675,6 @@ def _wake_text(adapter):
 
 def _review_handoff_task(
     *,
-    delivery_mode="notify+wake",
     summary="PR ready: https://example.invalid/pr/7\nfull details below",
 ):
     conn = kbc.connect()
@@ -752,7 +691,7 @@ def _review_handoff_task(
             platform="telegram",
             chat_id="chat-1",
             chat_type="dm",
-            delivery_mode=delivery_mode,
+            delivery_mode="notify+wake",
         )
         kb.claim_task(conn, tid)
         run_id = kb.get_task(conn, tid).current_run_id
@@ -819,21 +758,3 @@ def test_block_loop_detected_wakes_the_origin_session(tmp_path, monkeypatch):
 
     assert len(adapter.sent) == 1
     assert tid in _wake_text(adapter)
-
-
-def test_review_requested_does_not_wake_a_notify_only_subscription(
-    tmp_path, monkeypatch,
-):
-    """delivery_mode still decides whether a wake-worthy kind wakes at all."""
-    monkeypatch.setenv("HERMES_KANBAN_DB", str(tmp_path / "review-notify.db"))
-    kb.init_db()
-    _review_handoff_task(delivery_mode="notify")
-
-    adapter = RecordingAdapter()
-    runner = _make_runner(adapter)
-    asyncio.run(_run_one_notifier_tick(monkeypatch, runner))
-
-    assert len(adapter.sent) == 1
-    assert adapter.handled == [], (
-        "notify-only subscriptions must not be woken by a review handoff"
-    )

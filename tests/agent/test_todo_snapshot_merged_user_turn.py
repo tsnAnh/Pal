@@ -71,3 +71,42 @@ def test_next_boundary_removes_the_whole_block_and_keeps_the_followup_bytes(task
     content = rows[-1]["content"]
     assert content.startswith(f"first request\n\n{followup}\n\n{TODO_INJECTION_HEADER}\n- [ ] 2. next step")
     assert content.count(TODO_INJECTION_HEADER) == 1 and "STALE" not in content
+
+
+@pytest.mark.parametrize("request_text", ["Explain `{}` and keep this exact ending.", "{} is the string to search"])
+def test_literal_header_before_a_real_snapshot_survives_refresh(request_text):
+    agent = _agent()
+    request = request_text.format(TODO_INJECTION_HEADER)
+    rows = [{"role": "user", "content": request}]
+    _fold_todo_snapshot(agent, rows)
+    assert len(rows) == 1
+    assert rows[0]["content"].startswith(request + "\n\n" + TODO_INJECTION_HEADER)
+    agent._todo_store.write([{"id": "1", "content": "step one", "status": "completed"}])
+    _fold_todo_snapshot(agent, rows)
+    assert rows == [{"role": "user", "content": request}]
+
+
+def test_inline_header_in_merged_prefix_does_not_hide_a_later_snapshot():
+    agent = _agent()
+    request = f"Explain {TODO_INJECTION_HEADER} please"
+    rows = [{"role": "user", "content": f"{request}\n\nfollowup"}]
+    original = rows[0]["content"]
+    _fold_todo_snapshot(agent, rows)
+    assert "step one" in rows[0]["content"]
+    agent._todo_store.write([{"id": "1", "content": "step one", "status": "completed"}])
+    _fold_todo_snapshot(agent, rows)
+    assert rows[0]["content"] == original
+
+
+def test_timestamped_gateway_snapshot_refresh_keeps_only_the_followup_and_current_list():
+    from gateway.run import _build_gateway_agent_history
+
+    agent = _agent()
+    rows = _boundary_then_stored_join(agent, [{"role": "assistant", "content": "ok"}], "follow up")
+    rows[-1]["timestamp"] = 1750000000
+    replay, _ = _build_gateway_agent_history(rows, inject_timestamps=True)
+    assert not replay[-1]["content"].startswith(TODO_INJECTION_HEADER)
+    for _ in range(2):
+        _fold_todo_snapshot(agent, replay)
+        assert replay[-1]["content"].count(TODO_INJECTION_HEADER) == 1
+        assert "follow up" in replay[-1]["content"]

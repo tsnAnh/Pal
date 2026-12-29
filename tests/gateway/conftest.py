@@ -771,3 +771,14 @@ def own_policy_platform():
         member = Platform._value2member_map_.pop("ownpolicy", None)
         if member is not None:
             Platform._member_map_.pop(member._name_, None)
+
+
+@pytest.fixture
+def reply_clock(monkeypatch):
+    """Only advance the reply-latency metric's clock. Real ledger writes can take seconds on a busy runner."""
+    from itertools import count
+    from types import SimpleNamespace
+
+    from hermes_cli.observability import shared_metrics_gateway as smg
+
+    monkeypatch.setattr(smg, "time", SimpleNamespace(monotonic=count(100, 0.1).__next__))

@@ -16,7 +16,7 @@ from typing import Any, Generator, Mapping, Optional
 
 from approval.context import get_current_session_key
 from tools.mcp.errors import _is_auth_error
-from tools.mcp.models import _AdmissionLapsed, _resolve_server_key, _server_key
+from tools.mcp.models import _AdmissionLapsed, _caller_policy_key, _resolve_server_key
 from tools.registry import tool_error
 
 logger = logging.getLogger("tools.mcp.client")
@@ -84,7 +84,7 @@ def _spend_gate_check(server_name: str, tool_name: str, booked: Optional[list] =
     ``tool_error``. Fail-closed: consent-system errors block. An admitted costed call is charged
     to the chat's tally and appended to *booked* so the caller can refund it when the call never
     reaches the server."""
-    key = _server_key(server_name)
+    key = _caller_policy_key(server_name)
     if (action_policy := _store.action_policies.get(key)) is not None:
         from tools import mcp_action_gate, mcp_connector_policy
 

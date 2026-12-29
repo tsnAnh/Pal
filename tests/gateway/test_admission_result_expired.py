@@ -72,10 +72,23 @@ def test_a_terminal_row_that_never_had_a_result_inside_the_horizon_is_still_unkn
     owner.persistence.admissions.admit(epoch=owner.epoch, principal_id='api', session_id='live', request_id='r1', payload={'text': 'r1'})
     row = admission_row(owner.persistence.admissions.claim(epoch=owner.epoch, session_id='live'))
     owner.persistence.admissions.settle(epoch=owner.epoch, admission_id=row['admission_id'], generation=row['generation'],
-                                        outcome='interrupted')
+                                        outcome='failed')
     with pytest.raises(AuthorityRefusal) as refused:
         _settled_api_result(owner, row['admission_id'])
     assert refused.value.reason == 'unknown_execution'
+
+
+def test_an_interrupted_row_reads_as_interrupted_until_its_result_could_have_expired(owner, after_the_horizon):
+    seed_session(owner.persistence, 'live', 'api_server')
+    owner.persistence.admissions.admit(epoch=owner.epoch, principal_id='api', session_id='live', request_id='r1', payload={'text': 'r1'})
+    row = admission_row(owner.persistence.admissions.claim(epoch=owner.epoch, session_id='live'))
+    owner.persistence.admissions.settle(epoch=owner.epoch, admission_id=row['admission_id'], generation=row['generation'],
+                                        outcome='interrupted')
+    assert _settled_api_result(owner, row['admission_id'])[0]['interrupted'] is True
+    after_the_horizon(owner)
+    with pytest.raises(AuthorityRefusal) as refused:
+        _settled_api_result(owner, row['admission_id'])
+    assert refused.value.reason == 'result_expired'
 
 
 @pytest.mark.asyncio

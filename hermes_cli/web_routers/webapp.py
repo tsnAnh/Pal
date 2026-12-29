@@ -236,7 +236,7 @@ SOCKET_TICKETS: dict[str, tuple[str, bool]] = {
 
 async def _read_bounded_body(request: Request, limit: int) -> bytes:
     """Read *request*'s body up to *limit* bytes, answering 413 before buffering past it."""
-    too_large = f"Batch ticket body exceeds {limit} bytes"
+    too_large = f"Request body exceeds {limit} bytes"
     for raw_length in request.headers.getlist("content-length"):
         try:
             declared = int(raw_length)

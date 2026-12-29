@@ -1,10 +1,8 @@
-import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
-from agent.i18n import t
 from gateway.config import PlatformConfig
 from plugins.platforms.discord.adapter import DiscordAdapter
 
@@ -42,6 +40,7 @@ async def test_slash_confirm_embed_is_header_only_card():
         chat_id="555", title="Reset session?", message="This will clear the conversation history.",
         session_key="discord:555", confirm_id="c1")
 
+    assert "Reset session?" in sent["content"]
     assert "clear the conversation history" in sent["content"]
     assert "clear the conversation history" not in _embed_text(sent["embed"])
 

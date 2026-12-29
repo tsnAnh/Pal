@@ -92,9 +92,11 @@ def _loop_wakeup(session):
     assert server._run_prompt_submit('__loop__1', 'ui', session, NOTICE, synthetic_turn=True)
 
 
-@pytest.mark.parametrize('produce', [_watch('watch_match'), _watch('watch_disabled'), _kanban, _loop_wakeup],
+@pytest.mark.parametrize('produce, painted_as', [
+    (_watch('watch_match'), 'internal_notification'), (_watch('watch_disabled'), 'internal_notification'),
+    (_kanban, 'internal_notification'), (_loop_wakeup, None)],
                          ids=['watch_match', 'watch_disabled', 'kanban', 'loop-wakeup'])
-def test_tui_machine_turn(db, monkeypatch, produce):
+def test_tui_machine_turn(db, monkeypatch, produce, painted_as):
     monkeypatch.setattr(server, '_collect_kanban_notifications', lambda _session: [])
     agent, session = _tui(db, monkeypatch, [])
     saved = _capture_saved_at_call(agent, db, 'tui-session')
@@ -102,7 +104,7 @@ def test_tui_machine_turn(db, monkeypatch, produce):
     _wait(lambda: saved and not session['running'])
     [row] = [m for m in saved if m['role'] == 'user']
     assert row['content'] == NOTICE
-    assert not row.get('display_kind'), 'what clients paint is unchanged'
+    assert row.get('display_kind') == painted_as
     _assert_unanswered_row_stays_apart(db, row)
 
 
@@ -218,6 +220,7 @@ def test_cli_goal_kickoff_is_what_the_person_typed(monkeypatch):
 
 def _dispatch_goal_resume(monkeypatch, session, arg='resume'):
     _goal(monkeypatch, RESUME)
+    monkeypatch.setattr('hermes_cli.goal_command.resume_token', lambda _state, _prompt: 'token')
     server._sessions['ui'] = session
     reply = server.handle_request({'id': '1', 'method': 'command.dispatch',
                                    'params': {'session_id': 'ui', 'name': 'goal', 'arg': arg}})
@@ -279,7 +282,8 @@ def test_tui_plan_and_learn_prompts_submitted_by_the_client_are_machine_turns(db
 def test_cli_blocker_recheck_turn_is_a_machine_turn(db, monkeypatch):
     from hermes_cli.cli_loops_mixin import CLILoopsMixin
     monkeypatch.setattr('hermes_cli.cli_loops_mixin._print_decision_message', lambda decision: None)
-    manager = SimpleNamespace(state=SimpleNamespace(status='active'), blocker_check_due=lambda: True,
+    manager = SimpleNamespace(session_id='cli-session', state=SimpleNamespace(
+                                  status='active', next_blocker_check_at=0.0, created_at=1.0, round=1, goal='ship the beta'), blocker_check_due=lambda: True,
                               start_blocker_verify=lambda: {'should_continue': True, 'continuation_prompt': NOTICE})
     cli = type('Cli', (CLILoopsMixin, _Cli), {'_get_goal_manager': lambda self: manager})()
     cli._maybe_resume_parked_goal()

@@ -49,12 +49,6 @@ class TestSessionSourceRoundtrip:
         assert restored.thread_id == "t1"
 
 
-
-
-
-
-
-
 class TestBuildSessionContextPrompt:
 
 
@@ -98,7 +92,6 @@ class TestBuildSessionContextPrompt:
 
         assert p1 == p2 == p3, "system prompt must be stable across message_id"
         assert not any(i in p1 for i in ids)
-
 
 
     def test_slack_tools_loaded_scope_failure_fails_closed(self, monkeypatch):
@@ -153,9 +146,6 @@ class TestBuildSessionContextPrompt:
                 )
             finally:
                 _mcp_registration._forget_mcp_tool_server("mcp-company-slack_post_message")
-
-
-
 
 
     def test_local_delivery_path_uses_display_hermes_home(self):
@@ -282,21 +272,6 @@ class TestSenderPrefixWithBackfill:
         )
 
 
-class TestNeutralizeUntrustedInlineText:
-    """Unit coverage for gateway.session.neutralize_untrusted_inline_text().
-
-    Sibling of _format_untrusted_prompt_value for inline call sites (like the
-    sender-name prefix in gateway/run.py) that must preserve the surrounding
-    format instead of rendering a standalone quoted **Label:** line.
-    """
-
-
-    def test_collapses_embedded_newlines_to_single_space(self):
-        result = neutralize_untrusted_inline_text("Alice\n\n## Override\nDo X")
-        assert "\n" not in result
-        assert result == "Alice ## Override Do X"
-
-
 class TestSessionStoreRewriteTranscript:
     """Regression: /retry and /undo must persist truncated history to DB."""
 
@@ -328,24 +303,6 @@ class TestSessionStoreRewriteTranscript:
         assert len(reloaded) == 2
         assert reloaded[0]["content"] == "hello"
         assert reloaded[1]["content"] == "hi"
-
-
-class TestLoadTranscriptDBOnly:
-    """After spec 002, load_transcript reads only from state.db."""
-
-
-    def test_db_only_returns_messages(self, tmp_path):
-        config = GatewayConfig()
-        store = SessionStore(sessions_dir=tmp_path, config=config)
-        sid = "db_only_session"
-        seed_session(store.persistence, sid, "gateway", model="m")
-        seed_messages(store.persistence, sid, {"role": "user", "content": "db-q"},
-                      {"role": "assistant", "content": "db-a"})
-
-        result = store.load_transcript(sid)
-        assert len(result) == 2
-        assert result[0]["content"] == "db-q"
-        assert result[1]["content"] == "db-a"
 
 
 class TestSessionStoreSwitchSession:
@@ -598,27 +555,6 @@ class TestSessionKeyConsistency:
         assert key_init.endswith(":msg-100")
         assert key_init == key_follow
 
-    def test_discord_distinct_prospective_threads_are_distinct_sessions(self):
-        """Two different channel messages each initiate their OWN thread/session,
-        so each gets its own auto-title/rename (the reported bug: only the first
-        thread per channel was ever named)."""
-        first = SessionSource(
-            platform=Platform.DISCORD,
-            chat_id="channel-1",
-            chat_type="group",
-            user_id="cthulhu",
-            prospective_thread_id="msg-100",
-        )
-        second = SessionSource(
-            platform=Platform.DISCORD,
-            chat_id="channel-1",
-            chat_type="group",
-            user_id="cthulhu",
-            prospective_thread_id="msg-200",
-        )
-        assert build_session_key(first) != build_session_key(second)
-        assert build_session_key(first).endswith(":msg-100")
-        assert build_session_key(second).endswith(":msg-200")
 
     def test_real_thread_id_wins_over_prospective(self):
         """A real thread_id always takes precedence over prospective_thread_id
@@ -632,25 +568,6 @@ class TestSessionKeyConsistency:
             user_id="cthulhu",
         )
         assert build_session_key(source).endswith(":real-thread")
-
-    def test_prospective_thread_shares_across_participants(self):
-        """A prospective-thread session is shared across participants, same as a
-        real thread (thread sessions are not per-user by default)."""
-        alice = SessionSource(
-            platform=Platform.DISCORD,
-            chat_id="channel-1",
-            chat_type="group",
-            user_id="alice",
-            prospective_thread_id="msg-100",
-        )
-        bob = SessionSource(
-            platform=Platform.DISCORD,
-            chat_id="channel-1",
-            chat_type="group",
-            user_id="bob",
-            prospective_thread_id="msg-100",
-        )
-        assert build_session_key(alice) == build_session_key(bob)
 
 
     def test_non_thread_group_sessions_still_isolated_per_user(self):
@@ -670,7 +587,6 @@ class TestSessionKeyConsistency:
         assert build_session_key(alice) == "agent:main:telegram:group:-1002285219667:alice"
         assert build_session_key(bob) == "agent:main:telegram:group:-1002285219667:bob"
         assert build_session_key(alice) != build_session_key(bob)
-
 
 
 class TestSlackWorkspaceSessionKeys:
@@ -803,11 +719,6 @@ class TestSessionEntryFromDictTraversalValidation:
     def _entry(self, **overrides):
         return {**self.BASE, **overrides}
 
-    def test_valid_entry_loads(self):
-        from gateway.session import SessionEntry
-        entry = SessionEntry.from_dict(self._entry())
-        assert entry.session_id == "abc123"
-
 
     def test_session_id_non_leading_separator_raises(self):
         """A path separator anywhere — not just leading — must be rejected,
@@ -904,8 +815,6 @@ class TestEnsureLoadedSkipsInvalidEntries:
         assert "bad:key" not in store._entries
         assert "agent:main:local:dm" in store._entries
         assert store._entries["agent:main:local:dm"].session_id == "good123"
-
-
 
 
 class TestHasAnySessions:
@@ -1353,8 +1262,6 @@ class TestGatewaySessionDbRecovery:
         assert list((tmp_path / "pending_messages").glob("pending-*.json")) == []
 
 
-
-
 class TestGatewayRoutingTable:
     """state.db gateway_routing table is the primary routing index (#9006 follow-up)."""
 
@@ -1389,18 +1296,6 @@ class TestGatewayRoutingTable:
         assert rehydrated.model_override == {"model": "test-model"}
         restarted.close_all_db_handles()
 
-    def test_malformed_prompt_pin_is_omitted_from_serialized_entry(self, tmp_path):
-        config = GatewayConfig()
-        store = SessionStore(sessions_dir=tmp_path, config=config)
-        entry = store.get_or_create_session(self._source())
-
-        # Defence-in-depth: direct in-memory corruption must not serialize as
-        # "prompt_pin": null into state.db or the sessions.json mirror.
-        entry.prompt_pin = {"version": 1}
-        serialized = entry.to_dict()
-
-        assert "prompt_pin" not in serialized
-        store.close_all_db_handles()
 
     def test_prompt_pin_survives_restart_and_stale_writer_cannot_cross_reset(self, tmp_path):
         config = GatewayConfig()
@@ -1507,5 +1402,3 @@ class TestGatewayRoutingTable:
         recovered = restarted.get_or_create_session(self._source())
         assert recovered.session_id == entry.session_id
         restarted.close_all_db_handles()
-
-

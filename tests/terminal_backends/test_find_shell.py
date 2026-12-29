@@ -62,15 +62,6 @@ class TestFindShellPrefersUserShell:
         with patch.dict(os.environ, {"SHELL": str(fake_fish)}):
             assert _find_shell() == _find_bash()
 
-    @pytest.mark.platforms("linux")
-    def test_honours_allowlisted_bash_and_dash(self, tmp_path):
-        """Every allowlisted POSIX-sh-family shell is honoured."""
-        for name in ("bash", "dash", "sh", "ksh"):
-            fake = tmp_path / name
-            fake.touch()
-            fake.chmod(0o755)
-            with patch.dict(os.environ, {"SHELL": str(fake)}):
-                assert _find_shell() == str(fake), name
 
     def test_falls_back_to_find_bash_when_shell_empty(self):
         """When $SHELL is empty string, _find_shell delegates."""

@@ -336,8 +336,8 @@ def _live(order_words):
 
 def test_a_steer_latched_before_the_turn_opened_withdraws_the_order(bot_home):
     live, opened = _live("send it")
-    authority = SimpleNamespace(sessions={"s": live}, adopted={}, delivered_stops={}, pending_stops={},
-                                pending_steers={"s": (1, [("do not send it", None)])}, latched_transfers={})
+    authority = SimpleNamespace(profile_id="p", runner=None, sessions={"s": live}, adopted={}, delivered_stops={},
+                                pending_stops={}, pending_steers={"s": (1, [("do not send it", None, None)])}, latched_transfers={})
     with opened:
         SessionAuthority.adopt_agent(authority, "s", 1, SimpleNamespace(steer=lambda text, **_: True))
         assert len(_send().cards) == 1

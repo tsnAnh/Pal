@@ -31,7 +31,7 @@ from agent.context_compressor import (
     _skill_pruned_marker,
 )
 from agent.conversation_compression import _strip_stale_todo_snapshot
-from agent.conversation_compression_scaffolding import (
+from agent.compaction._scaffolding import (
     PRUNED_SKILL_RELOAD_NOTICE_HEADER,
     pruned_skill_reload_notice,
 )

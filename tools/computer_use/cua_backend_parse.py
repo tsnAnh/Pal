@@ -95,15 +95,26 @@ def _parse_elements_from_tree(markdown: str) -> list[UIElement]:
         for m in _ELEMENT_LINE_RE.finditer(markdown)
     ]
 
+def _screenshot_size(structured: dict[str, Any]) -> tuple[int, int]:
+    """Size of the picture the driver placed its elements in, (0, 0) when it did not."""
+    if not structured.get("screenshot_frame_valid"):
+        return (0, 0)
+    return _positive_int(structured.get("screenshot_width")) or 0, _positive_int(structured.get("screenshot_height")) or 0
+
+def _rect(frame: Any) -> tuple[int, int, int, int]:
+    """``(x, y, w, h)`` of a driver frame; zeros mean the geometry is unknown."""
+    with contextlib.suppress(TypeError, ValueError):
+        if isinstance(frame, dict) and frame:
+            return int(frame.get("x", 0)), int(frame.get("y", 0)), int(frame.get("w", 0)), int(frame.get("h", 0))
+    return (0, 0, 0, 0)
+
 def _clickable_frame(raw: dict[str, Any], screenshot: tuple[int, int]) -> Any:
     """The rect a ``coordinate=`` click can use. cua-driver 0.26+ takes window-local screenshot pixels and reports them
     as ``screenshot_frame``; its ``frame`` is in screen coordinates. A control scrolled out of the picture has none."""
-    if not all(screenshot):
-        return raw.get("frame")
     frame = raw.get("screenshot_frame")
     if not isinstance(frame, dict):
         return None
-    x, y, w, h = (frame.get(k, 0) for k in ("x", "y", "w", "h"))
+    x, y, w, h = _rect(frame)
     return frame if 0 <= x + w / 2 < screenshot[0] and 0 <= y + h / 2 < screenshot[1] else None
 
 def _parse_elements_from_structured(raw_elements: list[dict[str, Any]], screenshot: tuple[int, int] = (0, 0)) -> list[UIElement]:
@@ -120,14 +131,21 @@ def _parse_elements_from_structured(raw_elements: list[dict[str, Any]], screensh
         idx = raw.get("element_index") if isinstance(raw, dict) else None
         if not isinstance(idx, int):
             continue
-        role, label, token = (raw.get(k) for k in ("role", "label", "element_token"))
-        bounds: tuple[int, int, int, int] = (0, 0, 0, 0)
-        with contextlib.suppress(TypeError, ValueError):
-            if isinstance(frame := _clickable_frame(raw, screenshot), dict) and frame:
-                bounds = (int(frame.get("x", 0)), int(frame.get("y", 0)), int(frame.get("w", 0)), int(frame.get("h", 0)))
+        role, label, frame, token, local = (raw.get(k) for k in (
+            "role", "label", "frame", "element_token", "screenshot_frame"))
+        value = raw.get("value")
         elements.append(UIElement(
             index=idx, role=role if isinstance(role, str) else "", label=label if isinstance(label, str) else "",
-            bounds=bounds,
+            bounds=_rect(frame),
+            attributes={
+                **({"screenshot_frame": local} if isinstance(local, dict) else {}),
+                **({"clickable_bounds": _rect(_clickable_frame(raw, screenshot))} if all(screenshot) else {}),
+                **({"enabled": False} if raw.get("enabled") is False else {}),
+                **{key: raw[key] for key in ("selected", "in_web_content") if type(raw.get(key)) is bool},
+                **({"label_is_value": True} if isinstance(value, str) and value == label else {}),
+                **{key: raw[key] for key in ("parent_index", "depth")
+                   if type(raw.get(key)) is int and raw[key] >= 0},
+            },
             # Opaque `s{snapshot_hex}:{index}` token — the driver owns parse + LRU semantics.
             element_token=token if isinstance(token, str) and token else None,
         ))
@@ -144,7 +162,9 @@ def _split_tree_text(full_text: str) -> tuple[str, str]:
     return summary, tree
 
 _MODIFIER_NAMES = frozenset({"cmd", "command", "shift", "option", "alt", "ctrl", "control", "fn"})
-_KEY_ALIASES = {"command": "cmd", "alt": "option", "control": "ctrl"}
+# Send Alt as "alt": every driver accepts it. The Linux and Windows ones do not know "option" as a hotkey modifier;
+# they drop it, press the bare key and report success. (tool.py's block list has its own canonical names.)
+_KEY_ALIASES = {"command": "cmd", "option": "alt", "control": "ctrl"}
 
 def _parse_key_combo(keys: str) -> tuple[Optional[str], list[str]]:
     """Parse 'cmd+s' / 'ctrl-alt-t' into (key, modifiers); last non-modifier wins."""

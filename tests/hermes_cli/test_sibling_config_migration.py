@@ -21,7 +21,7 @@ def _write_profile(root: Path, name: str, version: int) -> Path:
     home = root / name
     home.mkdir(parents=True)
     (home / "config.yaml").write_text(
-        yaml.safe_dump({"_config_version": version, "model": {"provider": "nous"}}),
+        yaml.safe_dump({"_config_version": version, "_pal_config_version": 1, "model": {"provider": "nous"}}),
         encoding="utf-8",
     )
     return home

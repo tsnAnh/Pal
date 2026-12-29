@@ -3,11 +3,13 @@
 One ordinary daemon (real authority, SQLite, in-process agent loop with the real clarify tool,
 loopback model). The session has a turn parked on its prompt and durable followers queued behind it
 when the owner goes away. After a fresh daemon starts:
-- the stale prompt is gone from the snapshot and answering its old id is refused, before and after
-  the FIFO moves on;
+- after a graceful stop the stale prompt is gone from the snapshot and answering its old id is refused,
+  before and after the FIFO moves on; after a crash the question is restored and its answer queues;
 - a crash leaves the parked turn ``unknown`` and holds its followers until /discard (no replay);
   a graceful stop settles it ``interrupted`` and the followers resume on their own;
-- every input reaches the model exactly once and only as itself.
+- every input reaches the model exactly once; a session's waiting followers (one sender, one
+  setting) reach it together as ONE ordered follow-up message per recovery pop, each still settled
+  on its own receipt row; a lost turn never rides along.
 """
 import asyncio
 from contextlib import closing
@@ -27,6 +29,8 @@ from tests.waiting import async_wait_until
 
 FOLLOWERS = ('CLARIFY_FOLLOWER_1', 'CLARIFY_FOLLOWER_2')
 ASK = 'ASK_CLARIFY'
+# The recovery drain pops a session's waiting followers into one turn, in FIFO order.
+BATCH = '\n'.join(FOLLOWERS)
 
 
 class PromptModel(BaseHTTPRequestHandler):
@@ -92,10 +96,13 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
         with closing(sqlite3.connect(f'file:{home / "state.db"}?mode=ro', uri=True)) as db:
             db.row_factory = sqlite3.Row
             return {r['request_id']: dict(r) for r in db.execute(
-                'SELECT admission_id,request_id,target_session_id,status,outcome,seq FROM session_admissions')}
+                'SELECT admission_id,request_id,target_session_id,status,outcome,generation,seq FROM session_admissions')}
 
     def reached(text):
         return sum(r['text'] == text and not r['after_tool'] for r in peer.requests)
+
+    def mentioned(name):
+        return sum(name in r['text'] for r in peer.requests)
 
     async def call(ws, method, **params):
         reply = await rpc(ws, method, **params)
@@ -129,7 +136,8 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
                     await asyncio.sleep(.03)
             before['prompt'] = prompt
             for name in FOLLOWERS:
-                await call(ws, 'prompt.submit', session_id=sid, input_id=name, text=name)
+                receipt = await call(ws, 'prompt.submit', session_id=sid, input_id=name, text=name)
+                before.setdefault('receipts', {})[name] = receipt['admission_id']
             rows = admissions()
             assert {k: rows[k]['status'] for k in rows} == {ASK: 'started', **{name: 'queued' for name in FOLLOWERS}}, rows
             if restart == 'graceful':
@@ -142,22 +150,38 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
     async def second(desc):
         async with websocket(home, desc) as ws:
             sid = before['session']
+            prompt_id = before['prompt']['prompt_id']
             snapshot = await call(ws, 'session.resume', session_id=sid)
-            assert snapshot['prompts'] == [], snapshot['prompts']
-            assert await answer(ws, sid, before['prompt']) == 'stale_generation'
+            if restart == 'crash':
+                assert len(snapshot['prompts']) == 1, snapshot['prompts']
+                restored = snapshot['prompts'][0]
+                assert restored['prompt_id'] == prompt_id
+                assert restored['restored'] is True
+                assert restored['choices'] == before['prompt']['choices']
+                assert await answer(ws, sid, before['prompt']) == {'status': 'resolved', 'prompt_id': prompt_id}
+            else:
+                assert snapshot['prompts'] == [], snapshot['prompts']
+                assert await answer(ws, sid, before['prompt']) == 'stale_generation'
             if restart == 'crash':
                 lost = [r for r in snapshot['pending'] if r['status'] == 'unknown']
                 assert [r['input_id'] for r in lost] == [ASK], snapshot['pending']
                 queued = [r['input_id'] for r in snapshot['pending'] if r['status'] == 'queued']
                 assert queued == list(FOLLOWERS), snapshot['pending']
                 # Unknown work holds the FIFO: nothing ran behind it before the operator decides.
-                assert not any(reached(name) for name in FOLLOWERS)
+                assert not any(mentioned(name) for name in FOLLOWERS)
                 lost = next(r for r in (await call(ws, 'session.resume', session_id=sid))['pending']
                             if r['status'] == 'unknown')
                 await call(ws, 'prompt.resolve_unknown', session_id=sid, admission_id=lost['admission_id'],
                            execution_generation=lost['execution_generation'])
             await until(lambda: all(r['status'] == 'terminal' for r in admissions().values()))
-            assert await answer(ws, sid, before['prompt']) == 'stale_generation'
+            late = await answer(ws, sid, before['prompt'])
+            assert late == ('stale_generation' if restart == 'graceful'
+                            else {'status': 'already_resolved', 'prompt_id': prompt_id}), late
+            # Receipt identity survives the restart and the grouped settlement: a retry of each
+            # follower returns its original admission, never a new turn.
+            for name in FOLLOWERS:
+                retried = await call(ws, 'prompt.submit', session_id=sid, input_id=name, text=name)
+                assert retried['admission_id'] == before['receipts'][name], (name, retried)
             return await call(ws, 'session.resume', session_id=sid)
 
     try:
@@ -168,20 +192,30 @@ def test_restart_fences_open_prompts_and_never_reruns_work(tmp_path, restart):
             assert before['stopped'][ASK] == ('terminal', 'interrupted'), before['stopped']
         else:
             assert before['stopped'][ASK] == ('started', None), before['stopped']
-        assert not any(reached(name) for name in FOLLOWERS)
+        assert not any(mentioned(name) for name in FOLLOWERS)
         with daemon(root, home, env, barrier=False) as (_, desc):
             final = asyncio.run(second(desc))
-        assert reached(ASK) == 1, [r['text'] for r in peer.requests]
-        first_follower = next(r for r in peer.requests if r['text'] == FOLLOWERS[0])
-        assert first_follower['users'] == [ASK, FOLLOWERS[0]], first_follower['users']
-        assert not any(r['after_tool'] and r['text'] == ASK for r in peer.requests), 'clarify tool resumed'
-        order = [r['text'] for r in peer.requests if r['text'] in FOLLOWERS]
-        assert order == list(FOLLOWERS), order
-        history = json.dumps(final['messages'])
-        assert all('ACK_' + name in history for name in FOLLOWERS), history[-2000:]
-        assert final['prompts'] == []
         settled = admissions()
-        assert all(settled[name]['outcome'] == 'completed' for name in FOLLOWERS), settled
+        # Exactly once: a lost/cancelled turn never rides the followers' user turn (an unclosed
+        # tail would be merged into it and re-sent as part of that request).
+        assert reached(ASK) == 1, [r['text'] for r in peer.requests]
+        # One recovery pop: both followers reach the model once, together, in FIFO order, and
+        # never also as turns of their own.
+        expected_batch = f"{BATCH}\n(Reply to your question: Pick a color)\nBLUE" if restart == 'crash' else BATCH
+        carrying = [r for r in peer.requests if any(name in r['text'] for name in FOLLOWERS)]
+        assert [r['text'] for r in carrying] == [expected_batch], [r['text'] for r in peer.requests]
+        assert carrying[0]['users'] == [ASK, expected_batch], carrying[0]['users']
+        assert not carrying[0]['after_tool']
+        assert not any(r['after_tool'] and r['text'] == ASK for r in peer.requests), 'clarify tool resumed'
+        history = json.dumps(final['messages'])
+        assert json.dumps('ACK_' + expected_batch)[1:-1] in history, history[-2000:]
+        assert final['prompts'] == []
+        # Each follower keeps its own row and settles on it; together they were one execution,
+        # never the lost turn's.
+        assert [settled[n]['admission_id'] for n in FOLLOWERS] == [before['receipts'][n] for n in FOLLOWERS]
+        assert [settled[n]['outcome'] for n in FOLLOWERS] == ['completed'] * len(FOLLOWERS), settled
+        assert len({settled[n]['generation'] for n in FOLLOWERS}) == 1, settled
+        assert settled[FOLLOWERS[0]]['generation'] != settled[ASK]['generation'], settled
         print(json.dumps({'restart': restart, 'stopped': before['stopped'], 'settled': settled,
                           'requests': [r['text'] for r in peer.requests]}))
     finally:

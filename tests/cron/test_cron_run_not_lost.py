@@ -222,7 +222,7 @@ def test_restart_after_the_run_started_is_not_rerun_and_leaves_a_visible_record(
 
 
 def test_unattended_failed_turn_never_tells_nobody_to_send_it_again():
-    from agent import conversation_loop
+    from agent import turn_failed_boundary
     from agent.turn_failure_copy import AUTOMATION_INTERRUPTED_NOTICE, FAILED_TURN_NOTICE, PARTIAL_FAILED_TURN_NOTICE
 
     class Store:
@@ -234,7 +234,7 @@ def test_unattended_failed_turn_never_tells_nobody_to_send_it_again():
         flushed = []
         agent = SimpleNamespace(platform=platform, _session_db=Store(), session_id='s', _persist_disabled=False,
                                 _flush_messages_to_session_db=flushed.append)
-        conversation_loop._close_durable_failed_turn(agent, {'messages': messages, 'completed': False, 'failed': True})
+        turn_failed_boundary._close_durable_failed_turn(agent, {'messages': messages, 'completed': False, 'failed': True})
         return messages[-1]['content']
 
     assert close('cron') == AUTOMATION_INTERRUPTED_NOTICE

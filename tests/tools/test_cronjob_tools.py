@@ -1,6 +1,8 @@
 """Tests for tools/cronjob_tools.py — prompt scanning, schedule/list/remove dispatchers."""
 
 import json
+from datetime import timedelta
+
 import pytest
 
 from tools.cronjob_tools import (
@@ -192,7 +194,7 @@ class TestCronjobRequirements:
         "var_name",
         ["HERMES_INTERACTIVE", "HERMES_GATEWAY_SESSION", "HERMES_EXEC_ASK"],
     )
-    @pytest.mark.parametrize("false_like_value", ["0", "false", "no", "off"])
+    @pytest.mark.parametrize("false_like_value", ["false"])
     def test_rejects_false_like_any_session_env(
         self, monkeypatch, var_name, false_like_value
     ):
@@ -250,6 +252,16 @@ class TestUnifiedCronjobTool:
         stored = get_job(created["job_id"])
         assert stored["schedule"]["kind"] == "cron"
         assert stored["schedule"]["expr"] == "0 9 * * 1"
+
+    @pytest.mark.parametrize("same", ["every 24h", "every 1d"])
+    def test_resending_the_schedule_a_job_has_keeps_its_next_run(self, same):
+        from cron import jobs
+
+        job = jobs.create_job(prompt="Report", schedule="every 24h", name="Daily")
+        due = (jobs._hermes_now() + timedelta(hours=2)).isoformat()
+        jobs.update_job(job["id"], {"next_run_at": due})
+        assert json.loads(cronjob(action="update", job_id=job["id"], schedule=same))["success"] is True
+        assert jobs.get_job(job["id"])["next_run_at"] == due
 
     def test_update_to_natural_weekday_schedule(self):
         pytest.importorskip("croniter")

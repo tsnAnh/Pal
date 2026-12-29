@@ -10,20 +10,24 @@ import importlib
 import json
 import logging
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import Any, Optional
 
+from agent.compaction.stubs import elide
 from agent.plugin_session_fork import current_turn_origin
-from hermes_cli.middleware import run_tool_execution_middleware
+from agent.subagents.effect_fence import refusal as fenced_refusal
+from hermes_cli import middleware
+from session_rules.tool_call_entries import LEGACY_TOOL_ALIASES as _LEGACY_TOOL_ALIASES, normalize_tool_call_entries
 from tools import context as tool_context, schemas
 from tools.arg_coercion import coerce_tool_args
+from tools.connectors.effects import ApprovalSnapshot, approvals_checked, enforced
 from tools.context import CallIds
 from tools.registry import registry, tool_error
 from session_rules.turns import _is_multimodal_tool_result, multimodal_model_text, replace_multimodal_text
-from tools.results import _sanitize_tool_error
-from tools.todo_tool import TODO_LEGACY_ALIASES, TODO_SCHEMA
+from tools.results import DEFAULT_RESULT_SIZE_CHARS, _sanitize_tool_error
 from tools.toolsets import _select_tool_names
 from tools.user_device.dispatch import device_dispatch
 from tools import deferral as ts
@@ -69,11 +73,7 @@ def suppress_post_tool_call_hook(suppressed: bool = True):
 _AGENT_LOOP_TOOLS = {"todo_list", "memory", "session_search", "delegate_task"}
 
 
-# Legacy tool-name aliases accepted at every dispatch seam (old sessions/saved
-# prompts keep working); schemas advertise only new names.
-_LEGACY_TOOL_ALIASES: dict[str, str] = {
-    **dict.fromkeys(TODO_LEGACY_ALIASES, str(TODO_SCHEMA["name"])), "cronjob": "cronjob_manage", "process": "process_manage",
-}
+# Legacy tool-name aliases imported from session_rules.tool_call_entries above (name pinned by model_tools facade).
 
 
 _READ_SEARCH_TOOLS = {"read_file", "search_files"}
@@ -120,9 +120,11 @@ def _emit_post_tool_call_hook(
     turn_id: Optional[str] = None, api_request_id: Optional[str] = None, duration_ms: int = 0,
     status: Optional[str] = None, error_type: Optional[str] = None, error_message: Optional[str] = None,
     middleware_trace: Optional[list[dict[str, Any]]] = None, conversation_id: Optional[str] = None,
+    cancellation: Optional[dict[str, str]] = None,
 ) -> None:
     """Emit the ``post_tool_call`` observer hook; gated on has_hook, and ok/error
-    fields are derived from the result only past that gate when status is None."""
+    fields are derived from the result only past that gate when status is None.
+    ``cancellation`` (``{issuer, phase}``) records a stop, deadline, or skip after a failed save."""
     if _post_tool_call_hook_suppressed.get():
         return
     try:
@@ -136,6 +138,7 @@ def _emit_post_tool_call_hook(
             **CallIds(task_id, session_id, tool_call_id, turn_id, api_request_id, conversation_id).hook_kwargs(),
             duration_ms=duration_ms, status=status, error_type=error_type, error_message=error_message,
             middleware_trace=list(middleware_trace or []),
+            **({"cancellation": dict(cancellation)} if cancellation else {}),
         )
     except Exception as _hook_err:
         logger.debug("post_tool_call hook error: %s", _hook_err)
@@ -166,7 +169,7 @@ def _resolve_parked_bridge_call(
     when hosted or session toolset policy blocks it, or ``(None, (name, raw_args))`` to hand
     off to ``handle_function_call`` so hooks and approval middleware run before revival.
     """
-    entries, parse_err = ts.normalize_tool_call_entries(args)
+    entries, parse_err = normalize_tool_call_entries(args)
     if parse_err or len(entries) != 1:
         return None
     name = entries[0]["name"]
@@ -242,11 +245,13 @@ def _dispatch_bridge_tool(function_name: str, function_args: dict[str, Any],
 def _apply_request_middleware(
     function_name: str, function_args: dict[str, Any], ids: CallIds, trace: list[dict[str, Any]],
 ) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
-    """tool_request middleware: returns (args, original_args, trace); fail-open."""
+    """tool_request middleware: returns (args, original_args, trace); fail-open, except that an SDK plugin
+    that could not inspect the call refuses it with ``SdkMiddlewareError``."""
     try:
-        from hermes_cli.middleware import apply_tool_request_middleware
-        mw = apply_tool_request_middleware(function_name, function_args, **ids.hook_kwargs())
+        mw = middleware.apply_tool_request_middleware(function_name, function_args, **ids.hook_kwargs())
         return mw.payload, mw.original_payload, mw.trace
+    except middleware.SdkMiddlewareError:
+        raise
     except Exception as _mw_err:
         logger.debug("tool_request middleware error: %s", _mw_err)
         return function_args, dict(function_args), trace
@@ -260,6 +265,9 @@ def _pre_dispatch_guards(function_name: str, function_args: dict[str, Any], skip
     ``(args, None)`` to proceed (args possibly plugin-modified), or
     ``(args, (result, error_type, error_message))`` when blocked.
     """
+    # A resumed child never re-submits a call that may already have run (agent/subagents/effect_fence.py).
+    if receipt := fenced_refusal(ids.session_id, function_name, function_args):
+        return function_args, (receipt, "effect_fence", "fenced uncertain side effect")
     # pre_tool_call fires exactly once per execution: one invoke_hook pass yields
     # both the block message and modified args. skip=True: caller already fired it.
     if not skip_pre_tool_call_hook:
@@ -274,17 +282,20 @@ def _pre_dispatch_guards(function_name: str, function_args: dict[str, Any], skip
         except Exception as _hook_err:
             logger.debug("pre_tool_call hook error: %s", _hook_err)
         if block_message is not None:
-            return function_args, (tool_error(block_message), "plugin_block", block_message)
+            # Not tool_error: its 2,048-character cap is for runaway exceptions, and this text is the
+            # hook's instruction to the agent.
+            block_message = elide(block_message, DEFAULT_RESULT_SIZE_CHARS)
+            return function_args, (json.dumps({"error": block_message}, ensure_ascii=False), "plugin_block", block_message)
     return function_args, None
 
 
 @contextmanager
-def _approval_observability(ids: CallIds):
-    """Bind the approval observability context (turn/tool_call/session ids) for the block."""
+def _approval_observability(ids: CallIds, function_name: str = ""):
+    """Bind the approval observability context (tool name, turn/tool_call/session ids) for the block."""
     try:
         from approval.context import reset_current_observability_context, set_current_observability_context
         tokens = set_current_observability_context(turn_id=ids.turn_id or "", tool_call_id=ids.tool_call_id or "",
-                                                   session_id=ids.session_id or "")
+                                                   session_id=ids.session_id or "", tool_name=function_name)
     except Exception:
         yield
         return
@@ -297,12 +308,89 @@ def _approval_observability(ids: CallIds):
             pass
 
 
+def dispatch_registry(function_name: str, args: dict, ids: CallIds, kwargs: dict) -> Any:
+    record = tool_context.before_tool_handler.get()
+    if record is None:
+        return registry.dispatch(function_name, args, **kwargs)
+    token = tool_context.before_tool_handler.set(None)
+    try:
+        return registry.dispatch(function_name, args, _before_handler=lambda: record(ids), **kwargs)
+    finally:
+        tool_context.before_tool_handler.reset(token)
+
+
+@dataclass
+class _ToolGrant:
+    name: str
+    ids: CallIds
+    enabled: list[str] | None
+    toolsets: list[str] | None
+    disabled: list[str] | None
+    parent: "_ToolGrant | None"
+    whitelist: set[str] | None
+    active: bool = True
+
+    def permits(self, name: str) -> bool:
+        if not self.active or name == self.name:
+            return False
+        if self.whitelist is not None and name not in self.whitelist:
+            return False
+        if self.parent is not None and not self.parent.permits(name):
+            return False
+        if self.enabled is None and self.toolsets is None:
+            return False
+        if self.enabled is not None and name not in _execute_code_tool_names(self.enabled, self.toolsets, self.disabled):
+            return False
+        if self.toolsets is not None or self.disabled:
+            return name in _select_tool_names(self.toolsets, self.disabled, quiet_mode=True)
+        return True
+
+
+_grant: ContextVar[_ToolGrant | None] = ContextVar("nested_tool_grant", default=None)
+
+
+@contextmanager
+def _bound_grant(grant: _ToolGrant) -> Generator[None, None, None]:
+    token = _grant.set(grant)
+    try:
+        yield
+    finally:
+        grant.active = False
+        _grant.reset(token)
+
+
+def in_tool_call() -> bool:
+    """Whether this context belongs to a tool invocation, or to work one started and left running."""
+    return _grant.get() is not None
+
+
+def call_nested_tool(name: str, args: dict[str, object], scope: str) -> object:
+    """Only registered tools in this live call's selection can be called by a plugin."""
+    grant = _grant.get()
+    if (grant is None or scope != registry.current_scope_key() or not grant.permits(name)
+            or not registry.get_definitions({name}, quiet=True)):
+        return {"error": f"Tool {name!r} is not available to this call"}
+    result = handle_function_call(
+        name, args, **grant.ids.hook_kwargs(), enabled_tools=grant.enabled,
+        enabled_toolsets=grant.toolsets, disabled_toolsets=grant.disabled,
+    )
+    if isinstance(result, str):
+        try:
+            return json.loads(result)
+        except json.JSONDecodeError:
+            return result
+    return result
+
+
 def _execute_tool(function_name: str, function_args: dict[str, Any], original_args: dict[str, Any], ids: CallIds,
                   *, user_task: Optional[str], enabled_tools: Optional[list[str]], skip_tool_execution_middleware: bool,
                   enabled_toolsets: Optional[list[str]] = None, disabled_toolsets: Optional[list[str]] = None,
-                  validate_deferred_after_revival: bool = False) -> Any:
+                  validate_deferred_after_revival: bool = False, approved: Optional[ApprovalSnapshot] = None) -> Any:
     """Run the registry handler (through tool-execution middleware unless skipped)
-    with the approval observability context bound for the duration."""
+    with the approval observability context bound for the duration.
+
+    ``approved`` is the connector effect a human approved for this call, frozen right after the
+    approval: the call middleware passes on must still be that one."""
     dispatch_kwargs: dict[str, Any] = {
         "task_id": ids.task_id, "session_id": ids.session_id, "conversation_id": ids.conversation_id}
     if function_name == "execute_code":
@@ -318,9 +406,19 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
         dispatch_kwargs["turn_origin"] = turn_origin
 
     def _dispatch(next_args: dict[str, Any]) -> Any:
-        from tools.connectors import dispatch_connector_call  # health: allow PLC0415 -- tests patch `tools.connectors.dispatch_connector_call` at its source; the call-time lookup keeps that patch effective
+        next_args = coerce_tool_args(function_name, next_args)
+        if receipt := fenced_refusal(ids.session_id, function_name, next_args):
+            return receipt
         if is_connector_name(function_name):
-            return dispatch_connector_call(function_name, next_args, ids.tool_call_id, ids.turn_id, ids.task_id)
+            # In a worker that outlives an update, the new connector stack does not import against the old
+            # modules it has cached, and must not fail its other tools.
+            from tools.connectors import dispatch_connector_call  # health: allow PLC0415 -- connector calls only
+            # Execution middleware runs after the approval card was read; compare with the frozen copy,
+            # not function_args, which a middleware may have edited in place.
+            if approved is not None and (refusal := approved.changed_by(next_args)):
+                return tool_error(refusal)
+            return dispatch_connector_call(function_name, next_args, ids.tool_call_id, ids.turn_id, ids.task_id,
+                                           approved=approved)
         if registry.get_entry(function_name) is None and function_name.startswith("mcp__"):
             from tools.mcp.manager import lookup_parked_mcp_tool, try_revive_parked_tool  # health: allow PLC0415 -- keep MCP runtime lazy on non-MCP calls
             if parked_server := lookup_parked_mcp_tool(function_name):
@@ -338,15 +436,19 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
             if probe_err := ts.validate_deferred_call_args(function_name, next_args):
                 return probe_err
             next_args = coerce_tool_args(function_name, next_args)
-        # ``device="user"`` runs the same handler on the user's computer (tools/user_device).
         return device_dispatch(function_name, next_args, dispatch_kwargs, ids.tool_call_id,
-                               lambda args, kwargs: registry.dispatch(function_name, args, **kwargs))
+                               lambda args, kwargs: dispatch_registry(function_name, args, ids, kwargs))
 
-    with _approval_observability(ids):
+    whitelist = tool_context._get_tool_whitelist()
+    grant = _ToolGrant(function_name, ids, enabled_tools, enabled_toolsets, disabled_toolsets,
+                       _grant.get(), whitelist[0] if whitelist else None)
+    with _approval_observability(ids, function_name), _bound_grant(grant):
         if skip_tool_execution_middleware:
             return _dispatch(function_args)
-        return run_tool_execution_middleware(function_name, function_args, _dispatch, original_args=original_args,
-                                             **ids.hook_kwargs())
+        # run_checked_tool_execution, spelled out: a v1.0.8 process's cached middleware has only this entry.
+        return middleware.run_tool_execution_middleware(
+            function_name, function_args, _dispatch, lock_sdk_args=True, original_args=original_args, **ids.hook_kwargs(),
+        )
 
 
 def _apply_transform_tool_result_hook(function_name: str, function_args: dict[str, Any], result: Any, duration_ms: int,
@@ -426,8 +528,9 @@ def handle_function_call(
         result, underlying = bridged
         if underlying is None:
             return _emit(result, duration_ms=_elapsed_ms(start))
-        from tools.connectors import CONNECTOR_BATCH_SENTINEL, dispatch_connector_batch
+        from tools.connectors import CONNECTOR_BATCH_SENTINEL  # health: allow PLC0415 -- lazy surface; does not load dispatch
         if underlying[0] == CONNECTOR_BATCH_SENTINEL:
+            from tools.connectors import dispatch_connector_batch  # health: allow PLC0415 -- connector batches only
             return _emit(dispatch_connector_batch(
                 underlying[1]["calls"], ids, user_task=user_task,
                 enabled_tools=enabled_tools, middleware_trace=trace,
@@ -458,17 +561,28 @@ def handle_function_call(
             return _emit(tool_error("Malformed connector tool name; expected connectors__<connector>__{tool}."))
 
     original_args = dict(function_args)
+    if receipt := fenced_refusal(ids.session_id, function_name, original_args):
+        return _emit(receipt, status="blocked", error_type="effect_fence", error_message=receipt)
     if not skip_tool_request_middleware:
-        function_args, original_args, trace = _apply_request_middleware(function_name, function_args, ids, trace)
+        try:
+            function_args, original_args, trace = _apply_request_middleware(function_name, function_args, ids, trace)
+        except middleware.SdkMiddlewareError as refusal:
+            return _emit(tool_error(refusal, error_type="invalid_arguments"), status="blocked",
+                         error_type="invalid_arguments", error_message=str(refusal))
 
     try:
         if function_name in _AGENT_LOOP_TOOLS:
             return tool_error(f"{function_name} must be handled by the agent loop")
 
-        function_args, blocked = _pre_dispatch_guards(function_name, function_args, skip_pre_tool_call_hook, ids, trace)
+        with approvals_checked() as approved_effects:
+            function_args, blocked = _pre_dispatch_guards(function_name, function_args, skip_pre_tool_call_hook,
+                                                          ids, trace)
         if blocked is not None:
             result, error_type, error_message = blocked
             return _emit(result, status="blocked", error_type=error_type, error_message=error_message)
+        # Frozen the moment the approval clears, before any observer below can touch function_args in place.
+        # The agent loop's gate ran before this call (hook skipped here) and bound its own.
+        approved = ApprovalSnapshot.of(function_name, function_args, approved_effects) or enforced(function_name)
         # Always emit on_tool_start here after _pre_dispatch_guards approves (including ACP edit approval);
         # outer executors skip their own emit for calls routed through handle_function_call.
         _emit_on_tool_start_hook(function_name=function_name, function_args=function_args, ids=ids,
@@ -489,12 +603,13 @@ def handle_function_call(
         result = _execute_tool(function_name, function_args, original_args, ids, user_task=user_task,
                                enabled_tools=enabled_tools, skip_tool_execution_middleware=skip_tool_execution_middleware,
                                enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
-                               validate_deferred_after_revival=_validate_deferred_after_revival.get())
+                               validate_deferred_after_revival=_validate_deferred_after_revival.get(), approved=approved)
         from tools.auth_required import resolve as resolve_auth_required
         result = resolve_auth_required(function_name, function_args, result, lambda: _execute_tool(
             function_name, function_args, original_args, ids, user_task=user_task, enabled_tools=enabled_tools,
             skip_tool_execution_middleware=skip_tool_execution_middleware, enabled_toolsets=enabled_toolsets,
-            disabled_toolsets=disabled_toolsets, validate_deferred_after_revival=_validate_deferred_after_revival.get()))
+            disabled_toolsets=disabled_toolsets, validate_deferred_after_revival=_validate_deferred_after_revival.get(),
+            approved=approved))
         duration_ms = _elapsed_ms(start)
         _emit(result, duration_ms=duration_ms)
         return _apply_transform_tool_result_hook(function_name, function_args, result, duration_ms, ids)

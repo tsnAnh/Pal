@@ -42,7 +42,7 @@ def gateway(tmp_path, monkeypatch):
                                 sessions={}, epoch=db.runtime.begin_epoch(instance_id='owner'),
                                 runner=SimpleNamespace(adapters={Platform.API_SERVER: adapter}))
     service = authority.hosted_room_service = CanonicalHostedRoomService(authority, None)
-    service.runtime.status = lambda: {'running': True, 'stopping': False}
+    service.runtime.status = lambda: {'running': True, 'stopping': False, 'blocked_rooms': ()}
     yield SimpleNamespace(home=home, db=db, adapter=adapter, authority=authority, service=service,
                           owner=AuthorityConnection(authority, object(), {'user_id': 'owner'}, operator=True))
     adapter._run_idempotency_store.close()
@@ -104,9 +104,11 @@ def test_room_link_is_enabled_only_when_this_gateway_can_host_a_member(gateway, 
     named = gateway.home / 'profiles' / 'helper'
     named.mkdir(parents=True)
     named_link = room_link(SimpleNamespace(profile_id=str(named), runner=authority.runner))
-    # A named profile is lendable too (test_session_group_named_lender.py): here it lacks the endpoint.
-    assert named_link == {'enabled': False, 'reason': 'endpoint_required'}
-    assert room_link(authority) == {'enabled': False, 'reason': 'endpoint_required'}
+    # A named profile is lendable too (test_session_group_named_lender.py). With no address, both are
+    # reached over a saved machine.
+    for unaddressed in (named_link, room_link(authority)):
+        assert unaddressed['enabled'] and unaddressed['catalog']['link_modes'] == ['relay'], unaddressed
+        assert unaddressed['endpoint'] == {'available': False, 'reason': 'not_configured'}
     monkeypatch.setenv('HERMES_ROOM_LINK_URL', 'http://127.0.0.1:9')
     durable = adapter._run_idempotency_store
     adapter._run_idempotency_store = RunIdempotencyStore(':memory:')
@@ -152,7 +154,7 @@ async def test_home_without_room_link_can_register_and_run_a_lent_member(gateway
                                     sessions={}, epoch=db.runtime.begin_epoch(instance_id='home'))
         with _profile_runtime_scope(home):
             service = authority.hosted_room_service = CanonicalHostedRoomService(authority, None)
-        service.runtime.status = lambda: {'running': True, 'stopping': False}
+        service.runtime.status = lambda: {'running': True, 'stopping': False, 'blocked_rooms': ()}
         owner = AuthorityConnection(authority, object(), {'user_id': 'owner'}, operator=True)
         capabilities = await call(owner, 'groups.capabilities')
         assert capabilities['driver'] is True and capabilities['persistent_process'] is True
@@ -190,7 +192,9 @@ def test_peer_methods_enforce_operator_control_and_exact_params(gateway, monkeyp
         assert await call(member, 'groups.peer.invite', **identity) == 'permission_denied'
         assert await call(member, 'groups.peer.revoke', grant='grant') == 'permission_denied'
         assert await call(reader, 'groups.peer.register', room_id='linked') == 'permission_denied'
-        assert await call(gateway.owner, 'groups.peer.invite', **identity) == 'room_link_unavailable'
+        with monkeypatch.context() as unlendable:
+            unlendable.setattr(authority.runner, 'adapters', {})
+            assert await call(gateway.owner, 'groups.peer.invite', **identity) == 'room_link_unavailable'
         monkeypatch.setenv('HERMES_ROOM_LINK_URL', 'http://127.0.0.1:9')
         # Grant ids are the target's to choose.
         for params in ({**identity, 'grant_id': 'chosen'}, {**identity, 'status_ttl_seconds': None},

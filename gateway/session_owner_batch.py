@@ -5,7 +5,7 @@ from itertools import takewhile
 
 from agent.steer_absorb import batched_input_metadata
 from gateway.session_persistence import authority_persistence
-from gateway.session_queued_controls import _register, _unregister, steer_blocker
+from gateway.session_queued_controls import _register, _unregister, runs_alone, steer_blocker
 from persistence.core.errors import AuthorityRefusal
 
 logger = logging.getLogger(__name__)
@@ -15,12 +15,18 @@ def _batchable(authority, row):
     from gateway.session_absorb import is_owner_input
     payload = {key: value for key, value in row['payload'].items() if key != 'attachments_v1'}
     return is_owner_input(row['payload']) and steer_blocker(
-        authority, {**row, 'status': 'queued', 'payload': payload}, any_source=True) is None
+        authority, {**row, 'status': 'queued', 'payload': payload}, any_source=True) is None and not runs_alone(payload)
+
+
+async def folds_owner_input(authority, ref, row):
+    from gateway.session_absorb import is_bot_chat
+    return _batchable(authority, row) and await is_bot_chat(authority, ref.session_id)
 
 
 async def fold_queued_owner_input(authority, ref, live, row):
-    from gateway.session_absorb import is_bot_chat
-    if not (_batchable(authority, row) and await is_bot_chat(authority, ref.session_id)):
+    if row.get('batch_ids') or authority.runner._draining or authority.retiring:
+        return row
+    if not await folds_owner_input(authority, ref, row):
         return row
     sid, generation = ref.session_id, row['generation']
     admissions = authority_persistence(authority).admissions

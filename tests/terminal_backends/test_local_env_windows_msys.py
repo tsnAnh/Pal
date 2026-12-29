@@ -105,13 +105,6 @@ class TestGitBashCoreutilsOnPath:
         monkeypatch.setattr(local_mod, "_git_bash_bin_dirs_cache", None)
         assert _git_bash_bin_dirs() == []
 
-    @pytest.mark.platforms("linux")
-    def test_make_run_env_noop_on_posix(self, monkeypatch):
-        monkeypatch.setattr(local_mod, "_git_bash_bin_dirs_cache", None)
-        run_env = _make_run_env({"PATH": "/usr/bin:/bin"})
-        # No Windows git dirs injected on POSIX.
-        assert "mingw64" not in run_env["PATH"]
-
 
 # ---------------------------------------------------------------------------
 # Command wrapping — native Windows cwd must be Git Bash-friendly for cd

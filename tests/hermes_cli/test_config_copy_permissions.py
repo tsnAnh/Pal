@@ -61,9 +61,11 @@ def test_backup_import(home, tmp_path, monkeypatch):
 
 def test_profile_clone(home):
     from hermes_cli.config import DEFAULT_CONFIG
+    from hermes_cli.config_version_stamp import PAL_CONFIG_VERSION, PAL_STAMP_KEY
     from hermes_cli.profiles import create_profile
     # Current version: no migration rewrite (save_config) runs on the clone.
-    (home / "config.yaml").write_text(f"_config_version: {DEFAULT_CONFIG['_config_version']}\n", encoding="utf-8")
+    (home / "config.yaml").write_text(
+        f"_config_version: {DEFAULT_CONFIG['_config_version']}\n{PAL_STAMP_KEY}: {PAL_CONFIG_VERSION}\n", encoding="utf-8")
 
     profile_dir = create_profile("coder", clone_config=True, no_alias=True)
 
