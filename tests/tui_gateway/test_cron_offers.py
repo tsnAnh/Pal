@@ -69,7 +69,8 @@ def test_offers_belong_to_one_bot_and_one_chat(bots):
     assert listed[0]["title"] == "Morning brief" and listed[0]["when"] and listed[0]["status"] == "pending"
     assert [offer["id"] for offer in _call("list", session_id="chat-2")["offers"]] == [second]
     assert _call("list", "pilot")["offers"] == []
-    assert _call("accept", "pilot", id=first) == {"ok": False, "status": None, "job_id": None, "reason": "not_found"}
+    assert _call("accept", "pilot", id=first) == {"ok": False, "status": None, "job_id": None, "reason": "not_found",
+                                                     "first_run_at": None}
 
 
 def test_an_accept_creates_one_routine_and_a_retry_names_it(bots):
@@ -82,6 +83,38 @@ def test_an_accept_creates_one_routine_and_a_retry_names_it(bots):
     assert len(_jobs("scout")) == 1 and _jobs("pilot") == [] and _call("list")["offers"] == []
 
 
+def test_answered_offers_come_back_only_when_asked_for_and_name_their_turn(bots):
+    added, turned_down = _offer("Morning brief", tool_call_id="call-1"), _offer("Evening brief", tool_call_id="call-2")
+    waiting, elsewhere = _offer("Week ahead"), _offer("Other chat", "chat-2")
+    first_run_at = _call("accept", id=added)["first_run_at"]
+    _call("dismiss", id=turned_down)
+
+    assert [row["id"] for row in _call("list", session_id="chat-1")["offers"]] == [waiting]
+    shown = _call("list", session_id="chat-1", include_settled=True)["offers"]
+    assert [(row["id"], row["status"], row["tool_call_id"]) for row in shown] == [
+        (added, "accepted", "call-1"), (turned_down, "dismissed", "call-2"), (waiting, "pending", None)]
+    assert first_run_at and shown[0]["first_run_at"] == first_run_at == _jobs("scout")[0]["next_run_at"]
+    assert elsewhere in [row["id"] for row in _call("list", include_settled=True)["offers"]]
+
+
+def test_the_switch_stops_new_offers_of_one_bot_and_keeps_the_waiting_ones(bots):
+    waiting = _offer("Morning brief")
+    assert _call("list")["enabled"] is True
+    assert _call("set_enabled", enabled=False) == {"enabled": False}
+
+    token = set_hermes_home_override(str(get_profile_dir("scout")))
+    try:
+        _record, refused = suggestions.try_add_suggestion(
+            title="Evening brief", description="", source="bot", dedup_key="evening", job_spec={})
+    finally:
+        reset_hermes_home_override(token)
+    assert refused == suggestions.REFUSED_POLICY
+    listed = _call("list")
+    assert listed["enabled"] is False and [row["id"] for row in listed["offers"]] == [waiting]
+    assert _call("list", "pilot")["enabled"] is True
+    assert _call("set_enabled", enabled=True) == {"enabled": True} == _call("set_enabled", enabled=True)
+
+
 def test_only_an_exact_id_answers_an_offer(bots):
     offer = _offer("Morning brief")
     for ref in ("1", "Morning brief", ""):
@@ -92,12 +125,14 @@ def test_only_an_exact_id_answers_an_offer(bots):
 
 def test_a_dismissed_an_expired_and_an_impossible_offer_say_why(bots):
     dismissed, impossible = _offer("Morning brief"), _offer("Broken", schedule="whenever the mood strikes")
-    assert _call("dismiss", id=dismissed) == {"ok": True, "status": "dismissed", "job_id": None, "reason": None}
+    assert _call("dismiss", id=dismissed) == {"ok": True, "status": "dismissed", "job_id": None, "reason": None,
+                                                "first_run_at": None}
     assert _call("accept", id=dismissed)["reason"] == "already_dismissed"
     assert _call("accept", id=impossible)["reason"] == "invalid_job"
     late = _offer("Evening brief")
     _backdate("scout", suggestions.OFFER_LIFETIME + timedelta(hours=1))
-    assert _call("accept", id=late) == {"ok": False, "status": "expired", "job_id": None, "reason": "expired"}
+    assert _call("accept", id=late) == {"ok": False, "status": "expired", "job_id": None, "reason": "expired",
+                                           "first_run_at": None}
     assert _jobs("scout") == []
 
 
@@ -130,6 +165,20 @@ def test_viewers_of_the_bot_hear_every_move_of_an_offer(bots, monkeypatch):
     assert heard() == [(made, "accepted")]
     _call("dismiss", id=before)
     assert heard() == [(before, "dismissed")]
+
+
+def test_a_viewer_hears_an_offer_when_the_gateway_home_is_reached_through_a_link(bots, tmp_path, monkeypatch):
+    linked = tmp_path / "linked"
+    linked.symlink_to(bots, target_is_directory=True)
+    monkeypatch.setenv("HERMES_HOME", str(linked))
+    monkeypatch.setattr(server, "_hermes_home", linked)
+    heard: list[dict] = []
+    viewer = SimpleNamespace(skin_home=server._skin_home_for(str((bots / "profiles" / "scout").resolve())), write=heard.append)
+    monkeypatch.setattr(server, "_live_transports", [viewer])
+    for spelling in (bots, linked):
+        monkeypatch.setattr("hermes_cli.profiles.get_profile_dir", lambda name, root=spelling: root / "profiles" / name)
+        server._broadcast_profile_event("cron.offers.changed", {"profile": "scout", "offers": []}, "scout")
+    assert len(heard) == 2
 
 
 def test_an_offer_that_runs_out_with_no_file_write_is_announced_when_it_does(bots, monkeypatch):

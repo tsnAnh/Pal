@@ -33,7 +33,7 @@ _CRON_RUN_HEARTBEAT_CEILING = 6 * 3600.0
 from agent.delegation_context import is_delegated_child_context
 from approval.context import (
     _is_cron_approval_context, _is_single_query_approval_context, _is_unattended_platform_approval_context,
-    _is_unattended_turn_approval_context, get_current_turn_id)
+    _is_unattended_turn_approval_context, get_current_tool_call_id, get_current_turn_id)
 from cron.job_provenance import (
     AGENT_EDITED_FIELDS, CREATED_BY_AGENT, OWNER_TEXT_FIELDS, TARGET_FIELDS, with_agent_edits)
 from cron.executions import get_execution, latest_execution
@@ -973,13 +973,14 @@ def _action_offer(a: dict[str, Any]) -> str:
     instant = _one_run_at(job)
     run_at = instant.isoformat() if instant is not None else None
     # A relative time ("in 30m") means the moment shown, not that long after the person accepts.
-    spec = {**request, "schedule": run_at or request["schedule"], "created_by": CREATED_BY_AGENT,
-            "agent_edited_fields": None}
+    spec = {**request, "schedule": run_at or request["schedule"], "deliver": job["deliver"],
+            "created_by": CREATED_BY_AGENT, "agent_edited_fields": None}
     record, refused = suggestions.try_add_suggestion(
         title=shown["title"], description=f"{shown['when']}. {shown['sends_to']}.", source=suggestions.BOT_SOURCE,
         job_spec={key: value for key, value in spec.items() if value is not None or key == "origin"},
         dedup_key=_offer_dedup_key(job), turn_id=turn_id,
-        details={**shown, "session_id": a["session_id"], **({"run_at": run_at} if run_at else {})})
+        details={**shown, "session_id": a["session_id"], "tool_call_id": get_current_tool_call_id(),
+                 **({"run_at": run_at} if run_at else {})})
     if record is None:
         return tool_error(_OFFER_REFUSALS[refused], success=False)
     return _dumps({

@@ -10,7 +10,7 @@ enum AppRoute: Hashable {
     case botProfile(botName: String)
     case botThread(BotThreadRoute)
     case library(botName: String)
-    case routines(botName: String)
+    case routines(botName: String, focus: String? = nil)
     case slack(botName: String)
     case discord(botName: String)
     case telegram(botName: String)

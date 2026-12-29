@@ -50,6 +50,7 @@ _STATUS_ACCEPTED = "accepted"
 _STATUS_DISMISSED = "dismissed"
 _STATUS_EXPIRED = "expired"
 OFFER_LIFETIME = timedelta(days=14)
+MAX_SETTLED_SHOWN = 100
 _STORE_LOCK_TIMEOUT_SECONDS = 10.0
 
 REFUSED_POLICY = "policy"
@@ -288,7 +289,7 @@ def answer_suggestion(
                     "The time this was meant for has passed, so it was not scheduled." if _run_time_passed(s)
                     else "This offer has expired, so it was not scheduled.")
             job = _create_job_from(suggestions, s, origin)
-        _settle(suggestions, s, _STATUS_ACCEPTED, job_id=job["id"])
+        _settle(suggestions, s, _STATUS_ACCEPTED, job_id=job["id"], first_run_at=job.get("next_run_at"))
         return SuggestionAnswer(s, _STATUS_ACCEPTED, True, job)
 
 
@@ -345,7 +346,8 @@ def suggestion_view(suggestion: Mapping[str, Any]) -> dict[str, Any]:
         fields = {**fields, **_job_fields(suggestion)}
     return {"id": suggestion["id"], **fields, "created_at": suggestion.get("created_at"), "status": status,
             "session_id": suggestion.get("session_id"), "source": suggestion.get("source"),
-            "job_id": suggestion.get("job_id")}
+            "job_id": suggestion.get("job_id"), "tool_call_id": suggestion.get("tool_call_id"),
+            "first_run_at": suggestion.get("first_run_at")}
 
 
 def _job_fields(suggestion: Mapping[str, Any]) -> dict[str, str]:
@@ -365,6 +367,13 @@ def _job_fields(suggestion: Mapping[str, Any]) -> dict[str, str]:
 def pending_views() -> list[dict[str, Any]]:
     """Every pending suggestion as :func:`suggestion_view`, oldest first."""
     return [suggestion_view(s) for s in list_pending()]
+
+
+def offer_views(session_id: str = "") -> list[dict[str, Any]]:
+    shown = [s for s in load_suggestions() if not session_id or s.get("session_id") == session_id]
+    settled = [s["id"] for s in shown if s.get("source") == BOT_SOURCE and suggestion_status(s) != _STATUS_PENDING]
+    kept = {s["id"] for s in _pending(shown)}.union(settled[-MAX_SETTLED_SHOWN:])
+    return [suggestion_view(s) for s in shown if s["id"] in kept]
 
 
 def _is_spent(suggestion: Mapping[str, Any]) -> bool:

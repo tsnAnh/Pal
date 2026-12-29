@@ -37,6 +37,7 @@ public struct TimelineSnapshot: Sendable, Equatable {
     public var runningToolName: String?
     public var streamingText: String
     public var forwardedKeys: [RowKey: RowKey] = [:]
+    public var offerAnchors: [String: RowKey] = [:]
 }
 
 enum OlderEdge: Sendable, Equatable {
@@ -222,9 +223,7 @@ struct Timeline: Sendable {
         older = .failed(cursor, retryAt: now.addingTimeInterval(backoff(attempt)), attempt: attempt)
     }
 
-    func rows(links: [BotThreadLink]) -> [ChatTimelineRow] {
-        BotExchangeFold.fold(placed(), links: links, isShown: Self.isShown).filter(Self.isShown)
-    }
+    func rows(links: [BotThreadLink]) -> [ChatTimelineRow] { folded(links: links).filter(Self.isShown) }
 
     func placed() -> [ChatTimelineRow] {
         let stored = settled.flatMap { entry in
@@ -555,7 +554,7 @@ struct Timeline: Sendable {
 
     static let queuedAnswerPrefix = toolPrefix + "cq-"
 
-    private static func isShown(_ row: ChatTimelineRow) -> Bool {
+    static func isShown(_ row: ChatTimelineRow) -> Bool {
         if TranscriptVisibility.isHidden(row.item) { return false }
         switch row.item.content {
         case .tool(let call): return call.imageGeneration != nil

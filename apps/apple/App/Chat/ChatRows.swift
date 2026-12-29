@@ -94,6 +94,8 @@ struct ChatRowView: View {
         case .imageGeneration(let generation):
             GeneratedImageRow(generation: generation)
                 .environment(\.chatImageLoader, model.imageLoader)
+        case .routineOffer(let card):
+            RoutineOfferRow(card: card, model: model)
         }
     }
 }

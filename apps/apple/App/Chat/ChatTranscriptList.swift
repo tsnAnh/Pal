@@ -29,6 +29,7 @@ struct ChatTranscriptList: View {
         ChatTranscriptEntries(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
             .reportMasked(.transcript)
             .task(id: model.bot.name) { await desk.run() }
+            .task(id: model.bot.name) { await model.offerFeed.run() }
             .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
             .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
             .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
