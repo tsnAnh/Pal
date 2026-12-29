@@ -130,7 +130,7 @@ def profile_has_durable_work(home: Path, *, now: float) -> bool:
         if "async_delegations" in tables:
             owners = conn.execute(
                 "SELECT owner_pid, owner_started_at FROM async_delegations "
-                "WHERE state IN ('running', 'stalling', 'finalizing')")
+                "WHERE state IN ('queued', 'running', 'stalling', 'finalizing')")
             if any(_delegation_owner_may_be_live(pid, started) for pid, started in owners):
                 return True
     return False

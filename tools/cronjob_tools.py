@@ -67,7 +67,6 @@ from cron.job_args import (
 from cron.inbox import default_deliver as _inbox_default_deliver
 from cron.inbox import script_job_error as _inbox_script_job_error
 from cron import scheduler_preflight, scheduler_provider
-from agent.subagents.config import _get_max_async_children
 from tools.registry import registry, tool_error
 
 
@@ -675,7 +674,7 @@ def _try_dispatch_background_run(
     alternation legal, prompt cache intact) instead of blocking the parent turn for minutes.
     Returns None when background delivery is unavailable (caller runs sync); ``{"claimed":
     False}`` on a lost claim; ``{"claimed": True, "dispatched": True, "delegation_id"}``; or
-    ``{"claimed": True, "dispatched": False, ...}`` when the pool was full and it ran inline."""
+    ``{"claimed": True, "dispatched": False, ...}`` when it could not be scheduled and ran inline."""
     job_id = job["id"]
     job_name = job_title(job)
     # Reap BEFORE the async/sync branch: the one-shot `hermes cron run` path returns early
@@ -723,7 +722,7 @@ def _try_dispatch_background_run(
         pass
 
     try:
-        from agent.subagents.background import _current_origin_session_id, dispatch_async_delegation
+        from agent.subagents.background import _current_origin_session_id, add_running_job  # health: allow PLC0415 -- a failed import runs the job inline
         origin_session_id = _current_origin_session_id()
     except Exception as e:
         logger.warning(
@@ -731,11 +730,6 @@ def _try_dispatch_background_run(
         result = _run_claimed_job(claimed_job, extra_prompt=extra_prompt)
         result["dispatched"] = False
         return result
-
-    try:
-        max_async = _get_max_async_children()
-    except Exception:
-        max_async = 3
 
     started_at = time.time()
     # Scheduler's own normalizer (falsy -> "local", list -> comma string) on the claimed snapshot.
@@ -748,19 +742,19 @@ def _try_dispatch_background_run(
         return _manual_run_completion(res, job_id, job_name, deliver, started_at,
                                       (claimed_job or {}).get("execution_id"))
 
-    dispatch = dispatch_async_delegation(
+    # The claim above already holds this occurrence, so the run cannot wait in line.
+    dispatch = add_running_job(
         goal=f"Manual run of cron job '{job_name}' ({job_id})",
         context=("Triggered via cronjob(action='run'). The job executed in its own "
                  "fresh cron session; this block reports its outcome."),
         # model=None: the run session (via _runner) is the only source; a pin a refused fire never ran is not.
         toolsets=None, role="cron_run", model=None, session_key=session_key,
         parent_session_id=str(session_id) if session_id else None, runner=_runner,
-        origin_ui_session_id=origin_ui_session_id, origin_session_id=origin_session_id,
-        max_async_children=max_async)
+        origin_ui_session_id=origin_ui_session_id, origin_session_id=origin_session_id)
     if dispatch.get("status") == "dispatched":
         return {"claimed": True, "dispatched": True, "delegation_id": dispatch.get("delegation_id")}
 
-    # Pool at capacity (or submit failure): the claim is already taken and must not be stranded.
+    # Scheduling failed: the claim is already taken and must not be stranded.
     logger.info(
         "cronjob run: background pool unavailable (%s); running job '%s' inline.",
         dispatch.get("error", "rejected"), job_name)

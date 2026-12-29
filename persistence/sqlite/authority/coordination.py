@@ -467,11 +467,12 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
 
     # ── delegation ledger ───────────────────────────────────────────────────
 
-    # A dispatch replaces any earlier row of its id: running, its delivery pending, no attempts spent.
+    # A dispatch replaces any earlier row of its id: running or queued, its delivery pending, no attempts spent.
     def record_delegation_dispatch(self, *, delegation_id: DelegationId, origin_session: str,
                                    origin_ui_session_id: str, parent_session_id: Optional[SessionId],
                                    dispatched_at: float, owner: OwnerStamp, task: JsonValue,
-                                   origin_session_id: str = '') -> None:
+                                   origin_session_id: str = '',
+                                   state: Literal["running", "queued"] = "running") -> None:
         now = time.time()
         def _do(conn):
             conn.execute("""INSERT OR REPLACE INTO async_delegations
@@ -479,12 +480,20 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
                     parent_session_id, state, dispatched_at, updated_at,
                     delivery_state, delivery_attempts, owner_pid,
                     owner_started_at, task_json, origin_session_id)
-                   VALUES (?, ?, ?, ?, 'running', ?, ?, 'pending', 0, ?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)""",
                 (delegation_id, origin_session, origin_ui_session_id,
-                 parent_session_id, dispatched_at, now, owner.pid, owner.started_at,
+                 parent_session_id, state, dispatched_at, now, owner.pid, owner.started_at,
                  json.dumps(task), origin_session_id))
         with translated():
             self._ledger_write(_do)
+
+    def start_queued_delegation(self, *, delegation_id: DelegationId) -> bool:
+        return self._update_delivery("""UPDATE async_delegations SET state='running', updated_at=?
+               WHERE delegation_id=? AND state='queued'""", (time.time(), delegation_id))
+
+    def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:
+        return self._update_delivery("""UPDATE async_delegations SET task_json=?, updated_at=?
+               WHERE delegation_id=? AND state='queued'""", (json.dumps(task), time.time(), delegation_id))
 
     def prune_delegation_ledger(self) -> None:
         """Bound terminal history, preferring delivered records for deletion. A unit a waiting child reports on is
@@ -495,21 +504,21 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
             conn.execute(
                 "DELETE FROM async_delegations WHERE delivery_state='delivered' AND updated_at < ?" + keep, (cutoff,))
             terminal_count = conn.execute(
-                "SELECT COUNT(*) FROM async_delegations WHERE state!='running'" + keep
+                "SELECT COUNT(*) FROM async_delegations WHERE state NOT IN ('running', 'queued')" + keep
             ).fetchone()[0]
             if terminal_count > DELEGATION_MAX_RETAINED_TERMINAL:
                 conn.execute(f"""DELETE FROM async_delegations WHERE delegation_id IN (
                          SELECT delegation_id FROM async_delegations
-                         WHERE state!='running'{keep}
+                         WHERE state NOT IN ('running', 'queued'){keep}
                          ORDER BY CASE delivery_state WHEN 'delivered' THEN 0 ELSE 1 END,
                                   updated_at ASC LIMIT ?
                        )""", (terminal_count - DELEGATION_MAX_RETAINED_TERMINAL,))
             pending_count = conn.execute("""SELECT COUNT(*) FROM async_delegations
-                   WHERE state!='running' AND delivery_state='pending'""").fetchone()[0]
+                   WHERE state NOT IN ('running', 'queued') AND delivery_state='pending'""").fetchone()[0]
             if pending_count > DELEGATION_MAX_DURABLE_PENDING:
                 conn.execute("""DELETE FROM async_delegations WHERE delegation_id IN (
                          SELECT delegation_id FROM async_delegations
-                         WHERE state!='running' AND delivery_state='pending'
+                         WHERE state NOT IN ('running', 'queued') AND delivery_state='pending'
                          ORDER BY updated_at ASC LIMIT ?
                        )""", (pending_count - DELEGATION_MAX_DURABLE_PENDING,))
         with translated():
@@ -765,7 +774,8 @@ class SQLiteCoordinationRepository(DeliveryObligationVerbs, WebhookEventVerbs, S
             return conn.execute("""SELECT delegation_id, origin_session, origin_ui_session_id,
                           parent_session_id, dispatched_at, owner_pid,
                           owner_started_at, task_json, origin_session_id, result_json, state, updated_at
-                   FROM async_delegations WHERE state='running'""").fetchall()
+                   FROM async_delegations WHERE state IN ('running', 'queued')
+                   ORDER BY dispatched_at, rowid""").fetchall()
         with translated():
             rows = self._ledger_read(_read)
         return tuple(InflightDelegation(

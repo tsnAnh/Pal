@@ -2,7 +2,7 @@
 
 Covers the dispatch handle, non-blocking behavior, completion-event delivery
 onto the shared process_registry.completion_queue, the rich re-injection block
-formatting, capacity rejection, and crash handling.
+formatting, waiting at capacity, and crash handling.
 """
 
 import json
@@ -185,7 +185,7 @@ def test_rich_reinjection_block_is_self_contained():
         assert needle in text, f"missing {needle!r}"
 
 
-def test_dispatch_rejected_at_capacity():
+def test_dispatch_waits_at_capacity():
     ev = threading.Event()
 
     def blocker():
@@ -203,9 +203,9 @@ def test_dispatch_rejected_at_capacity():
         goal="task3", context=None, toolsets=None, role="leaf", model="m",
         session_key="", runner=blocker, max_async_children=2,
     )
-    assert r3["status"] == "rejected"
-    assert "capacity reached" in r3["error"]
+    assert (r3["status"], r3["state"], r3["place_in_line"]) == ("dispatched", "waiting", 1)
     ev.set()
+    assert _drain_for(r3["delegation_id"]) is not None
 
 
 def test_interrupt_all_signals_running_children():
@@ -675,7 +675,7 @@ def test_delegate_task_background_uses_live_tui_agent_session_id(monkeypatch):
 
 
 def test_concurrent_dispatch_respects_capacity():
-    """Two threads racing dispatch with cap=1 must yield exactly one accept
+    """Two threads racing dispatch with cap=1 must start exactly one
     (capacity check and record insert are atomic under the records lock)."""
     gate = threading.Event()
 
@@ -701,8 +701,7 @@ def test_concurrent_dispatch_respects_capacity():
         t.start()
     for t in threads:
         t.join(timeout=10)
-    statuses = sorted(r["status"] for r in results)
-    assert statuses == ["dispatched", "rejected"]
+    assert sorted(r["state"] for r in results) == ["running", "waiting"]
     gate.set()
 
 
@@ -979,30 +978,11 @@ def test_ungrouped_task_completes_alone_and_group_completes_together(monkeypatch
     assert [r["task_index"] for r in _drain_one()["results"]] == [0]
 
 
-def test_units_of_one_call_share_a_single_capacity_slot():
-    """Splitting a call into per-task completions must not consume more pool capacity than the call did."""
-    gate = threading.Event()
-
-    def blocker():
-        gate.wait(timeout=60)
-        return {"results": [], "total_duration_seconds": 0}
-
-    common = dict(goals=["a", "b"], context=None, toolsets=None, role="leaf", model="m", session_key="",
-                  runner=blocker, max_async_children=1)
-    first = ad.dispatch_async_delegation_batch(delegation_id="deleg_call-1", task_indexes=[0], **common)
-    second = ad.dispatch_async_delegation_batch(delegation_id="deleg_call-2", task_indexes=[1],
-                                                slot_key="deleg_call-1", **common)
-    other = ad.dispatch_async_delegation_batch(delegation_id="deleg_other", **common)
-    assert (first["status"], second["status"], other["status"]) == ("dispatched", "dispatched", "rejected")
-    assert ad.active_task_count() == 2
-    gate.set()
-
-
 def test_multi_task_call_is_one_completion_unless_independent_completions(monkeypatch):
-    """Default: a background fan-out returns as ONE message when every task is done, so an orchestrator
-    is not woken N times per call; `group` is inert until delegation.independent_completions is on."""
+    """With delegation.independent_completions off a background fan-out returns as ONE message when every task is
+    done, and `group` is inert."""
     import agent.subagents.spawn as dt
-    monkeypatch.setattr("agent.subagents.config._load_config", dict)
+    monkeypatch.setattr("agent.subagents.config._load_config", lambda: {"independent_completions": False})
     gates = [threading.Event() for _ in range(3)]
     tasks = [{"goal": "review PR 1 thoroughly and report"}, {"goal": "review PR 2 thoroughly and report", "group": "g"},
              {"goal": "review PR 3 thoroughly and report", "group": "g"}]
@@ -1017,7 +997,7 @@ def test_multi_task_call_is_one_completion_unless_independent_completions(monkey
 
 
 def test_units_beyond_slot_count_still_start_and_are_not_stalled_while_queued(monkeypatch):
-    """Units of one call share a slot, so live units can exceed the slot cap; every unit must still get a worker,
+    """A job that already runs can exceed the limit; every running job must still get a worker,
     and a unit must not be judged stalled for time it spent waiting to start."""
     _fast_stale_monitor(monkeypatch, idle=0.3, grace=0.2)
     started, release = [], threading.Event()
@@ -1032,7 +1012,7 @@ def test_units_beyond_slot_count_still_start_and_are_not_stalled_while_queued(mo
 
     common = dict(goals=["x"], context=None, toolsets=None, role="leaf", model="m", session_key="", max_async_children=1)
     ad.dispatch_async_delegation_batch(delegation_id="deleg_c-1", runner=blocker("c-1"), progress_fn=frozen, **common)
-    ad.dispatch_async_delegation_batch(delegation_id="deleg_c-2", runner=blocker("c-2"), slot_key="deleg_c-1", **common)
+    ad.dispatch_async_delegation_batch(delegation_id="deleg_c-2", runner=blocker("c-2"), when_full="start", **common)
     deadline = time.monotonic() + 2.0
     while len(started) < 2 and time.monotonic() < deadline:
         time.sleep(0.02)

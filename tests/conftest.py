@@ -515,6 +515,12 @@ def _reset_foreground_exit_fence():
 
 
 @pytest.fixture(autouse=True)
+def _enough_memory_for_background_jobs(monkeypatch):
+    """The job line reads the machine's free memory; a busy CI host must not decide a test."""
+    monkeypatch.setattr("agent.subagents.job_line._available_memory", lambda: 64 * 1024 ** 3)
+
+
+@pytest.fixture(autouse=True)
 def _drop_leaked_skills_hub_path_pins():
     """Unpin ``tools.skills_hub`` path names (``SKILLS_DIR``, ``LOCK_FILE``, ...) before each test.
 

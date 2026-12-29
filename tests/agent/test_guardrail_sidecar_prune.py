@@ -114,6 +114,7 @@ def test_capped_delegate_calls_leave_bedrock_sidecar(monkeypatch):
     from agent.subagents import spawn as delegate_tool
 
     monkeypatch.setattr(delegate_tool, "_get_max_concurrent_children", lambda: 1)
+    monkeypatch.setattr("agent.subagents.batch.delegations_detach", lambda agent: False)
     message = _converse(_SIGNED, _tool_use("tu_d1", "delegate_task", goal="x"),
                         _tool_use("tu_r", path="r"), _tool_use("tu_d2", "delegate_task", goal="y"))
 
@@ -122,6 +123,14 @@ def test_capped_delegate_calls_leave_bedrock_sidecar(monkeypatch):
     assert [tc["id"] for tc in row["tool_calls"]] == ["tu_d1", "tu_r"]
     assert [next(iter(b)) for b in row["bedrock_content_blocks"]] == ["reasoningContent", "toolUse", "toolUse"]
     _assert_every_tool_use_answered(row)
+
+
+def test_background_delegate_calls_are_never_dropped(monkeypatch):
+    from agent.subagents import spawn as delegate_tool
+
+    monkeypatch.setattr(delegate_tool, "_get_max_concurrent_children", lambda: 1)
+    row = _run_round(monkeypatch, _converse(*[_tool_use(f"tu_{n}", "delegate_task", goal=str(n)) for n in range(11)]))
+    assert len(row["tool_calls"]) == 11
 
 
 def test_no_drop_leaves_bedrock_sidecar_identical(monkeypatch):

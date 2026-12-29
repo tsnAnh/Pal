@@ -20,6 +20,7 @@ from typing import Any, Iterator, Optional
 
 from agent.subagents import config as delegate_tool_config
 from agent.subagents.config import _get_max_concurrent_children, _get_max_spawn_depth
+from agent.subagents.waiting import LinePlace
 from tools.registry import tool_error
 
 logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
@@ -160,7 +161,7 @@ def _segment_tip(db: Any, sid: str, session_id: str) -> str:
 
 def _start(
     sid: str, message: str, spec: dict[str, Any], parent_agent: Any, background: bool,
-    record: Optional[dict[str, Any]] = None, run_origin: str = "continue",
+    record: Optional[dict[str, Any]] = None, run_origin: str = "continue", place: Optional[LinePlace] = None,
 ) -> tuple[Optional[str], Optional[str]]:
     """Rebuild, hydrate and dispatch the continued child: ``(tool result JSON, None)`` or ``(None, error)`` when
     it was refused before anything ran."""
@@ -187,7 +188,8 @@ def _start(
         task_list = [{"goal": message}]  # the run's user turn; the system prompt is rebuilt from the original goal
         live_home = _parent_live_home(parent_agent)
         live_id, writers, paths = create_live_transcripts(
-            task_list, None, model=spec.get("model"), provider=route.creds.get("provider"), home=live_home,
+            task_list, None, delegation_id=place.delegation_id if place else None, model=spec.get("model"),
+            provider=route.creds.get("provider"), home=live_home,
         )
         origin = _capture_origin()  # before the build: child construction clobbers the session-id binding
         children, err = _build_children(
@@ -223,17 +225,18 @@ def _start(
     batch = _Batch(
         task_list, [(0, task_list[0], children[0][2])], parent_agent, route.creds, None, "leaf",
         _get_max_concurrent_children(), live_id, writers, paths, *origin, time.monotonic(), live_home=live_home,
-        detached_only=run_origin == "auto",
+        detached_only=run_origin == "auto", respawn={"subagent_id": sid, "message": message}, place=place,
     )
     return _run_batch(batch, background), None
 
 
 def continue_subagent(subagent_id: Optional[str], message: Optional[str], parent_agent: Any, *, background: bool,
-                      auto: bool = False) -> str:
+                      auto: bool = False, place: Optional[LinePlace] = None) -> str:
     """delegate_task(action='continue'): validate ownership and finished state, then run ``message`` as the
     child's next turn. Returns the usual dispatch handle (new delegation_id, same subagent_id) or, where the
     session joins children inline, the joined result. ``auto``: the ``delegation.auto_resume`` scheduler's
-    continue (``auto_resume``), the same claim and dispatch on a stand-in for the parent."""
+    continue (``auto_resume``), the same claim and dispatch on a stand-in for the parent. ``place``: a restarted
+    gateway puts this waiting continue back."""
     sid, text = (subagent_id or "").strip(), (message or "").strip()
     if not sid or not text:
         return tool_error("action='continue' requires subagent_id (a finished child of yours) and a non-empty "
@@ -245,7 +248,7 @@ def continue_subagent(subagent_id: Optional[str], message: Optional[str], parent
     if spec is None:
         return tool_error(err or _NOT_FOUND.format(sid=sid))
     try:
-        result, err = _start(sid, text, spec, parent_agent, background, record, "auto" if auto else "continue")
+        result, err = _start(sid, text, spec, parent_agent, background, record, "auto" if auto else "continue", place)
     except Exception as exc:
         logger.warning("delegate_task continue of %s failed before dispatch", sid, exc_info=True)
         result, err = None, f"Could not continue subagent '{sid}': {exc}"

@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["DelegationLedger"]
 
-_IN_FLIGHT = ("running",)
+_IN_FLIGHT = ("running", "queued")
 
 
 def _json_value(value: Any) -> Any:
@@ -96,12 +96,27 @@ class DelegationLedger:
     def _ledger(self) -> dict[str, dict[str, Any]]:
         return self._table("async_delegations")
 
-    def record_delegation_dispatch(self, *, delegation_id: DelegationId, origin_session: str, origin_ui_session_id: str, parent_session_id: Optional[SessionId], dispatched_at: float, owner: OwnerStamp, task: JsonValue, origin_session_id: str = '') -> None:
+    def record_delegation_dispatch(self, *, delegation_id: DelegationId, origin_session: str, origin_ui_session_id: str, parent_session_id: Optional[SessionId], dispatched_at: float, owner: OwnerStamp, task: JsonValue, origin_session_id: str = '', state: Literal["running", "queued"] = "running") -> None:
         stored_task = _json_value(task)
         row = _dispatch_row(str(delegation_id), origin_session, origin_session_id, dispatched_at)
         row.update(origin_ui_session_id=origin_ui_session_id, parent_session_id=parent_session_id,
-                   owner_pid=owner.pid, owner_birth=owner.started_at, task=stored_task, updated_at=time.time())
+                   owner_pid=owner.pid, owner_birth=owner.started_at, task=stored_task, state=state, updated_at=time.time())
         self._ledger()[str(delegation_id)] = row
+
+    def start_queued_delegation(self, *, delegation_id: DelegationId) -> bool:
+        row = self._ledger().get(str(delegation_id))
+        if row is None or row["state"] != "queued":
+            return False
+        row.update(state="running", updated_at=time.time())
+        return True
+
+    def update_queued_delegation(self, *, delegation_id: DelegationId, task: JsonValue) -> bool:
+        stored_task = _json_value(task)
+        row = self._ledger().get(str(delegation_id))
+        if row is None or row["state"] != "queued":
+            return False
+        row.update(task=stored_task, updated_at=time.time())
+        return True
 
     def _units_owed_a_resume(self) -> set[str]:
         """The ``unit_id`` of every ``resumable`` or ``expired`` subagent record still owed its report."""
@@ -227,7 +242,8 @@ class DelegationLedger:
             origin_ui_session_id=row["origin_ui_session_id"], parent_session_id=row["parent_session_id"],
             dispatched_at=row["dispatched_at"], owner_pid=row.get("owner_pid"), owner_started_at=row.get("owner_birth"),
             task=copy.deepcopy(row["task"]), origin_session_id=row["origin_session_id"], result=copy.deepcopy(row["result"]),
-            state=row["state"], updated_at=row["updated_at"]) for row in self._ledger().values() if row["state"] in _IN_FLIGHT)
+            state=row["state"], updated_at=row["updated_at"])
+            for row in sorted(self._ledger().values(), key=lambda row: row["dispatched_at"]) if row["state"] in _IN_FLIGHT)
 
     # ── delivery claims ──────────────────────────────────────────────────
 

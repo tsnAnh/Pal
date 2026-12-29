@@ -1594,15 +1594,15 @@ class TestConcurrencyDefaults(unittest.TestCase):
         self.assertEqual(_get_max_concurrent_children(), 1)
 
 class TestAsyncCapUnified(unittest.TestCase):
-    """max_async_children is deprecated: the async cap IS max_concurrent_children."""
+    """max_async_children is deprecated: a bot's own max_concurrent_children stays its running-job limit."""
 
 
     @patch("agent.subagents.config._load_config",
            return_value={"max_concurrent_children": 15, "max_async_children": 3})
     def test_stale_max_async_children_ignored(self, mock_cfg):
         """A leftover max_async_children in config must not shrink the cap."""
-        from agent.subagents.config import _get_max_async_children
-        self.assertEqual(_get_max_async_children(), 15)
+        from agent.subagents.config import _get_max_running_jobs
+        self.assertEqual(_get_max_running_jobs(), 15)
 
 # =========================================================================
 # max_spawn_depth clamping

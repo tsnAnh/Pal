@@ -45,6 +45,15 @@ class ToolRoundVerdict:
     result: Optional[dict[str, Any]] = None
 
 
+def _background_delegations(agent: Any, tool_calls: list) -> bool:
+    """Whether this round's ``delegate_task`` calls detach: the running-job line bounds those, so none is dropped.
+    A joined call runs inside the turn and keeps the per-turn cap."""
+    if not any(tc.function.name == "delegate_task" for tc in tool_calls):
+        return False
+    from agent.subagents.batch import delegations_detach
+    return delegations_detach(agent)
+
+
 def run_tool_round(
     agent: Any, *, assistant_message: Any, finish_reason: Any, messages: Any,
     conversation_history: Any, api_call_count: Any, effective_task_id: Any, user_message: Any,
@@ -95,7 +104,8 @@ def run_tool_round(
     # Post-call guardrails. A dropped call gets no result, so it must leave the native
     # replay sidecars too (before id normalization, while their ids still match).
     emitted = assistant_message.tool_calls
-    assistant_message.tool_calls = agent._deduplicate_tool_calls(agent._cap_delegate_task_calls(emitted))
+    assistant_message.tool_calls = agent._deduplicate_tool_calls(
+        emitted if _background_delegations(agent, emitted) else agent._cap_delegate_task_calls(emitted))
     if provider_data and len(assistant_message.tool_calls) < len(emitted):
         prune_native_tool_blocks(provider_data, emitted, assistant_message.tool_calls)
     # Filtering can turn a mixed batch into an all-provider one; re-check the final batch

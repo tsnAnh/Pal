@@ -12,7 +12,7 @@ import pytest
 
 from gateway.session_context import set_session_vars
 from agent.subagents import background as async_delegation
-from agent.subagents.config import _get_max_async_children, _get_max_concurrent_children
+from agent.subagents.config import _get_max_concurrent_children, _get_max_running_jobs
 from agent.subagents.batch import _Batch, _execute_and_aggregate
 from tests.waiting import wait_until
 from terminal_backends.process_registry import process_registry
@@ -38,24 +38,24 @@ def _admit(release: threading.Event, cap: int) -> dict:
 
 
 def _fill_and_overflow(release: threading.Event) -> list[str]:
-    cap = _get_max_async_children()
-    return [_admit(release, cap)["status"] for _ in range(cap + 1)]
+    cap = _get_max_running_jobs()
+    return [_admit(release, cap)["state"] for _ in range(cap + 1)]
 
 
-def test_default_cap_admits_four_background_dispatches_and_rejects_the_fifth(home):
+def test_default_cap_runs_ten_background_jobs_and_the_eleventh_waits(home):
     release = threading.Event()
     try:
         assert _get_max_concurrent_children() == 4
-        assert _fill_and_overflow(release) == ["dispatched"] * 4 + ["rejected"]
+        assert _fill_and_overflow(release) == ["running"] * 10 + ["waiting"]
     finally:
         release.set()
 
 
-def test_the_cap_is_the_configured_max_concurrent_children(home):
+def test_a_bots_own_max_concurrent_children_stays_its_cap(home):
     (home / "config.yaml").write_text("delegation:\n  max_concurrent_children: 2\n", encoding="utf-8")
     release = threading.Event()
     try:
-        assert _fill_and_overflow(release) == ["dispatched"] * 2 + ["rejected"]
+        assert _fill_and_overflow(release) == ["running"] * 2 + ["waiting"]
     finally:
         release.set()
 

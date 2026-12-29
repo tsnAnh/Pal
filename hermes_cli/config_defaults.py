@@ -1256,12 +1256,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "child_timeout_seconds": 0,
         # Subagent effort: "ultra" | "max" | "xhigh" | "high" | "medium" | "low" | "minimal" | "none" (empty = inherit)
         "reasoning_effort": "",
-        # Max parallel children per batch AND concurrent background units (async beyond it runs sync). Floor 1.
+        # Max parallel children per delegate_task call. Floor 1.
         "max_concurrent_children": 4,
+        # Background jobs a bot runs at once; more (or short memory) wait in line. None = own max_concurrent_children or 10.
+        "max_running_jobs": None,
         "prefix_stagger_seconds": 0,  # max s siblings wait for the 1st child's 1st chunk (not a stagger); 0 = off
-        # Background fan-outs return as ONE message when the whole call finishes. true = each task
-        # (or `group`) returns on its own as it finishes — more new turns for the orchestrator.
-        "independent_completions": False,
+        "independent_completions": True,  # each background task (or `group`) reports as it ends; false = once per call
         "gateway_mode": "background",  # gateway: background (detach, one start line + one result message) | inline (join in the turn)
         # Orchestrator role controls. Depth floored at 1, no ceiling; each level multiplies cost.
         "max_spawn_depth": 1,  # 1 = flat, 2 = orchestrator→leaf, 3+ = deeper

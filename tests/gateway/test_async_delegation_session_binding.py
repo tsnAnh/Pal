@@ -567,7 +567,7 @@ async def test_delegate_completion_preserves_real_route_ownership(
             assert row is not None
             assert row["delivery_state"] == ("dropped" if rejected else "delivered")
         expected = "continuation" if case == "compression" else route_before
-        assert resolved == ([] if rejected else [expected])
+        assert resolved == ([] if rejected else [expected] * len(events))
         current = store.lookup_by_session_key(entry.session_key)
         assert current is not None
         result = await runner._resolve_async_delegation_session(current, pinned)
