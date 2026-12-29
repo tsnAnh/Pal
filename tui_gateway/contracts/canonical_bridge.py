@@ -13,7 +13,7 @@ from .registry import METHODS, canonical_method
 BRIDGED = (
     "account.subscriptions", "auth.revoke_self",
     "library.list", "library.asset", "workspace.file",
-    "cron.manage", "cron.offers.list", "cron.offers.accept", "cron.offers.dismiss",
+    "cron.manage", "cron.offers.list", "cron.offers.accept", "cron.offers.dismiss", "cron.offers.set_enabled",
     "capabilities.status", "messaging.slack.status", "messaging.slack.manifest", "messaging.slack.connect", "messaging.slack.disconnect",
     "messaging.telegram.status", "messaging.telegram.connect", "messaging.telegram.disconnect",
     "messaging.settings.get", "messaging.settings.update",

@@ -171,6 +171,20 @@ def test_a_tool_only_unit_paints_only_when_it_holds_a_rendered_tool(db):
     assert 'result' not in entries[1]['tools'][0] and entries[1]['tools'][1]['result'] == '{"success": true}'
 
 
+@pytest.mark.parametrize('closing', ['Every weekday?', 'NO_REPLY'])
+def test_a_routine_offer_stays_on_the_timeline_whether_or_not_words_follow(db, closing):
+    _append(db, 's1', 'user', 'plan my mornings')
+    for call_id, result in (('listed', {'success': True, 'jobs': []}), ('refused', {'success': False, 'error': 'off'}),
+                            ('offered', {'success': True, 'offered': True, 'offer_id': 'o1'})):
+        _append(db, 's1', 'assistant', '', tool_calls=_tool_calls([('tool_call', call_id)]))
+        _append(db, 's1', 'tool', json.dumps(result), tool_call_id=call_id, tool_name='cronjob_manage')
+    _append(db, 's1', 'assistant', closing)
+    entries = _timeline(db, 's1', closing).entries
+    marks = {tool['call_id']: tool.get('offer_id') for entry in entries for tool in entry.get('tools', ())}
+    assert marks == {'listed': None, 'refused': None, 'offered': 'o1'}
+    assert entries[-1]['text'] == ('' if closing == 'NO_REPLY' else closing)
+
+
 def test_a_settled_connection_request_keeps_its_result_so_the_card_survives_reopen(db, tmp_path):
     settled = json.dumps({'op_id': 'op-1', 'status': 'settled',
                           'targets': [{'name': 'fixture-tools', 'state': 'skipped'}]})

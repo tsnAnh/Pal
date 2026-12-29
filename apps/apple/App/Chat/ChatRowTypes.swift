@@ -1,4 +1,5 @@
 import Foundation
+import PalBotProfile
 import PalChat
 import PalDesign
 import PalProtocol
@@ -49,6 +50,7 @@ struct ChatRow: Identifiable, Equatable {
         case notice(ChatNotice)
         case botThread(BotThreadLink)
         case imageGeneration(ImageGeneration)
+        case routineOffer(RoutineOfferCard)
     }
 
     let id: String

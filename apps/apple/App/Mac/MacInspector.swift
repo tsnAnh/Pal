@@ -43,6 +43,7 @@ struct MacInspector: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("botProfileScreen")
         .task { await routines.load() }
+        .task { await routines.followOffers() }
         .task { await suggestions.load() }
         .modifier(InspectorPresentations(profile: profile, routines: routines, creation: $creation))
     }

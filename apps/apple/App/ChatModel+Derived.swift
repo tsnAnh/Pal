@@ -10,6 +10,14 @@ extension ChatModel {
         }
     }
 
+    func clearPendingDraft() {
+        roster.drafts[bot.name] = nil
+    }
+
+    func dismissError() {
+        sendError = nil
+    }
+
     var voiceTurn: Int {
         timelineItems.count { item in
             if case .user = item.content { item.inbound.isPerson } else { false }

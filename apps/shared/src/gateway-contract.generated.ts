@@ -2432,9 +2432,11 @@ export interface ConnectorPolicySetResult {
 export interface CronOffersListParams {
   profile?: string | null
   session_id?: string | null
+  include_settled?: boolean
 }
 export interface CronOffersListResult {
   offers: CronOffer[]
+  enabled?: boolean | null
 }
 /** A routine proposed to the owner. Nothing runs until they accept it. */
 export interface CronOffer {
@@ -2448,6 +2450,8 @@ export interface CronOffer {
   session_id?: string | null
   source?: string | null
   job_id?: string | null
+  tool_call_id?: string | null
+  first_run_at?: string | null
 }
 export type CronOfferStatus = 'pending' | 'accepted' | 'dismissed' | 'expired'
 export interface CronOfferParams {
@@ -2460,8 +2464,16 @@ export interface CronOfferAnswerResult {
   status?: CronOfferStatus | null
   job_id?: string | null
   reason?: CronOfferRefusal | null
+  first_run_at?: string | null
 }
 export type CronOfferRefusal = 'not_found' | 'already_accepted' | 'already_dismissed' | 'expired' | 'invalid_job' | 'not_scheduled' | 'busy' | 'unavailable'
+export interface CronOffersEnabledParams {
+  profile?: string | null
+  enabled: boolean
+}
+export interface CronOffersEnabledResult {
+  enabled: boolean
+}
 export interface DecisionsListParams {
   profile?: string | null
 }
@@ -7551,6 +7563,7 @@ export interface CanonicalTimelineTool {
   args?: Record<string, unknown> | null
   result?: unknown
   uid?: string | null
+  offer_id?: string | null
 }
 export interface CanonicalPendingAdmission {
   admission_id: string
@@ -9585,8 +9598,10 @@ export interface RpcMethods {
   'cron.offers.accept': { params: CronOfferParams; result: CronOfferAnswerResult }
   /** Turn one offered routine down; the same routine is not offered again. Owner connections only. */
   'cron.offers.dismiss': { params: CronOfferParams; result: CronOfferAnswerResult }
-  /** Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. */
+  /** Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. include_settled adds the newest offers a bot made that were answered or ran out. */
   'cron.offers.list': { params: CronOffersListParams; result: CronOffersListResult }
+  /** Let this bot offer routines, or stop it; offers already waiting stay. Owner connections only. */
+  'cron.offers.set_enabled': { params: CronOffersEnabledParams; result: CronOffersEnabledResult }
   /** The owner decisions this profile's bot saved, newest first, superseded ones included. */
   'decisions.list': { params: DecisionsListParams; result: DecisionsListResult }
   /** Delete one saved decision, so the bot asks again. No verb creates or edits a decision. */
@@ -10253,6 +10268,7 @@ export const RPC_METHODS = [
   'cron.offers.accept',
   'cron.offers.dismiss',
   'cron.offers.list',
+  'cron.offers.set_enabled',
   'decisions.list',
   'decisions.revoke',
   'delegation.pause',
@@ -10679,8 +10695,10 @@ export interface CanonicalRpcMethods {
   'cron.offers.accept': { params: CronOfferParams; result: CronOfferAnswerResult }
   /** Turn one offered routine down; the same routine is not offered again. Owner connections only. */
   'cron.offers.dismiss': { params: CronOfferParams; result: CronOfferAnswerResult }
-  /** Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. */
+  /** Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. include_settled adds the newest offers a bot made that were answered or ran out. */
   'cron.offers.list': { params: CronOffersListParams; result: CronOffersListResult }
+  /** Let this bot offer routines, or stop it; offers already waiting stay. Owner connections only. */
+  'cron.offers.set_enabled': { params: CronOffersEnabledParams; result: CronOffersEnabledResult }
   /** Re-observe a firing after a scheduler restart (same request identity). */
   'cron.recover': { params: CronRunParams; result: CronStatusResult }
   /** Status and, once terminal, the result of one cron admission. */
@@ -11016,6 +11034,7 @@ export const CANONICAL_RPC_METHODS = [
   'cron.offers.accept',
   'cron.offers.dismiss',
   'cron.offers.list',
+  'cron.offers.set_enabled',
   'cron.recover',
   'cron.status',
   'cron.submit',

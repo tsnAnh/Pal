@@ -24,6 +24,7 @@ def test_command_position_groups_finish_on_blank_line_runs(build):
         "import time\n"
         "from approval.detection.patterns import detect_dangerous_command, detect_hardline_command\n"
         "detect_hardline_command('ls')\n"
+        "detect_dangerous_command('ls')\n"
         f"command = {build}\n"
         "started = time.perf_counter()\n"
         "assert detect_hardline_command(command) == (False, None)\n"

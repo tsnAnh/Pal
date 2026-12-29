@@ -18,6 +18,7 @@ final class ChatModel {
     var timelineItems: [TranscriptItem] { snapshot?.rows.map(\.item) ?? [] }
     var hasSession: Bool { snapshot?.sessionID != nil }
     @ObservationIgnored let diagnostics = Diagnostics.osLog()
+    @ObservationIgnored lazy var offerFeed = makeOfferFeed()
     @ObservationIgnored var blackBox: BlackBox? = .shared
     var connection: ChatConnectionState = .connecting
     private(set) var isRunning = false
@@ -287,14 +288,6 @@ final class ChatModel {
             sendError = String(localized: "Your message could not be sent. Try again.")
             return false
         }
-    }
-
-    func clearPendingDraft() {
-        roster.drafts[bot.name] = nil
-    }
-
-    func dismissError() {
-        sendError = nil
     }
 
     func attachPhoto(_ upload: PreparedUpload, id: UUID = UUID(), remember: Bool = true) {
@@ -680,7 +673,7 @@ final class ChatModel {
         } else {
             rebuilds.full += 1
             streamPacer.reset()
-            publish(builtRows())
+            publish(placingOffers(in: builtRows()))
             reapAdmitted()
         }
         publishActivity()

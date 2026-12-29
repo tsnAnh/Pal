@@ -15,6 +15,7 @@ from tools import mcp_action_gate, tainted_turn_gate
 from tools.bot_dm_wire import ack_deliveries, split_sender_stamp
 
 RENDERED_TOOLS = frozenset({'image_generate', *OWNER_TOOLS})
+ROUTINE_TOOL = 'cronjob_manage'
 _COPIED_KEYS = ('timestamp', 'row_id', 'display_kind', 'display_metadata', 'file_refs')
 _NOTICE_PREFIXES = ('[IMPORTANT: Background process ', '[Background process ', '[ASYNC DELEGATION ')
 _GATE_STATUSES = frozenset({'approval_required', 'blocked'})
@@ -120,6 +121,8 @@ class _Units:
             tool['result'] = content
         if ack_deliveries(row.get('content')) and row.get('message_uid'):
             tool['uid'] = row['message_uid']
+        if row.get('tool_name') == ROUTINE_TOOL and (offer_id := _offer_made(row.get('content'))):
+            tool['offer_id'] = offer_id
         unit['tools'].append(tool)
 
     def system(self, message):
@@ -149,19 +152,19 @@ def _shows(entry):
     return entry['role'] == 'user' or bool(entry['text'].strip()) or any(t['name'] in RENDERED_TOOLS for t in tools)
 
 
-def _sends(entry):
-    return any('uid' in tool for tool in entry.get('tools') or ())
+def _anchors_card(entry):
+    return any('uid' in tool or 'offer_id' in tool for tool in entry.get('tools') or ())
 
 
 def _paints(entry):
-    return _shows(entry) or _sends(entry)
+    return _shows(entry) or _anchors_card(entry)
 
 
-def _carry_sends(units):
+def _carry_anchors(units):
     carried, held = [], []
     for unit in units:
         if not _shows(unit):
-            (held if _sends(unit) else carried).append(unit)
+            (held if _anchors_card(unit) else carried).append(unit)
             continue
         if unit['role'] == 'assistant' and held:
             unit['tools'] = [*(tool for sent in held for tool in sent['tools']), *unit.get('tools', ())]
@@ -233,15 +236,23 @@ def opener_of(row):
     return Opener.OWNER if shown is not None and split_sender_stamp(shown) is None else Opener.OTHER
 
 
-def _reports_gate(content):
+def _leading_object(content):
     if not isinstance(content, str):
-        return False
+        return {}
     try:
         result, _ = json.JSONDecoder().raw_decode(content.lstrip())
     except ValueError:
-        return False
-    if not isinstance(result, dict):
-        return False
+        return {}
+    return result if isinstance(result, dict) else {}
+
+
+def _offer_made(content):
+    result = _leading_object(content)
+    return result.get('offer_id') if result.get('offered') is True else None
+
+
+def _reports_gate(content):
+    result = _leading_object(content)
     status, code, error = (result.get(key) for key in ('status', 'code', 'error'))
     return ((isinstance(status, str) and status in _GATE_STATUSES)
             or (isinstance(code, str) and code in _GATE_CODES)
@@ -339,7 +350,7 @@ def _projected(rows, live_ids, profile_home):
     messages = visible_projection(rows, profile_home)
     for message in messages:
         getattr(units, message['role'])(message)
-    painted = [(units.source_row_id(unit), _finished(unit)) for unit in _carry_sends(units.units) if _paints(unit)]
+    painted = [(units.source_row_id(unit), _finished(unit)) for unit in _carry_anchors(units.units) if _paints(unit)]
     raw_ids = tuple(entry['id'] for _, entry in painted)
     _unique([entry for _, entry in painted])
     return _Projection(painted, raw_ids, messages)

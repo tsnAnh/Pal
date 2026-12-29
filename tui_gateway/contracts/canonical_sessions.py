@@ -97,6 +97,7 @@ class CanonicalTimelineTool(Result):
     args: dict[str, JsonValue] | None = None
     result: JsonValue = None
     uid: str | None = None
+    offer_id: str | None = None
 
 
 class CanonicalTimelineEntry(Result):

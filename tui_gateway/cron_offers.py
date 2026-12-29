@@ -18,6 +18,7 @@ from tui_gateway.contracts.cron_offers import CronOfferRefusal, CronOfferStatus
 
 logger = logging.getLogger(__name__)
 
+PROACTIVE_KEY = "cron.proactive"
 _STORE_PATH = ("cron", "suggestions.json")
 _STANDING = {
     CronOfferStatus.accepted.value: CronOfferRefusal.already_accepted,
@@ -25,9 +26,17 @@ _STANDING = {
 }
 
 
-def list_offers(session_id: str) -> dict[str, Any]:
-    offers = suggestions.pending_views()
-    return {"offers": [offer for offer in offers if not session_id or offer["session_id"] == session_id]}
+def list_offers(session_id: str, *, include_settled: bool = False) -> dict[str, Any]:
+    if include_settled:
+        offers = suggestions.offer_views(session_id)
+    else:
+        offers = [offer for offer in suggestions.pending_views()
+                  if not session_id or offer["session_id"] == session_id]
+    return {"offers": offers, "enabled": offers_enabled()}
+
+
+def offers_enabled() -> bool:
+    return suggestions.suggestion_policy() == "on"
 
 
 def _refused(reason: CronOfferRefusal, status: str | None = None, job_id: str | None = None) -> dict[str, Any]:
@@ -56,8 +65,10 @@ def answer_offer(offer_id: str, *, accept: bool) -> dict[str, Any]:
         return _refused(CronOfferRefusal.not_found)
     job_id = answer.job["id"] if answer.job is not None else None
     if not answer.changed:
-        return _refused(_STANDING[answer.status], answer.status, job_id)
-    return {"ok": True, "status": answer.status, "job_id": job_id, "reason": None}
+        return {**_refused(_STANDING[answer.status], answer.status, job_id),
+                "first_run_at": answer.suggestion.get("first_run_at")}
+    first_run_at = answer.job.get("next_run_at") if answer.job is not None else None
+    return {"ok": True, "status": answer.status, "job_id": job_id, "reason": None, "first_run_at": first_run_at}
 
 
 def store_path(home: Path) -> str:
