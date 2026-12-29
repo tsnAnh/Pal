@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 from agent.async_utils import safe_schedule_threadsafe
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents import registry
-from agent.subagents.background import MOVED_TURN_ROLE, _drop_unsubmitted, add_running_job
+from agent.subagents.background import MOVED_TURN_ROLE, add_running_job, withdraw_running_job
 from agent.subagents.batch import _batch_progress_token, _resolve_async_session_key
 from agent.turn_move import MovedTurn, MoveRefused, blocks_move, move_turn
 from gateway.config import Platform
@@ -153,7 +153,7 @@ class TurnMover:
             outcome = move_turn(agent, session_id=f"{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}",
                                 job_id=self._subagent_id, subagent_id=self._subagent_id)
             if isinstance(outcome, MoveRefused):
-                _drop_unsubmitted(job_id)
+                withdraw_running_job(job_id)
                 self._finished.set_result({})
                 self._finished = Future()
                 return outcome

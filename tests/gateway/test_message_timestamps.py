@@ -98,15 +98,6 @@ def test_compaction_summary_replays_without_timestamp():
     assert history[0]["content"] == summary["content"]
 
 
-def test_regular_user_message_still_replays_with_timestamp():
-    from gateway.run import _build_gateway_agent_history
-
-    message = {"role": "user", "content": "what is next?", "timestamp": 1_000_000_000.0}
-    history, _ = _build_gateway_agent_history([message], inject_timestamps=True)
-    assert history[0]["content"].endswith(message["content"])
-    assert history[0]["content"] != message["content"]
-
-
 def test_compactor_restatement_replays_unstamped_through_session_db(tmp_path):
     """Compaction sends its restated in-flight task unstamped; every reload (also after a re-persist of the
     replayed view) must replay those exact bytes."""

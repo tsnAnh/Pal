@@ -31,7 +31,7 @@ def _local_time(now: float) -> datetime:
 
 def verdicts(home: Path, settings: Settings, now: float) -> tuple[Verdict, Verdict]:
     from hermes_cli.config_effective import load_user_config_effective
-    policy = load_policy(load_user_config_effective(Path(home) / "config.yaml", shared=True))
+    policy = load_policy(load_user_config_effective(Path(home) / "config.yaml", want_deepcopy=False))
     view, local = reach_log.current_view(home, now), _local_time(now)
     urgent = replace(policy, min_gap=timedelta(0), quiet=None if settings.urgent_in_quiet_hours else policy.quiet)
     return judge(_probe(), policy, view, local), judge(_probe(), urgent, view, local)
@@ -40,7 +40,7 @@ def verdicts(home: Path, settings: Settings, now: float) -> tuple[Verdict, Verdi
 def autonomy_line(home: Path) -> str:
     from gateway.autonomy import load_autonomy, prompt_line
     from hermes_cli.config_effective import load_user_config_effective
-    return prompt_line(load_autonomy(load_user_config_effective(Path(home) / "config.yaml", shared=True)))
+    return prompt_line(load_autonomy(load_user_config_effective(Path(home) / "config.yaml", want_deepcopy=False)))
 
 
 def push(home: Path, round_id: str, text: str) -> str | None:

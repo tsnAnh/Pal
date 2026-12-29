@@ -9,14 +9,9 @@ does NOT catch it — resulting in two agent runs and two responses.
 
 Fix: after _auto_create_thread succeeds, pre-seed the dedup cache with
 ``str(thread.id)`` so the duplicate starter-message event is dropped.
-
-Two sub-scenarios are tested:
-  1. Thread-starter as a duplicate MESSAGE_CREATE (the primary bug).
-  2. When text_batch_delay=0 the dispatch path is direct (no batching).
-     The same dedup pre-seed must still protect against the duplicate.
 """
 
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -140,7 +135,7 @@ def adapter(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Scenario 1 — thread-starter message duplicate via on_message (the main bug)
+# Thread-starter message duplicate via on_message
 # ---------------------------------------------------------------------------
 
 class TestThreadStarterDedup:

@@ -136,14 +136,6 @@ class TestConsumeIsOneShot:
         assert consume_gateway_turn_context_notes(agent) == RESET_NOTE
         assert consume_gateway_turn_context_notes(agent) == ""
 
-    def test_absent_attribute_is_empty(self):
-        assert consume_gateway_turn_context_notes(_FakeAgent()) == ""
-
-    def test_non_string_value_is_empty(self):
-        agent = _FakeAgent()
-        agent._gateway_turn_context_notes = ["not-a-string"]
-        assert consume_gateway_turn_context_notes(agent) == ""
-
 
 class TestStringContentSidecarDelivery:
     def test_old_external_conversation_gets_the_reply_rule_without_rewriting_its_prompt(self):

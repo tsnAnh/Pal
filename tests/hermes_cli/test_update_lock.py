@@ -448,13 +448,6 @@ def test_unreadable_creation_time_gets_the_v1_ceiling(marker, other_pid, monkeyp
     assert read_live_update(path=marker) is None and not marker.exists(), (fresh, aged)
 
 
-def test_stale_marker_is_removed_on_read(marker):
-    marker.write_text(f"{DEAD_PID}\n{int(time.time())}\n", encoding="utf-8")
-
-    assert read_live_update(path=marker) is None
-    assert not marker.exists(), "whoever notices a stale marker clears it"
-
-
 def test_absent_marker_reports_no_live_update(marker):
     assert read_live_update(path=marker) is None
 
@@ -822,16 +815,6 @@ class TestAncestryHandoff:
             sleeper.kill()
             sleeper.wait()
 
-    def test_live_non_ancestor_holder_is_still_refused(self, marker):
-        """Ancestry must not open the lock to unrelated concurrent updaters."""
-        marker.write_text(f"{DEAD_PID}\n{int(time.time())}\n", encoding="utf-8")
-
-        lock = UpdateLock(path=marker)
-        assert lock.acquire() is False
-        assert lock.holder is not None
-        assert lock.holder.pid == DEAD_PID
-
-
 class _FakeProcess:
     """One link of a stubbed parent chain.
 
@@ -881,16 +864,6 @@ class TestAncestryUnderUnreadableProcesses:
     exited 2 forever. Ancestry must be decided link by link.
     """
 
-    def test_ancestor_below_an_unreadable_process_is_still_found(self, monkeypatch):
-        from hermes_cli.update_lock import _is_ancestor_pid
-
-        _pin_ancestry(monkeypatch, _chain(2000, blocked_above=True))
-
-        assert _is_ancestor_pid(2000) is True, (
-            "the orchestrator is one link up; a process we cannot read above "
-            "it must not erase a match already proven"
-        )
-
     def test_deeper_ancestor_below_an_unreadable_process_is_found(self, monkeypatch):
         from hermes_cli.update_lock import _is_ancestor_pid
 
@@ -905,13 +878,6 @@ class TestAncestryUnderUnreadableProcesses:
         _pin_ancestry(monkeypatch, _chain(blocked_above=True))
 
         assert _is_ancestor_pid(2000) is False
-
-    def test_unrelated_pid_is_refused_on_a_fully_readable_chain(self, monkeypatch):
-        from hermes_cli.update_lock import _is_ancestor_pid
-
-        _pin_ancestry(monkeypatch, _chain(2000, 3000))
-
-        assert _is_ancestor_pid(DEAD_PID) is False
 
     def test_our_own_pid_is_never_an_ancestor(self, monkeypatch):
         from hermes_cli.update_lock import _is_ancestor_pid

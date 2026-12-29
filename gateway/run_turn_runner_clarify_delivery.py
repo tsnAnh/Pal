@@ -278,6 +278,17 @@ def _may_still_ask(ctx) -> bool:
     """A turn that left the chat still asks there; any other only while it is the chat's current run."""
     still_current = getattr(ctx, "_run_still_current", None)
     return getattr(ctx, "moved", None) is not None or not callable(still_current) or still_current()
+async def deliver_clarify(runner, entry, send):
+    """Await one clarify send (the native card or its numbered-text fallback); a delivered question
+    opens its record for viewers and a later owner. Module-level so a turn stand-in needs only
+    ``_approval_owner``."""
+    result = await send
+    if runner._approval_owner is not None and result.success:
+        authority, session_id, generation = runner._approval_owner
+        from gateway import local_viewer_events
+        authority.register_clarify(session_id, generation, entry,
+                                   timeout_s=local_viewer_events.prompt_timeout_s(runner, "clarify"))
+    return result
 
 
 def clarify_card_still_wanted(runner, entry) -> bool:

@@ -6,23 +6,33 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from agent.subagents.child_run import _close_child, _detach_child
+from agent.subagents.progress import _safe_progress
+from agent.subagents.registry import _forget_queued_subagent
 from agent.subagents.resumable import release_unstarted
+from persistence.authority.owner_stamp import RecordedOwner
 
 _STEER_HEADING = "Update from your parent, sent while this task waited to start:"
 
 
 @dataclass(frozen=True)
 class LinePlace:
-    """The job a restart puts back in line: its id, when it was asked for, and its subagents' own ids and toolsets."""
+    """The job a restart puts back in line: its id, when it was asked for, the dead process that left it,
+    and its subagents' own ids and toolsets."""
 
     delegation_id: str
     dispatched_at: float
+    left_by: RecordedOwner
     rebuild: tuple[dict[str, Any], ...] = ()
 
 
-def release_unstarted_child(parent_agent: Any, child: Any) -> None:
-    """Teardown for a child whose run never started (``_run_single_child``'s finally never runs for it)."""
-    release_unstarted(child)
+def release_unstarted_child(parent_agent: Any, child: Any, why: str, *, admission_failed: bool = False) -> None:
+    """Teardown for a child whose run never started (``_run_single_child``'s finally never runs for it). Its card row
+    was announced queued, so it gets the one terminal event a run would have sent, through the child's own relay
+    (owner identity stamped) and while it is still attached to its parent."""
+    _safe_progress(getattr(child, "tool_progress_callback", None), "subagent.complete", preview=why,
+                   status="interrupted", summary=why, duration_seconds=0)
+    release_unstarted(child, admission_failed=admission_failed)
+    _forget_queued_subagent(getattr(child, "_subagent_id", None), child)
     _detach_child(parent_agent, child)
     _close_child(child, "Failed to close a subagent that never started")
 
@@ -68,9 +78,9 @@ class WaitingUnit:
             self.respawn["rebuild"].pop(slot)
         return child
 
-    def release(self) -> None:
+    def release(self, why: str) -> None:
         for _, _, child in self.children:
-            self.release_child(child)
+            self.release_child(child, why)
 
-    def release_child(self, child: Any) -> None:
-        release_unstarted_child(self.parent_agent, child)
+    def release_child(self, child: Any, why: str) -> None:
+        release_unstarted_child(self.parent_agent, child, why)

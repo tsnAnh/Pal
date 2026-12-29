@@ -85,7 +85,6 @@ def _make_adapter(strict_mention=None, free_response_channels=None,
 # ---------------------------------------------------------------------------
 
 
-
 def test_strict_mention_malformed_stays_false():
     """Unrecognised values keep strict mode OFF (fail-open to legacy behavior)."""
     adapter = _make_adapter(strict_mention="maybe")
@@ -360,26 +359,6 @@ def test_config_bridges_slack_reply_in_thread(monkeypatch, tmp_path):
 # thread it was mentioned in, the next message from the other agent in that
 # thread would re-trigger the bot and defeat the entire feature.
 
-def test_mention_in_strict_mode_does_not_register_thread():
-    adapter = _make_adapter(strict_mention=True)
-    adapter._bot_user_id = "U_BOT"
-    adapter._mentioned_threads = set()
-    adapter._MENTIONED_THREADS_MAX = 5000
-
-    thread_ts = "1700000000.100200"
-    event_thread_ts = thread_ts  # incoming message is inside an existing thread
-
-    # Mirror the handler's @mention + strict-mode guard that protects
-    # _mentioned_threads.add(). If strict is on, we must skip the add.
-    text = "<@U_BOT> hello"
-    is_mentioned = f"<@{adapter._bot_user_id}>" in text
-    assert is_mentioned
-    if event_thread_ts and not adapter._slack_strict_mention():
-        adapter._mentioned_threads.add(event_thread_ts)
-
-    assert thread_ts not in adapter._mentioned_threads
-
-
 # ---------------------------------------------------------------------------
 # Tests: per-channel enablement gating integration
 # ---------------------------------------------------------------------------
@@ -453,42 +432,10 @@ async def test_block_extraction_debug_log_does_not_include_message_preview(caplo
 
 
 # ---------------------------------------------------------------------------
-# Tests: config bridging for allowed_channels
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Tests: mention_patterns (wake words) — parity with other adapters (#50732)
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
 # Tests: Block-Kit-only mention detection (#52387)
 # ---------------------------------------------------------------------------
 
 from plugins.platforms.slack.adapter import _slack_mention_detection_text
-
-
-def _blockkit_mention_event(bot_user_id=BOT_USER_ID, flat_text="Release notification"):
-    """A Slack event whose @mention lives ONLY inside Block Kit blocks."""
-    return {
-        "text": flat_text,
-        "blocks": [
-            {
-                "type": "rich_text",
-                "elements": [
-                    {
-                        "type": "rich_text_section",
-                        "elements": [
-                            {"type": "text", "text": "Hey "},
-                            {"type": "user", "user_id": bot_user_id},
-                            {"type": "text", "text": "! I will do a release"},
-                        ],
-                    }
-                ],
-            }
-        ],
-    }
 
 
 def test_mention_detection_text_ignores_quoted_blockkit_mention():

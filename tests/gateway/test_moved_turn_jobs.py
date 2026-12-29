@@ -15,6 +15,10 @@ from tests.waiting import async_wait_until
 from tools.registry import registry
 
 
+def without_countdown(cards):
+    return [{key: value for key, value in card.items() if key != "remaining_s"} for card in cards]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("platform", CHATS)
 async def test_cards_of_moved_work_answer_that_work_and_leave_the_chats_own_card_open(monkeypatch, tmp_path, platform):
@@ -43,12 +47,12 @@ async def test_cards_of_moved_work_answer_that_work_and_leave_the_chats_own_card
         await chat.idle()
         await chat.say("work beta")
         own = await card("beta first")
-        assert first in chat.prompts() and decisions == {}
+        assert without_countdown([first])[0] in without_countdown(chat.prompts()) and decisions == {}
         await chat.answer(first, "once")
         await chat.answer(await card("alpha second"), "once")
         await async_wait_until(lambda: not chat.moved(), timeout=30, what="alpha to end")
         assert decisions == {("alpha", "first"): True, ("alpha", "second"): True}
-        assert own in chat.prompts()
+        assert without_countdown([own])[0] in without_countdown(chat.prompts())
         await chat.answer(own, "deny")
         await chat.answer(await card("beta second"), "once")
         await chat.reply("report: alpha finished")

@@ -13,6 +13,7 @@ import pytest
 from hermes_cli import config as cfg
 from hermes_cli.config_migrations import (
     MIGRATIONS,
+    PAL_MIGRATIONS,
     BoundMigrationEffect,
     ClearEnv,
     ConfigMigrationPlan,
@@ -81,7 +82,7 @@ def test_plan_migrations_inputs_target_ver_config_only_and_refusals(tmp_path, mo
     assert "tirith_enabled" not in (cfg_only.document.get("security") or {})
 
     for ver in (latest + 3, 5):
-        refused = plan_migrations({"_config_version": ver, "security": {"tirith_enabled": True}}, ver)
+        refused = plan_migrations({"_config_version": ver, "_pal_config_version": 1, "security": {"tirith_enabled": True}}, ver)
         assert refused.refused_reason and refused.stamp_to is None and not refused.doc_changed and not refused.needs_write
 
     bump = plan_migrations({"_config_version": latest - 1, "voice": {"voice_chat_mode": "chained"}}, latest - 1)
@@ -95,10 +96,13 @@ def test_compute_migration_stamp_and_migration_due_for_doc():
     assert compute_migration_stamp(29, latest, has_explicit_version=True, failed_step=25) == 29
     assert compute_migration_stamp(0, latest, has_explicit_version=False, failed_step=30) is None
     assert compute_migration_stamp(0, latest, has_explicit_version=False, failed_step=None) == latest
-    assert migration_due_for_doc({"_config_version": latest}, latest, latest) is False
-    assert migration_due_for_doc({"_config_version": latest + 5}, latest + 5, latest) is False
+    current = {"_config_version": latest, "_pal_config_version": PAL_MIGRATIONS[-1][0]}
+    assert migration_due_for_doc(current, latest, latest) is False
+    assert migration_due_for_doc({**current, "_config_version": latest + 5}, latest + 5, latest) is False
+    for stamp in (latest, latest + 5):
+        assert migration_due_for_doc({"_config_version": stamp}, stamp, latest) is True, "a Pal step is owed"
     assert migration_due_for_doc({"_config_version": latest - 1}, latest - 1, latest) is True
-    assert migration_due_for_doc({"_config_version": latest, "security": {"tirith_enabled": True}}, latest, latest) is True
+    assert migration_due_for_doc({**current, "security": {"tirith_enabled": True}}, latest, latest) is True
 
 
 def test_legacy_run_migrations_binding_and_apply_effects(tmp_path, monkeypatch, capsys):
@@ -157,7 +161,7 @@ def test_migrate_config_serializes_with_path_write_lock_and_skips_missing_config
         with real_lock(config_path, "config"):
             entered.set()
             assert waiting.wait(timeout=5.0)
-            config_path.write_text(f"_config_version: {latest}\ndisplay:\n  skin: noir\n", encoding="utf-8")
+            config_path.write_text(f"_config_version: {latest}\n_pal_config_version: 1\ndisplay:\n  skin: noir\n", encoding="utf-8")
             release.set()
 
     t = threading.Thread(target=holder)

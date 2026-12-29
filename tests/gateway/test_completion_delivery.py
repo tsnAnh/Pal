@@ -114,6 +114,27 @@ def _stop_after_sleeps(monkeypatch, runner, count, *, minutes_apart=False):
     monkeypatch.setattr(asyncio, "sleep", _bounded_sleep)
 
 
+async def _watch_through_retry(monkeypatch, runner, reports=1):
+    """Wait for each batch to settle; advance only the failed attempt's backoff."""
+    from tests.waiting import async_wait_until
+
+    clock = install_module_clock(monkeypatch, run_notifications)
+    handler = runner.adapters[Platform.TELEGRAM].handle_message
+
+    def settled(attempts):
+        delivery = getattr(runner, "_async_delivery_task", None)
+        return handler.await_count >= attempts and (delivery is None or delivery.done())
+
+    watcher = asyncio.create_task(runner._async_delegation_watcher(interval=0.05))
+    try:
+        await async_wait_until(lambda: settled(reports), timeout=30, what="failed delivery settled")
+        clock.now += 60
+        await async_wait_until(lambda: settled(reports + 1), timeout=30, what="retry settled")
+    finally:
+        runner._running = False
+        await watcher
+
+
 def test_restart_counts_completion_during_watcher_handoff(monkeypatch, isolated_registry):
     event = _distinct_async_event("deleg_restart_handoff")
     _persist_pending_completion(event)
@@ -175,7 +196,8 @@ async def test_watcher_keeps_draining_while_orphan_sweep_holds_ledger_lock(
     list_orphans = SQLiteCoordinationRepository.list_orphan_completions
 
     def stall_first_sweep(store, **kwargs):
-        if not entered.is_set():
+        # ``now=inf`` is the sweep's read-only look for anything owed, which takes no ledger lock.
+        if kwargs["now"] != float("inf") and not entered.is_set():
             entered.set()
             assert release.wait(15), "test did not release the ledger lock"
         return list_orphans(store, **kwargs)
@@ -574,7 +596,6 @@ def test_failed_async_injection_is_retried_and_only_success_is_acked(
         handle_message=AdmittingHandler(side_effect=[RuntimeError("temporary"), None])
     )
     runner = _runner(adapter)
-    _stop_after_sleeps(monkeypatch, runner, count=3, minutes_apart=True)
 
     from agent.subagents import background as async_delegation
 
@@ -586,7 +607,7 @@ def test_failed_async_injection_is_retried_and_only_success_is_acked(
         raising=False,
     )
 
-    asyncio.run(runner._async_delegation_watcher(interval=0))
+    asyncio.run(_watch_through_retry(monkeypatch, runner))
 
     assert adapter.handle_message.await_count == 2
     assert acknowledgements == ["deleg_duplicate"]
@@ -1248,9 +1269,8 @@ def test_failed_async_delivery_releases_its_claim_and_retries(
         handle_message=AdmittingHandler(side_effect=[RuntimeError("temporary"), None, None])
     )
     runner = _runner(adapter)
-    _stop_after_sleeps(monkeypatch, runner, count=3, minutes_apart=True)
 
-    asyncio.run(runner._async_delegation_watcher(interval=0))
+    asyncio.run(_watch_through_retry(monkeypatch, runner, reports=len(events)))
 
     texts = [call.args[0].text for call in adapter.handle_message.await_args_list]
     assert [sum(f"Result for {e['delegation_id']}" in text for text in texts) for e in events] == [2, 1]

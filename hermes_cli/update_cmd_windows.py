@@ -36,15 +36,15 @@ def _planned_stop_marker_path(profile_path: Path) -> Path:
     return Path(profile_path) / ".gateway-planned-stop.json"
 
 
-def _write_update_planned_stop_marker(profile_path: Path, pid: int) -> bool:
+def _write_update_planned_stop_marker(profile_path: Path, pid: int, *, start_time: int | None = None) -> bool:
     """Write a planned-stop marker into a specific profile home."""
     try:
         from gateway.status import _get_process_start_time
         from utils import atomic_json_write
         atomic_json_write(
             _planned_stop_marker_path(profile_path),
-            {"target_pid": pid, "target_start_time": _get_process_start_time(pid), "stopper_pid": os.getpid(),
-             "written_at": datetime.now(UTC).isoformat()},
+            {"target_pid": pid, "target_start_time": start_time if start_time is not None else _get_process_start_time(pid),
+             "stopper_pid": os.getpid(), "written_at": datetime.now(UTC).isoformat()},
             indent=None, separators=(",", ":"),
         )
         return True
@@ -271,6 +271,9 @@ def _resume_unless_torn(token: dict) -> None:
             # the dependency sync.
             print(f"  ⚠ Paused gateway(s) left stopped: {why}.\n"
                   "    The next `hermes` command (or `hermes update`) restarts them.")
+            if kept := token.get("kept_isolated_owners"):  # never stopped, and not in the durable record
+                from hermes_cli.update_cmd_posix_pause import _report_unswitched_isolated_listeners
+                _report_unswitched_isolated_listeners(token, kept, reason=why)
             token["resume_needed"] = False
             token["resume_deferred"] = why
             pause_record.sync(token)

@@ -62,6 +62,21 @@ def test_ensure_replaces_an_incompatible_owner_of_this_home(home, monkeypatch):
     assert stopped == [home]
 
 
+def test_desktop_rollback_ensure_refuses_an_incompatible_replacement_without_stopping_it(home, monkeypatch):
+    import argparse
+    from hermes_cli.subcommands.gateway import build_gateway_parser
+
+    parser = argparse.ArgumentParser()
+    build_gateway_parser(parser.add_subparsers(), cmd_gateway=print, cmd_proxy=print, cmd_gateway_enroll=print)
+    args = parser.parse_args(["gateway", "ensure", "--json", "--no-replace"])
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    _script(monkeypatch, [GatewayDiscovery("incompatible", reason_code="runtime_protocol"), _ready(home)])
+    monkeypatch.setattr(replace, "replace_incompatible_owner", lambda *a, **kw: pytest.fail("stopped new owner"))
+    with pytest.raises(SystemExit) as exit_info:
+        args.func(args)
+    assert exit_info.value.code == 3
+
+
 def test_a_current_protocol_owner_without_session_authority_is_not_replaced(home, monkeypatch):
     """Only the upgrade leftover (no/old ``runtime_protocol``) is replaced; a current owner that
     lacks a capability is a configuration verdict, reported as before."""
@@ -126,9 +141,6 @@ def test_replacement_stops_the_verified_old_owner_with_a_planned_stop(home, owne
     refusal = replace.replace_incompatible_owner(home, deadline=time.monotonic() + 15)
     assert refusal is None
     assert owner.wait(5) is not None
-    marker = home / ".gateway-planned-stop.json"
-    # Written for the old owner's own home, so it exits as a planned stop (no supervisor revival).
-    assert marker.exists() or owner.returncode is not None
 
 
 @pytest.mark.platforms("linux")

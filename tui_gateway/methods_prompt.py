@@ -4,13 +4,21 @@ Bodies are rebound onto server.py's globals at install time (see
 method_ctx.bind_module), so they reference server.py globals bare.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import contextlib
 
 from session_rules.turns import MACHINE_TURN
 from tui_gateway import user_device_sidecar
 
 from .method_ctx import HandlerRegistry, bind_module
+
+if TYPE_CHECKING:
+    # Installed by bind_module against the owning server namespace, not imported at runtime.
+    from collections.abc import Callable
+
+    _ok: Callable[[Any, dict], dict]
+    _err: Callable[..., dict]
+    _sess: Callable[[dict, Any], tuple[Any, Any]]
 
 _registry = HandlerRegistry()
 method = _registry.method
@@ -238,7 +246,7 @@ def _pending_reaction_notes(session: dict) -> str:
 
 # ── prompt.submit pieces ────────────────────────────────────────────────────
 
-_HOSTED_TASK_FIELDS = {"room_id", "task_id", "thread_id", "turn_id", "execution_generation", "member_id"}
+_HOSTED_TASK_FIELDS = {"room_id", "task_id", "thread_id", "turn_id", "execution_generation", "member_id", "owner"}
 
 
 def _hosted_submit_error(rid, session, hosted_task, hosted_terminal_callback, hosted_images=None):
@@ -538,15 +546,17 @@ def _truncate_history_for_submit(rid, sid, session, params, requested_rebind_ids
                     if durable_rebind_history is None:
                         raise RuntimeError("could not load durable row identities for truncation")
                     old_active_row_ids.update(_row_ids_of(durable_rebind_history))
-                old_survivor_row_ids = [_message_row_id(message) for message in truncated]
+                from session_rules.recovery import without_projected_orphans
+                durable = without_projected_orphans(truncated)
+                old_survivor_row_ids = [_message_row_id(message) for message in durable]
                 # Only the live rows: a bare replace would DELETE the compaction archive (active=0
                 # rows) on every edit.  Archived, not deleted: a mis-aimed cut stays recoverable.
                 replaced = persistence.messages.replace_transcript(
-                    truncation_key, [_new_message(message) for message in truncated], ReplaceMode.ARCHIVE_DROPPED,
+                    truncation_key, [_new_message(message) for message in durable], ReplaceMode.ARCHIVE_DROPPED,
                     reject_active_turn_lease=True)
                 # The row state the write gave each message: a kept row only its id and uid, an inserted row
                 # its stored timestamp, ownership version and tool-call uids as well.
-                for message, row in zip(truncated, replaced.rows):
+                for message, row in zip(durable, replaced.rows):
                     message["_row_id"] = int(row.id)
                     if row.message_uid:
                         message["message_uid"] = row.message_uid
@@ -572,13 +582,17 @@ def _truncate_history_for_submit(rid, sid, session, params, requested_rebind_ids
                 fields["survivor_row_id_map"] = row_id_map = {
                     str(old_row_id): new_row_id
                     for old_row_id, new_row_id in zip(
-                        old_survivor_row_ids, (_message_row_id(message) for message in truncated))
+                        old_survivor_row_ids, (_message_row_id(message) for message in durable))
                     if isinstance(old_row_id, int) and isinstance(new_row_id, int)
                     and old_row_id in requested_rebind_ids}
                 for dropped_row_id in requested_rebind_ids.intersection(old_active_row_ids):
                     row_id_map.setdefault(str(dropped_row_id), None)
     session["history"] = truncated
     session["history_version"] = int(session.get("history_version", 0)) + 1
+    # The removed turn may hold the result an "unchanged" stub points at.
+    from agent.tool_guardrails import _reset_read_dedup_caches
+    read_key = session.get("session_key") or sid
+    _reset_read_dedup_caches(read_key, session_id=read_key)
     return None, fields
 
 
@@ -610,7 +624,8 @@ def _reopen_if_finalized(db, session_id: str) -> None:
             persistence.sessions.reopen(session_id)
 
 
-def _persist_session_row_for_submit(rid, session, text=None, display_kind=None, machine_send=False):
+def _persist_session_row_for_submit(rid, session, text=None, display_kind=None, machine_send=False,
+                                    display_metadata=None):
     """Lazily persist the DB row now that the user sent a message (a branch becomes real
     here), then the message itself (#111868: a freeze during the first build must leave a
     resumable transcript); the error reply is the only user-visible signal (desktop maps it to a toast)."""
@@ -631,7 +646,8 @@ def _persist_session_row_for_submit(rid, session, text=None, display_kind=None, 
                 if db is not None:
                     _reopen_if_finalized(db, str(session.get("session_key") or ""))
             _persist_submit_user_row(
-                session, text, display_kind, {MACHINE_TURN: True} if machine_send and not display_kind else None)
+                session, text, display_kind, {MACHINE_TURN: True} if machine_send and not display_kind else None,
+                display_metadata=display_metadata)
             return None
     except Exception as exc:
         failure = describe_storage_failure(exc)
@@ -693,7 +709,8 @@ def _run_after_agent_ready(
     _run_prompt_submit(
         rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
         image_paths=hosted_images, terminal_callback=hosted_terminal_callback, turn_author=turn_author,
-        turn_context=turn_context, synthetic_turn=machine_send)
+        turn_context=turn_context, synthetic_turn=machine_send,
+        goal_reply=None if display_kind or turn_author or hosted_terminal_callback or machine_send else text)
 
 
 _TRUNCATION_PARAMS = (
@@ -735,7 +752,7 @@ def _submit_to_ledger_owner(rid, sid, session, text, params, refusal) -> dict:
     else:
         try:
             receipt = owner_forward.forward_prompt(
-                sid, session, text, turn_context=_submitted_turn_context(params))
+                sid, session, text, turn_context=_submitted_turn_context(params), goal_resume=params.get("goal_resume"))
         except owner_forward.OwnerNotRunning:
             return not_owned  # no gateway runs the ledger's work: it will not end on its own
         except owner_forward.OwnerUnconfirmed:
@@ -815,11 +832,17 @@ def _claim_submit_turn(
     internal_hosted_submit):
     """``_lock_in_submit_turn``, with an ownership refusal answered like the precheck's (outside history_lock:
     the ledger-owner forward and image unstaging take it)."""
+    original = text
+    if token := params.get("goal_resume"):
+        media = bool(session.get("attached_images") or session.get("attached_media"))
+        text = _resolved_resume_text(session, text, token, media=media)  # ty: ignore[unresolved-reference]  # server globals
+        if text is None:
+            return _ok(rid, {"status": "cancelled"}), {}, None  # ty: ignore[unresolved-reference]  # server globals
     err, fields = _lock_in_submit_turn(
         rid, sid, session, text, params, has_truncation, requested_rebind_ids, hosted_task, display_kind)
     if isinstance(err, str):  # the idle reaper released the lease after the precheck; nothing was written
-        return _slot_refusal(rid, sid, session, text, params, err, internal_hosted_submit), {}
-    return err, fields
+        return _slot_refusal(rid, sid, session, original, params, err, internal_hosted_submit), {}, None
+    return err, fields, text
 
 
 # Per-turn client surfaces that carry a model-bound note (session_notifications._hud_surface_note);
@@ -832,11 +855,13 @@ def _submitted_display(params: dict) -> tuple[str | None, dict | None]:
     # whitelisted to "hidden" — this RPC must not mint kinds.
     display_kind = "hidden" if params.get("display_kind") == "hidden" else None
     title_preview = params.get("title_preview")
-    display_metadata = (
-        {"title_preview": title_preview[:1000]}
-        if isinstance(title_preview, str) and title_preview.strip()
-        else None
-    )
+    from agent.reply_quote import REPLY_METADATA_KEY, normalize_reply_to
+    reply_to = normalize_reply_to(params.get("reply_to"))
+    display_metadata = {
+        **({"title_preview": title_preview[:1000]}
+           if isinstance(title_preview, str) and title_preview.strip() else {}),
+        **({REPLY_METADATA_KEY: reply_to} if reply_to else {}),
+    } or None
     return display_kind, display_metadata
 
 
@@ -870,7 +895,7 @@ def _isolated_submit_response(rid, sid, session, text, display_kind, display_met
     isolated_response = _submit_prompt_to_compute_host(
         rid, sid, session, text, display_kind=display_kind, display_metadata=display_metadata,
         turn_author=turn_author, synthetic_turn=bool(display_kind) or machine_send,
-        turn_context=turn_context)
+        turn_context=turn_context, **({"goal_reply": ""} if turn_author or machine_send else {}))
     if not isolated_response.get("error"):
         # The truncation already happened inline above (memory + DB).
         isolated_response["result"].update(survivor_fields)
@@ -945,11 +970,9 @@ def _(rid, params: dict) -> dict:
         return _slot_refusal(rid, sid, session, text, params, limit_message, internal_hosted_submit)
     # Rewritten every submit: a session alternates app window / HUD / live voice; a stale value misinforms.
     session["client_surface"] = params.get("surface") if params.get("surface") in _CLIENT_SURFACES else ""
-    # Live-voice delegations carry the recent spoken transcript for the MODEL INPUT only (the persisted
-    # user row stays the words the user said); anything else clears it.
-    voice_context = params.get("voice_context")
-    session["voice_live_context"] = (
-        voice_context[-6000:] if session["client_surface"] == "voice-live" and isinstance(voice_context, str) else "")
+    # A live-voice delegation's spoken transcript rides THIS turn's envelope (session_notifications).
+    from tui_gateway.session_notifications import bind_voice_live_turn  # bodies run on server.py's globals
+    display_metadata = bind_voice_live_turn(session, params.get("voice_context"), display_metadata)
     session["voice_turn"] = params.get("voice_turn") is True
     turn_context = _submitted_turn_context(params)
     # Words said aloud to a voice chat that become this turn (agent/voice_turn_route.py).
@@ -992,10 +1015,11 @@ def _(rid, params: dict) -> dict:
             return _err(rid, 4009, "session busy")
         busy_response = _handle_busy_submit(
             rid, sid, session, text, busy_transport, queued=bool(params.get("queued")), turn_author=turn_author,
-            display_kind=display_kind, turn_context=turn_context, machine_send=machine_send)
+            display_kind=display_kind, turn_context=turn_context, machine_send=machine_send,
+            display_metadata=display_metadata, goal_resume=params.get("goal_resume"))
         if busy_response is not None:
             return busy_response
-    err, survivor_fields = _claim_submit_turn(
+    err, survivor_fields, text = _claim_submit_turn(
         rid, sid, session, text, params, has_truncation, _requested_rebind_ids(params), hosted_task, display_kind,
         internal_hosted_submit)
     if err is not None:
@@ -1005,7 +1029,7 @@ def _(rid, params: dict) -> dict:
             survivor_fields, machine_send)) is not None:
         return isolated
     if (err := _persist_session_row_for_submit(
-            rid, session, text, display_kind, machine_send)) is not None:
+            rid, session, text, display_kind, machine_send, display_metadata)) is not None:
         return err
     # Capture before starting the worker: it consumes the staging dict and may finish before the RPC returns.
     staged_user = session.get("_submit_user_row") or {}
@@ -1236,7 +1260,8 @@ def _(rid, params: dict) -> dict:
         return _ok(rid, {
             "attached": True, "filename": display_name, "pages_attached": len(attached_pages),
             "pages": attached_pages, "count": len(session["attached_images"]),
-            "text": f"[User attached PDF: {display_name} ({len(attached_pages)} page(s))]"})
+            "text": f"[User attached PDF: {display_name} "
+                    f"({_pdf_pages_note(session, pdf_path, display_name, attached_pages)})]"})
 
 
 @method("file.attach")
@@ -1314,14 +1339,19 @@ def _(rid, params: dict) -> dict:
     session, text, parent, task_id, err = _side_agent_args(rid, params, "bg")
     if err:
         return err
+    files, err = _side_agent_files(rid, session, params)
+    if err:
+        return err
 
     def body():
         from run_agent import AIAgent
+        from tui_gateway.side_attachments import side_run_message
         kwargs = _background_agent_kwargs(session["agent"], task_id)
         with _side_agent_session_db(kwargs.get("session_db")) as session_db, _persistence_for(session_db) as persistence:
             agent = AIAgent(**{**kwargs, "session_db": session_db, "persistence": persistence})
             try:
-                result = agent.run_conversation(user_message=text, task_id=task_id)
+                result = agent.run_conversation(
+                    user_message=side_run_message(agent, text, files), task_id=task_id)
             finally:
                 # AIAgent.close() is the owner boundary (memory shutdown, tool
                 # subprocesses, httpx clients); an unclosed side agent leaks
@@ -1340,6 +1370,9 @@ def _(rid, params: dict) -> dict:
     session, text, parent, task_id, err = _side_agent_args(rid, params, "btw")
     if err:
         return err
+    files, err = _side_agent_files(rid, session, params)
+    if err:
+        return err
     agent = session.get("agent")
     snapshot = list(getattr(agent, "_session_messages", None) or session.get("history") or [])
     main_runtime = {
@@ -1348,8 +1381,9 @@ def _(rid, params: dict) -> dict:
 
     def body():
         from agent.side_question import answer_side_question
+        extra = {"attachments": files} if files else {}
         return answer_side_question(
-            text, snapshot, parent_agent=agent, main_runtime=main_runtime) or ""
+            text, snapshot, parent_agent=agent, main_runtime=main_runtime, **extra) or ""
 
     return _spawn_side_agent(
         rid, session, task_id, parent, "btw.complete", body, extra={"question": text})
@@ -1449,7 +1483,7 @@ def _(rid, params: dict) -> dict:
     # on `_wait_agent` (up to 30 s) while a cold agent build is still in flight (#164776).
     if (session.get("agent") is None and session.get("agent_ready") is not None
             and not session.get("_compute_host_active")):
-        return _ok(rid, {"approvals": []})  # ty: ignore[unresolved-reference]  # rebound onto server.py globals
+        return _ok(rid, {"approvals": []})
     return _approval_reply(
         rid, "approvals",
         lambda a: a.list_gateway_approvals(session["session_key"]))
@@ -1489,7 +1523,8 @@ def _(rid, params: dict) -> dict:
         rid, "resolved",
         lambda a: a.resolve_gateway_approval(
             session["session_key"], choice,
-            resolve_all=params.get("all", False), request_id=params.get("request_id"), **extra))
+            resolve_all=params.get("all", False), request_id=params.get("request_id"), **extra,
+            **_approval_contract.deny_reason(params)))
 
 
 # ── attachments ─────────────────────────────────────────────────────────────
@@ -1535,6 +1570,36 @@ def _pdf_attach_source(rid, params, td_path, raw_path, raw_b64):
         mb = _PDF_ATTACH_MAX_BYTES // (1024 * 1024)
         return None, None, _err(rid, 4018, f"PDF too large; cap is {mb} MB")
     return pdf, pdf.name, None
+
+
+def _pdf_pages_note(session, pdf_path, display_name, attached_pages) -> str:
+    """``3 page(s)``, or which pages of how many when some were left out, plus where the agent can
+    read the rest."""
+    import importlib
+    import re
+    import subprocess
+    from hermes_cli._subprocess_compat import windows_hide_flags
+    from terminal_backends.credential_files import to_agent_visible_cache_path
+    srv: Any = importlib.import_module("tui_gateway.server")  # attachment helpers are published there
+    count = f"{len(attached_pages)} page(s)"
+    try:
+        info = subprocess.run(
+            ["pdfinfo", str(pdf_path)], capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL,
+            encoding="utf-8", errors="replace", creationflags=windows_hide_flags(), check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return count  # poppler without pdfinfo: the total is unknown
+    total = re.search(r"^Pages:\s+(\d+)", info, re.MULTILINE)
+    if total is None or int(total[1]) <= len(attached_pages):
+        return count
+    note = f"pages {attached_pages[0]['page']}-{attached_pages[-1]['page']} of {total[1]} attached as images"
+    root = srv._session_home_dir(session, "attachments")
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        stored = srv.stage_image_bytes(root, pdf_path.read_bytes(), ".pdf", prefix="pdf")
+    except OSError:
+        return note
+    visible = to_agent_visible_cache_path(str(stored), host_spill=True)
+    return f"{note}; read_file the full PDF at {visible}" if visible else note
 
 
 def _pdf_page_range(rid, params):
@@ -1629,6 +1694,27 @@ def _side_agent_args(rid, params, prefix):
     if not text:
         return None, None, None, None, _err(rid, 4012, "text required")
     return session, text, parent, f"{prefix}_{uuid.uuid4().hex[:6]}", None
+
+
+def _side_agent_files(rid, session, params):
+    """``(paths, err)`` for a side verb's explicit ``attachments: [{path, mime}]``
+    (``tui_gateway/side_attachments.py``). A named file must be one this session admitted through
+    ``image.attach`` / ``media.attach``. The side agent claims exactly the queue entries it names —
+    so they do not ride the next main turn as well — and never touches the rest of the queue."""
+    from tui_gateway.side_attachments import check_session_files, parse_side_attachments
+    try:
+        items = parse_side_attachments(params.get("attachments"))
+        if not items:
+            return [], None
+        queued = [*(session.get("attached_images") or ()), *(session.get("attached_media") or ())]
+        files = check_session_files(items, queued)
+    except ValueError as exc:
+        return None, _err(rid, 4016, str(exc))  # ty: ignore[unresolved-reference]  # method_ctx binds server globals
+    named = {raw for raw, _mime in items}
+    for key in ("attached_images", "attached_media"):
+        if session.get(key):
+            session[key] = [path for path in session[key] if path not in named]
+    return files, None
 
 
 _PREVIEW_RESTART_RULES = (

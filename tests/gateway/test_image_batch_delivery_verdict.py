@@ -13,7 +13,8 @@ from plugins.platforms.slack.adapter import SlackAdapter
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("with_image", [False, True])
-async def test_batch_success_requires_image_delivery(with_image, monkeypatch, tmp_path):
+@pytest.mark.parametrize("link_ok", [True, False])
+async def test_batch_success_requires_image_delivery(with_image, link_ok, monkeypatch, tmp_path):
     from utils import url_safety
 
     monkeypatch.setattr(url_safety, "is_safe_url", lambda _url: False)
@@ -26,7 +27,7 @@ async def test_batch_success_requires_image_delivery(with_image, monkeypatch, tm
     client.files_upload_v2 = upload
     adapter._client_for = MagicMock(return_value=client)
     adapter._record_uploaded_file_thread = MagicMock()
-    adapter.send = AsyncMock(return_value=SendResult(success=True, message_id="link"))
+    adapter.send = AsyncMock(return_value=SendResult(success=link_ok, message_id="link"))
     url = "http://169.254.169.254/latest/meta-data/"
 
     images = [(url, "metadata")]
@@ -44,6 +45,7 @@ async def test_batch_success_requires_image_delivery(with_image, monkeypatch, tm
         upload.assert_not_awaited()
     assert result.success is with_image
     assert result.error == (None if with_image else "all images failed to send")
+    assert result.link_fallback is (link_ok and not with_image)  # a refused link send reached no one
 
 
 class _LinkOnlyAdapter(BasePlatformAdapter):
@@ -96,3 +98,46 @@ async def test_telegram_linked_photo_is_not_delivered_but_keeps_its_footer(monke
 
     assert result.success is False
     assert caption_landed(result, images) is True  # the link text carried the footer: no second footer
+
+
+class _RecordingAdapter(_NativeAdapter):
+    """Records chat text; its native upload fails (a CDN 500)."""
+
+    async def send(self, chat_id, content, reply_to=None, metadata=None):
+        self.texts.append(content)
+        return SendResult(success=True, message_id="text")
+
+    async def send_image_file(self, chat_id, image_path, caption=None, reply_to=None, metadata=None, **kwargs):
+        return SendResult(success=False, error="upload failed: HTTP 500")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("image_url, link_shown", [("file:///srv/cat.png", False), ("https://example.com/cat.png", True)])
+async def test_failed_image_batch_stays_out_of_the_chat_and_is_logged(image_url, link_shown, caplog):
+    from gateway.platforms.event import MessageEvent
+    from gateway.session import SessionSource
+
+    adapter = _RecordingAdapter(PlatformConfig(enabled=True, token="t"), Platform.TELEGRAM)
+    adapter.texts = []
+    event = MessageEvent(text="", source=SessionSource(platform=Platform.TELEGRAM, chat_id="chat"))
+
+    await adapter._send_image_batch(event, [(image_url, "")], {}, 0.0, lambda _result: None)
+
+    assert adapter.texts == ([image_url] if link_shown else [])
+    assert any("not delivered" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_telegram_gif_only_batch_reports_its_link_fallback(monkeypatch):
+    from plugins.platforms.telegram.adapter import TelegramAdapter
+
+    monkeypatch.setitem(sys.modules, "telegram", types.SimpleNamespace(InputMediaPhoto=object))
+    adapter = types.SimpleNamespace(
+        name="telegram", _bot=object(), _is_animation_url=lambda url: url.endswith(".gif"),
+        send_animation=AsyncMock(return_value=SendResult(success=True, message_id="text", link_fallback=True)))
+
+    result = await TelegramAdapter.send_multiple_images(adapter, "chat", [("https://example.com/cat.gif", "")])
+
+    # The GIF went out as its URL in text: not delivered, but no "couldn't deliver" notice either.
+    assert result.success is False
+    assert result.link_fallback is True

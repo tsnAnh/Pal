@@ -26,7 +26,7 @@ def is_config_secret_leaf(leaf: str, *, bare_words: bool = True) -> bool:
 
 _CONFIG_LINE_RE = re.compile(
     r"^([ \t]*+(?:[^\s:=]++[:\-][0-9]++[:\-][ \t]*+|[0-9]++(?:[|:\-]|\t)[ \t]*+)?(?:-[ \t]++)?)"
-    r"([A-Za-z0-9_\-]++)(:[ \t]*+)(\"(?:\\[^\r\n]|[^\"\\\r\n])*\"|'(?:''|[^'\r\n])*'|[^\r\n]+?(?=[ \t]*(?:#.*)?$))",
+    r"([A-Za-z0-9_\-]++)(:[ \t]*+)(\"(?:\\[^\r\n]|[^\"\\\r\n]++)*\"|'(?:''|[^'\r\n]++)*'|[^\r\n]+?(?=[ \t]*(?:#.*)?$))",
     re.MULTILINE)
 _CONFIG_CREDENTIAL_WORD_RE = re.compile(r"password|passwd|passphrase|secret|credential|api[_\-]?key|private[_\-]?key", re.IGNORECASE)
 

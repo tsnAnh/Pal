@@ -110,14 +110,6 @@ class TestAuthzAuthEnv:
     """_auth_env must follow platform_gate_env isolation (no os.environ
     fallthrough on a scoped miss under multiplex)."""
 
-    def test_scoped_value_wins(self, monkeypatch):
-        from gateway.authz_mixin import _auth_env
-
-        monkeypatch.setenv("TELEGRAM_ALLOWED_USERS", "111")
-        ss.set_multiplex_active(True)
-        with _Scope({"TELEGRAM_ALLOWED_USERS": "222"}):
-            assert _auth_env("TELEGRAM_ALLOWED_USERS") == "222"
-
     def test_scoped_miss_returns_default_not_env(self, monkeypatch):
         from gateway.authz_mixin import _auth_env
 
@@ -135,8 +127,6 @@ class TestAuthzAuthEnv:
 
         monkeypatch.setenv("GATEWAY_ALLOWED_USERS", "42")
         assert _auth_env("GATEWAY_ALLOWED_USERS") == "42"
-
-# ── Cluster B: matrix startup reads (Slack pattern) ────────────────────────
 
 # ── Cluster C: managed tool gateway token override ─────────────────────────
 

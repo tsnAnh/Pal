@@ -75,7 +75,7 @@ def test_approval_panel_and_hint_follow_the_live_catalog(swapped_catalog, monkey
 
 
 def test_unknown_choice_id_renders_verbatim():
-    from hermes_cli.cli_tui_mixin import _approval_choice_label
+    from hermes_cli.cli_approval_panel import approval_choice_label
 
-    assert _approval_choice_label("custom-id") == "custom-id"
-    assert _approval_choice_label("deny") == i18n.t("cli.tui.approval_deny")
+    assert approval_choice_label("custom-id") == "custom-id"
+    assert approval_choice_label("deny") == i18n.t("cli.tui.approval_deny")

@@ -19,8 +19,8 @@ def inject_plugin_message(
     # An origin names a messaging chat; the local REPL is never that chat.
     if cli is not None and origin is None:
         queue_ = cli._interrupt_queue if getattr(cli, "_agent_running", False) else cli._pending_input
-        from agent.completion_notices.rendering import MachineInput
-        queue_.put(MachineInput(msg))
+        from hermes_cli.cli_loops_mixin import MachinePrompt
+        queue_.put(MachinePrompt(msg))
         return True
     if session_key and origin is not None:
         logger.warning("inject_message: pass session_key or origin, not both")

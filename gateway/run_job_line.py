@@ -17,6 +17,7 @@ from agent.subagents.spawn import delegate_task
 from agent.subagents.waiting import LinePlace
 from gateway.run_auto_resume import act_as_parent, start_on_route
 from persistence.authority.coordination import DELEGATION_REPLAY_MAX_AGE_SECONDS
+from persistence.authority.owner_stamp import RecordedOwner
 from persistence_assembly import open_persistence_reader, profile_scope
 
 logger = logging.getLogger(__name__)
@@ -37,7 +38,8 @@ def _put_back(runner: Any, row: Any) -> Optional[str]:
     """None once the job is back in line (or runs), else why it cannot start."""
     from tools.terminal_tool import record_session_cwd
     spec = row.task["respawn"]
-    place = LinePlace(row.delegation_id, row.dispatched_at, tuple(spec.get("rebuild") or ()))
+    place = LinePlace(row.delegation_id, row.dispatched_at, RecordedOwner(row.owner_pid, row.owner_started_at),
+                      tuple(spec.get("rebuild") or ()))
     unit = {"task": row.task, "origin_session": row.origin_session, "origin_session_id": row.origin_session_id,
             "origin_ui_session_id": row.origin_ui_session_id, "parent_session_id": row.parent_session_id}
     record = {"subagent_id": row.delegation_id, "toolsets": place.rebuild[0]["toolsets"] if place.rebuild else None}

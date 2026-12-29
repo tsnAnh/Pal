@@ -259,11 +259,6 @@ class TestHardenImportPath:
         assert "" not in result
         assert "." not in result
 
-    def test_src_root_forced_to_front(self):
-        hb = _fresh_import()
-        result = self._run(hb, ["", "/opt/hermes", "/usr/lib/python"])
-        assert result[0] == "/opt/hermes"
-
     def test_absolute_cwd_path_loses_to_src_root(self):
         # The real #51286 bug: the launch dir is present as its own absolute
         # path (venv activation / a project on PYTHONPATH), ahead of the

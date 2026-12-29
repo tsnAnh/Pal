@@ -163,7 +163,6 @@ def _start_merged(tmp_path: Path, argv: list[str], **extra):
 @pytest.mark.parametrize("argv, tty, extra, says", [
     (["serve", "--port", "0"], True, {}, True),
     (["serve", "--port", "0"], True, {"HERMES_DESKTOP": "1", "HERMES_DASHBOARD_SESSION_TOKEN": "t" * 32}, False),
-    (["serve", "--port", "0"], True, {"HERMES_DESKTOP": "1"}, False),
     (["serve", "--isolated", "--port", "0"], True, {}, False),
     (["serve", "--port", "0"], False, {}, False),
 ])

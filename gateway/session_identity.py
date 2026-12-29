@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _IDENTITY_ATTR = "_identity"
+# Platforms whose "dm" chat is not one person's: an A2A context anyone holding the peer token can
+# join. A reply there is published, not delivered.
+BROADCAST_DM_PLATFORMS = frozenset({"a2a"})
 # Wire-invisible provenance copied alongside the identity when a source is duplicated.
 _PROVENANCE_ATTRS = ("_transport_adapter_ref", "_authorization_profile_home", "_sender_facts", _IDENTITY_ATTR)
 

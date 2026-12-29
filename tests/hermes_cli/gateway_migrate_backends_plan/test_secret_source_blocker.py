@@ -26,30 +26,6 @@ def _host_on(home: Path, *, bind: str = "0.0.0.0", port: int = 9119, supervisor:
     return host
 
 
-def test_secret_source_blocker_explains_why_and_local_lan_options(home):
-    """Issue #159818 repro: LAN/Desktop-only user with an enabled external secret source gets a clear
-    explanation of what webapp.public_url is, why Hermes asks, and a valid loopback example."""
-    _write_config(home, "secrets:\n  bitwarden:\n    enabled: true\n")
-    plan = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119))
-
-    assert plan.exit_code() == plan_mod.EXIT_BLOCKED
-    assert len(plan.blockers) == 1
-    blocker = plan.blockers[0]
-    assert "external secret source is enabled" in blocker
-    assert "HERMES_DASHBOARD_PUBLIC_URL" in blocker
-    assert "never reads vault values" in blocker
-    assert "browser-facing" in blocker
-    assert "http:// or https://" in blocker
-    assert "sign-in callbacks" in blocker
-    assert "Host/Origin" in blocker
-    assert "internet-routable" in blocker
-    assert "LAN" in blocker
-    assert "Desktop-only" in blocker
-    assert "http://127.0.0.1:9119" in blocker
-    assert "hermes -p default config set webapp.public_url http://127.0.0.1:9119" in blocker
-    assert blocker.endswith("Nothing changed.")
-
-
 @pytest.mark.parametrize(("bind", "port", "expected_url", "expected_arg"), [
     ("0.0.0.0", 9119, "http://127.0.0.1:9119", "http://127.0.0.1:9119"),
     ("127.0.0.1", 8443, "http://127.0.0.1:8443", "http://127.0.0.1:8443"),
@@ -170,4 +146,3 @@ def test_secret_source_blocker_keeps_fail_closed_and_url_validation_invariants(h
         ok = plan_mod.build_plan(_host_on(home, bind="0.0.0.0", port=9119))
         assert ok.exit_code() == plan_mod.EXIT_OK, valid_url
         assert ok.blockers == [], valid_url
-

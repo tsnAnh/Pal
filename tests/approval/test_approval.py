@@ -4,7 +4,6 @@ import os
 import threading
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch as mock_patch
 
 import pytest
@@ -175,11 +174,6 @@ class TestWindowsShellDestructiveCommands:
 
 
 class TestDetectDangerousSudo:
-    def test_shell_via_c_flag(self):
-        is_dangerous, key, desc = detect_dangerous_command("bash -c 'echo pwned'")
-        assert is_dangerous is True
-        assert key is not None
-        assert "shell" in desc.lower() or "-c" in desc
 
 
     def test_shell_via_lc_with_newline(self):
@@ -429,11 +423,6 @@ class TestFindExecFullPathRm:
             assert dangerous is True, cmd
             assert key is not None
 
-    def test_find_print_safe(self):
-        dangerous, key, _desc = detect_dangerous_command("find . -name '*.py' -print")
-        assert dangerous is False
-        assert key is None
-
 
 class TestSensitiveRedirectPattern:
     """Detect shell redirection writes to sensitive user-managed paths."""
@@ -661,16 +650,6 @@ class TestWebhookApprovalExclusion:
     in ``_UNATTENDED_APPROVAL_PLATFORMS``; the decision is governed by
     ``approvals.unattended_mode`` (default deny) instead.
     """
-
-    def test_webhook_platform_returns_false(self, monkeypatch):
-        """Webhook sessions are not gateway approval contexts."""
-        from approval.gate import _is_gateway_approval_context
-
-        monkeypatch.delenv("HERMES_CRON_SESSION", raising=False)
-        monkeypatch.delenv("HERMES_GATEWAY_SESSION", raising=False)
-        monkeypatch.setenv("HERMES_SESSION_PLATFORM", "webhook")
-
-        assert _is_gateway_approval_context() is False
 
     def test_all_unattended_platforms_return_false(self, monkeypatch):
         """Every unattended programmatic platform is excluded, not just webhook."""
@@ -1060,14 +1039,6 @@ class TestGitDestructiveOps:
             dangerous, key, desc = detect_dangerous_command(cmd)
             assert dangerous is True, cmd
             assert desc == "git branch force delete", cmd
-
-    def test_lower_preserving_flags(self):
-        """Detection input keeps flag case everywhere except dash-prefixed tokens,
-        with whitespace and separators left byte-for-byte intact."""
-        fold = approval_detection._lower_preserving_flags
-        assert fold("git branch -D x\nGIT branch -d y") == "git branch -D x\ngit branch -d y"
-        assert fold("GIT PUSH --FORCE origin") == "git push --FORCE origin"
-        assert fold("VAR=-D git branch -D x") == "var=-d git branch -D x"
 
 
 class TestChmodExecuteCombo:

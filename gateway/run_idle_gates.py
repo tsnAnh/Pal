@@ -11,12 +11,21 @@ profile, not a database read.
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 from gateway.store_idle_gate import StoreIdleGate
 
 logger = logging.getLogger("gateway.run")
+
+
+def store_files(profile_home: Path) -> tuple[Path, Path]:
+    """The files a commit to *profile_home*'s store moves. SQLite keeps the WAL beside the real file of a linked store."""
+    db = Path(profile_home) / "state.db"
+    if db.is_symlink():
+        db = Path(os.path.realpath(db))
+    return db, db.with_name(f"{db.name}-wal")
 
 
 def _profile_session_db_probe(profile_home: Path) -> Optional[Any]:
@@ -46,6 +55,7 @@ def _gate(profile_home: Path, store_has_work: Callable[[Any], bool]) -> bool:
 
 
 _heartbeat_gate = StoreIdleGate()
+_heartbeat_ids_gate = StoreIdleGate()
 _loop_gate = StoreIdleGate()
 _handoff_gate = StoreIdleGate()
 
@@ -79,3 +89,16 @@ def profile_has_active_loop(profile_home: Path) -> bool:
 def profile_has_pending_handoff(profile_home: Path) -> bool:
     return _handoff_gate.has_work(
         Path(profile_home), lambda home: _gate(home, lambda store: store.coordination.has_pending_handoffs()))
+
+
+def watched_heartbeat_ids(profile_home: Path) -> Optional[set[str]]:
+    """``profile_active_heartbeat_ids`` for the restore poll: a store unchanged since it held none is not read."""
+    ids: Optional[set[str]] = set()
+
+    def read(home: Path) -> bool:
+        nonlocal ids
+        ids = profile_active_heartbeat_ids(home)
+        return ids is None or bool(ids)
+
+    _heartbeat_ids_gate.has_work(Path(profile_home), read)
+    return ids

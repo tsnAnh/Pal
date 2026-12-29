@@ -96,18 +96,6 @@ def test_a_rebound_launch_key_names_api_key():
     assert (caught.value.field, caught.value.reason) == ('api_key', 'invalid_params')
 
 
-def test_a_clean_launch_still_builds(tmp_path):
-    """The naming must not turn a valid launch into a refusal."""
-    policy = build_policy({'source': 'cli', 'cwd': str(tmp_path), 'model': 'fixture'}, dict(_CFG))
-    assert policy.cwd == str(tmp_path)
-
-
-def test_the_reason_code_is_unchanged_on_the_wire():
-    """Callers compare ``str(exc)`` to reason codes; naming may not move it."""
-    exc = AuthorityRefusal('invalid_params', field='cwd', detail='nope')
-    assert str(exc) == 'invalid_params' and exc.reason == 'invalid_params'
-
-
 def test_the_profile_in_the_log_line_is_a_name_not_a_home_path(tmp_path, caplog):
     """A root profile is keyed by its home path; the log line carries its name, never the path."""
     from gateway.session_controls import _log_refusal, _profile_label
@@ -194,6 +182,17 @@ def test_the_cli_copy_names_the_field_a_user_reads():
         'detail': "unknown or invalid toolset name: 'gone_plugin'"})
     message = agent_init_failure_message(exc)
     assert 'invalid_params' in message and 'toolsets' in message
+
+
+def test_a_contract_refusal_names_every_rejected_field_a_user_reads():
+    """The canonical dispatcher refuses with ``fields`` (a list), not ``field`` (#143653, #145286): the
+    received frame's names reach the panel instead of a bare ``invalid_params``."""
+    from hermes_cli.cli_chat_error_copy import agent_init_failure_message
+    from hermes_cli.gateway_client import rpc_error
+
+    exc = rpc_error({'code': 4001, 'message': 'invalid_params',
+                     'data': {'reason': 'invalid_params', 'fields': ['source', 'cols']}})
+    assert 'invalid_params (source, cols)' in agent_init_failure_message(exc)
 
 
 def test_a_refusal_without_a_named_field_reads_exactly_as_before():

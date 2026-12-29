@@ -182,7 +182,7 @@ def build_clarify_choice_view(discord, base):
             except Exception:
                 logger.warning("Discord clarify modal not shown (id=%s)", self.clarify_id, exc_info=True)
             # Don't pop: the gateway text-intercept needs the entry until the user types.
-            mark_awaiting_text(self.clarify_id)
+            mark_awaiting_text(self.clarify_id, literal=True)
             self.awaiting_typed = True
             display_name = getattr(getattr(interaction, "user", None), "display_name", "user")
             await self._finish(

@@ -323,7 +323,7 @@ class TestSecondaryAdapterUnavailableRecovery:
         runner = _secondary_recovery_runner()
         _install_plugin_platform_context(monkeypatch, runner, _PluginPlatformRecoveryAdapter())
         monkeypatch.setattr(runner, "_create_adapter", lambda platform, config: None)
-        monkeypatch.setattr(runner, "_adapter_may_heal", lambda platform, config: heals)
+        monkeypatch.setattr(runner, "_adapter_may_heal", lambda platform, config, *_: heals)
         writes = _record_status_writes(monkeypatch, runner)
 
         await runner._start_one_profile_adapters("reviewer", Path("/profiles/reviewer"), {})
@@ -342,7 +342,7 @@ class TestSecondaryAdapterUnavailableRecovery:
         runner = _secondary_recovery_runner()
         _install_plugin_platform_context(monkeypatch, runner, _PluginPlatformRecoveryAdapter())
         monkeypatch.setattr(runner, "_create_adapter", lambda platform, config: None)
-        monkeypatch.setattr(runner, "_adapter_may_heal", lambda platform, config: True)
+        monkeypatch.setattr(runner, "_adapter_may_heal", lambda platform, config, *_: True)
         monkeypatch.setattr(runner, "_rearm_failed_plugin_load", AsyncMock())
         monkeypatch.setattr(gateway_run, "_reconnect_needs_attention", lambda info, now: True)
         writes = _record_status_writes(monkeypatch, runner)
@@ -414,8 +414,9 @@ class TestSecondaryAdapterUnavailableRecovery:
         healed = runner._profile_adapters["reviewer"][plugin]
 
         now = PlatformConfig(enabled=change != "disabled", token="plugin-token", extra={"channel": "#new"})
+        home = Path("/profiles/reviewer")
         await runner._retire_stale_profile_platforms(
-            "reviewer", Path("/profiles/reviewer"), GatewayConfig(multiplex_profiles=True, platforms={plugin: now}), {})
+            "reviewer", home, await runner._secondary_wanted_prints(home, {plugin: now}), {})
 
         plan = runner._profile_platform_plans["reviewer"]
         assert (plan.stop if change == "disabled" else plan.restart) == (plugin,)
@@ -449,7 +450,7 @@ class TestSecondaryAdapterUnavailableRecovery:
             runner._profile_failed_platforms = {"reviewer": {plugin: object()}}
 
         await runner._retire_stale_profile_platforms(
-            "reviewer", home, GatewayConfig(multiplex_profiles=True, platforms={plugin: now} if now else {}), {})
+            "reviewer", home, await runner._secondary_wanted_prints(home, {plugin: now} if now else {}), {})
 
         keeps = case in ("still wanted while down", "restarted", "removed, claim still held",
                          "removed, never built, reconnect queued")
@@ -471,14 +472,13 @@ class TestSecondaryAdapterUnavailableRecovery:
         runner._secondary_held_claims = {("reviewer", plugin): (tearing_down, (("a2a", "bot"), None))}
         rescans = []
         monkeypatch.setattr(runner, "_schedule_platform_reconcile", lambda *a: rescans.append(a), raising=False)
-        removed = GatewayConfig(multiplex_profiles=True, platforms={})
 
-        await runner._retire_stale_profile_platforms("reviewer", home, removed, {})
+        await runner._retire_stale_profile_platforms("reviewer", home, {}, {})
         assert plugin in runner._profile_bot_platforms["reviewer"] and rescans == []
 
         runner._release_secondary_claims("reviewer", plugin, tearing_down)  # the teardown finished
         assert [name for name, _reason in rescans] == ["reviewer"]
-        await runner._retire_stale_profile_platforms("reviewer", home, removed, {})
+        await runner._retire_stale_profile_platforms("reviewer", home, {}, {})
         assert plugin not in runner._profile_bot_platforms["reviewer"]
 
     @pytest.mark.asyncio
@@ -515,7 +515,7 @@ class TestSecondaryAdapterUnavailableRecovery:
             plugin: PlatformConfig(enabled=True, token="plugin-token", extra={"channel": "#new"})}
 
         await runner._retire_stale_profile_platforms(
-            "reviewer", home, GatewayConfig(multiplex_profiles=True, platforms=now), {})
+            "reviewer", home, await runner._secondary_wanted_prints(home, now), {})
         assert not task.done() and rescans == []
         settle.set()
         await asyncio.wait([task])  # its done callbacks ran before this waiter's

@@ -24,7 +24,7 @@ from approval.context import get_current_session_key
 from hermes_constants import get_hermes_home
 from tools.mcp_accounts import CONNECTOR_ALIAS_PARAM, AccountError, display_name, registration_name, split
 from tools.registry import tool_error
-from tools.mcp.models import _key_name, _resolve_server_key, _server_key, get_runtime_store
+from tools.mcp.models import _caller_policy_key, _key_name, _resolve_server_key, get_runtime_store
 from tools.mcp.schema import mcp_prefixed_tool_name
 
 if TYPE_CHECKING:
@@ -192,7 +192,7 @@ def _json_object(value: Any) -> Mapping:
 
 
 def remember_preview(server_name: str, tool_name: str, args: Optional[Mapping], result: Any) -> None:
-    policy = get_runtime_store().action_policies.get(_server_key(server_name))
+    policy = get_runtime_store().action_policies.get(_caller_policy_key(server_name))
     if policy is None or not policy.previews(tool_name, args):
         return
     payload = _json_object(result)
@@ -351,7 +351,7 @@ def connection_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
     store = get_runtime_store()
     for key, policy in list(store.action_policies.items()):
         server = _key_name(key)
-        if key != _server_key(server):
+        if key != _caller_policy_key(server):
             continue
         tools = {*store.tool_read_only_hints.get(_resolve_server_key(server), ()), *policy.read_tools}
         for tool in sorted(tools):
@@ -377,7 +377,7 @@ def prompting_call(prefixed: str, args: Mapping) -> Optional[ConnectionCall]:
     if call is None:
         return None
     kind = call.policy.classify(call.tool, call.args)
-    if kind == READ and mcp_connector_policy.reads_need_approval(call.server, _server_key(call.server)):
+    if kind == READ and mcp_connector_policy.reads_need_approval(call.server, _caller_policy_key(call.server)):
         kind = ACTION
     return call if kind == ACTION else None
 

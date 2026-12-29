@@ -18,6 +18,7 @@ from gateway.display_config import resolve_display_setting
 from gateway.platforms.base import SendResult
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
+from gateway.session_authority import LiveSession
 from gateway.session_contract import SessionRef
 from tests.gateway.restart_test_helpers import make_restart_runner
 from tests.gateway.test_run_progress_topics import ProgressCaptureAdapter, _run_with_agent
@@ -396,7 +397,7 @@ async def test_local_chat_keeps_the_stalled_setup_notice(home):
 
 
 def _paused_authority(platform):
-    live = SimpleNamespace(source=_source(platform), pause_notified=False)
+    live = LiveSession(source=_source(platform), route="r")
     return SimpleNamespace(sessions={"s": live}, profile_id="profile", runner=_runner_for(platform)[0]), live
 
 
