@@ -232,7 +232,7 @@ def test_restart_of_a_unit_naming_a_numeric_uid_reaches_its_main_pid(service_acc
     monkeypatch.setattr("gateway.status.get_running_pid", lambda *a, **k: None)
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda **k: 5151)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
-    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid: signalled.append(pid) and None)
+    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid, **k: signalled.append(pid) and None)
 
     home_tests._cli("restart", "--system", "--yes")
 
@@ -291,7 +291,7 @@ def test_a_numeric_user_line_publishes_the_launcher_by_uid(service_account, monk
     monkeypatch.setattr("gateway.status.get_running_pid", lambda *a, **k: None)
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda **k: 5151)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
-    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid: signalled.append(pid) and None)
+    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid, **k: signalled.append(pid) and None)
 
     if verb == "restart":
         home_tests._cli("restart", "--system", "--yes")
@@ -336,7 +336,7 @@ def test_a_unit_account_whose_group_has_no_entry(service_account, monkeypatch, t
     monkeypatch.setattr("gateway.status.get_running_pid", lambda *a, **k: None)
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda **k: 5151)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
-    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid: signalled.append(pid) and None)
+    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid, **k: signalled.append(pid) and None)
     monkeypatch.setattr(gw.subprocess, "run", lambda argv, **k: sp.CompletedProcess(argv, 0, "", ""))
 
     if verb == "install":  # a new unit for that account: refused before writing, as for an unknown account
@@ -383,7 +383,7 @@ def test_an_install_over_a_unit_it_would_leave_as_installed_fails(service_accoun
     monkeypatch.setattr("gateway.status.get_running_pid", lambda *a, **k: None)
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda **k: 5151)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
-    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid: signalled.append(pid) and None)
+    monkeypatch.setattr(gw, "_systemd_graceful_restart_action", lambda system, pid, **k: signalled.append(pid) and None)
 
     with pytest.raises(SystemExit) as refused:
         home_tests._cli("install", "--system")

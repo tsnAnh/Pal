@@ -272,7 +272,7 @@ def _restart_live_service(service_account, monkeypatch, config_text: str, **env:
     _install(False)
     (service_account.target_home / "config.yaml").write_text(config_text, encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(service_account.caller_home))
-    for name, value in env.items():
+    for name, value in {**env, "HERMES_UPDATE_RESTART_RECOVERY": "1"}.items():
         monkeypatch.setenv(name, value)
     for name in ("HERMES_RESTART_DRAIN_TIMEOUT", "HERMES_RESTART_AFTER_TURN_TIMEOUT", "HERMES_CRON_DRAIN_TIMEOUT"):
         monkeypatch.delenv(name, raising=False)
@@ -566,8 +566,6 @@ def test_status_of_a_draining_service_names_its_cron_job_without_touching_the_cr
 
 def test_restart_left_pending_names_the_services_cron_job_without_touching_the_cron_store(service_account,
                                                                                         monkeypatch, capsys):
-    from hermes_cli import update_cmd_drain_report
-
     _install(False)
     _draining_on_cron_job(service_account.target_home)
     monkeypatch.setenv("HERMES_HOME", str(service_account.caller_home))
@@ -576,7 +574,8 @@ def test_restart_left_pending_names_the_services_cron_job_without_touching_the_c
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda **k: 4242)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid, **k: None)
     monkeypatch.setattr(gw, "_graceful_restart_via_sigusr1", lambda pid, budget, **k: False)
-    monkeypatch.setattr(update_cmd_drain_report, "restart_left_pending", lambda *a, **k: True)
+    monkeypatch.setattr("hermes_cli.update_cmd_drain_report.restart_left_pending", lambda *a, **k: True)
+    monkeypatch.setenv("HERMES_UPDATE_RESTART_RECOVERY", "1")
     before = service_account.snapshot()
 
     _cli("restart", "--system", "--yes")
@@ -609,7 +608,7 @@ def test_live_work_preflight_names_the_services_cron_job_without_touching_the_cr
     before = service_account.snapshot()
     if confirm:
         restarted = []
-        monkeypatch.setattr(gw, "systemd_restart", lambda system: restarted.append(system))
+        monkeypatch.setattr(gw, "systemd_restart", lambda system, **k: restarted.append(system))
         _cli(verb, "--system", "--yes")
         assert restarted == [True]
     else:
@@ -1901,7 +1900,7 @@ def test_restart_of_a_unit_it_will_not_rewrite_still_targets_that_units_gateway(
     monkeypatch.setattr(gw, "_systemd_main_pid", lambda system=False: 5151)  # the unit's own process
     signalled = []
     monkeypatch.setattr(gw, "_systemd_graceful_restart_action",
-                        lambda system, pid: signalled.append(pid) or None)
+                        lambda system, pid, **k: signalled.append(pid) or None)
     monkeypatch.setattr(gw, "probe_gateway_loop_liveness", lambda pid: "alive")
 
     _cli("restart", "--system")

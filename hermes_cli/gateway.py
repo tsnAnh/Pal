@@ -3316,7 +3316,7 @@ def systemd_stop(system: bool = False):
 
 
 @gateway_service_owner.service_operation()
-def systemd_restart(system: bool = False):
+def systemd_restart(system: bool = False, *, interrupt: bool = False):
     system = _systemd_scope_preamble("restart", system, preflight_user=True)
     gateway_service_owner.refuse_foreign_systemd_unit("restart", system)
     caller_home = os.environ.get("HERMES_HOME")
@@ -3342,7 +3342,7 @@ def systemd_restart(system: bool = False):
         _wait_for_systemd_service_restart(system=system, previous_pid=pid)
         return
     if pid is not None:
-        service_action = _systemd_graceful_restart_action(system, pid)
+        service_action = _systemd_graceful_restart_action(system, pid, interrupt=interrupt)
         if service_action:
             _systemd_reset_and_run(service_action, system=system, previous_pid=pid)
         return
@@ -3352,34 +3352,33 @@ def systemd_restart(system: bool = False):
     _systemd_reset_and_run("restart", system=system, previous_pid=pid)
 
 
-def _systemd_graceful_restart_action(system: bool, pid: int) -> str | None:
-    """SIGUSR1-drain the live gateway ``pid``; return the follow-up ``systemctl`` verb (``"start"`` /
-    ``"restart"``) the caller must still issue, or None when systemd already owns the relaunch."""
-    scope_label = _service_scope_label(system).capitalize()
-    # Graceful in-band restart, mirroring the systemd branch. Previously this sent a bare SIGTERM and waited
-    # ``_get_restart_drain_timeout()`` — which defaults to 0, so the wait could never succeed and every
-    # restart fell through to ``kickstart -k``. A bare SIGTERM also leaves ``restart_requested`` False, so
-    # the gateway exits 1 instead of 75 and reports itself to chat as "shutting down" rather than
-    # "restarting", losing the resume_pending handoff. SIGUSR1 is the drain-aware path: refuse new turns,
-    # wait for in-flight work (``agent.restart_after_turn_timeout``), then stop() within
-    # ``agent.restart_drain_timeout``. The wait budget must cover BOTH phases plus headroom (#77184) — the
-    # raw drain timeout covers only the second. Announce the wait BEFORE it runs: it can last the full
-    # budget while the old gateway finishes in-flight agent runs, and it streams into surfaces with no other
-    # feedback — the desktop updater's live output most of all, where a silent stop here reads as "update
-    # stuck" (#44515).
+def _systemd_wait_for_idle_exit(system: bool, pid: int) -> str | None:
+    # A bare SIGTERM would exit 1 instead of 75 and lose the resume_pending handoff. The budget covers the
+    # idle wait AND stop() (#77184); announced first, a silent wait reads as "update stuck" (#44515).
     wait_budget = _get_restart_exit_wait_budget()
-    print(
-        f"⏳ {scope_label} service restarting gracefully (PID {pid}) — "
-        f"waiting up to {wait_budget:.0f}s for in-flight turns + drain..."
-    )
+    print(f"⏳ {_service_scope_label(system).capitalize()} service restarting gracefully (PID {pid}) — "
+          f"waiting up to {wait_budget:.0f}s for in-flight turns + drain...")
     from gateway.status import get_process_start_time
     from hermes_cli.update_cmd_drain_report import drain_progress_reporter, leave_restart_pending
     born = get_process_start_time(pid)  # the identity signalled: a recycled PID never reads as pending
-    if not _graceful_restart_via_sigusr1(pid, wait_budget, on_progress=drain_progress_reporter(budget_s=wait_budget)):
-        if leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):  # the budget bounds the wait, never the work
-            return None
-        print(f"⚠ Graceful restart did not complete within {int(wait_budget)}s; forcing a service restart...")
-        return "restart"
+    if _graceful_restart_via_sigusr1(pid, wait_budget, on_progress=drain_progress_reporter(budget_s=wait_budget)):
+        return None
+    if leave_restart_pending(pid, f"Gateway PID {pid}", start_time=born):  # the budget bounds the wait, never the work
+        return "pending"
+    print(f"⚠ Graceful restart did not complete within {int(wait_budget)}s; forcing a service restart...")
+    return "restart"
+
+
+def _systemd_graceful_restart_action(system: bool, pid: int, *, interrupt: bool = False) -> str | None:
+    """Get the live gateway ``pid`` to exit; return the follow-up ``systemctl`` verb (``"start"`` /
+    ``"restart"``) the caller must still issue, or None when systemd already owns the relaunch."""
+    if interrupt:
+        from hermes_cli.update_cmd_force_stop import stop_gateway_now
+        print(f"⏳ {_service_scope_label(system).capitalize()} service restarting now (PID {pid}), interrupting its live work...")
+        if not stop_gateway_now(pid, get_hermes_home()):
+            return "restart"
+    elif (unfinished := _systemd_wait_for_idle_exit(system, pid)) is not None:
+        return None if unfinished == "pending" else unfinished
 
     # Exit 75 hands restart ownership to systemd; observe that replacement rather than restarting again.
     replacement_observed: list[bool] = []
@@ -4388,15 +4387,14 @@ def _service_backend() -> str | None:
     return None
 
 
-def _service_call(backend: str, verb: str, system: bool | None = False) -> None:
+def _service_call(backend: str, verb: str, system: bool | None = False, **options) -> None:
     """Run ``verb`` (start/stop/restart/uninstall) on ``backend``. Names resolve at call time so tests
     can monkeypatch them; only systemd takes a scope, and ``system=None`` omits it (wizard restart).
     Each systemd/launchd verb refuses a definition pinning another HERMES_HOME itself."""
     if backend == "launchd":
-        return globals()[f"launchd_{verb}"]()
+        return globals()[f"launchd_{verb}"](**options)
     fn = globals()[f"systemd_{verb}"]
-    return fn() if system is None else fn(system=system)
-
+    return fn(**options) if system is None else fn(system=system, **options)
 
 
 # =============================================================================
@@ -5005,7 +5003,8 @@ def _cmd_restart(args):
     if not restart_all:
         _guard_named_profile_under_multiplexer(force=force)
     from hermes_cli.gateway_lifecycle_guards import refuse_while_sessions_live
-    refuse_while_sessions_live("restart", args)
+    from hermes_cli.update_restart_recovery import is_recovery_child
+    options = {"interrupt": True} if refuse_while_sessions_live("restart", args) and not is_recovery_child() else {}
     if restart_all and _dispatch_all_via_service_manager_if_s6("restart"):
         return
     if not restart_all and _dispatch_via_service_manager_if_s6("restart"):
@@ -5027,7 +5026,7 @@ def _cmd_restart(args):
     service_configured = kind is not None
     if kind is not None:
         try:
-            _service_call(kind, "restart", system)
+            _service_call(kind, "restart", system, **options)
             return
         except subprocess.CalledProcessError:
             pass
@@ -5065,7 +5064,7 @@ def _cmd_restart(args):
     )
     supervised_pid = get_running_pid()
     if supervised_pid and gateway_declares_external_supervisor(supervised_pid):
-        restart_externally_supervised_gateway(supervised_pid)
+        restart_externally_supervised_gateway(supervised_pid, **options)
         return
     refuse_restart_of_service_managed_gateway(supervised_pid)
 

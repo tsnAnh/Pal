@@ -1,5 +1,6 @@
 import PalChat
 import PalDesign
+import PalProtocol
 import SwiftUI
 
 struct SecureFormRecordCard: View {
@@ -8,9 +9,13 @@ struct SecureFormRecordCard: View {
 
     @Environment(\.hermesTheme) private var theme
 
+    static func timeStyle(_ kind: SecureFormKind, at time: Date, now: Date) -> ChatTimestampCache.Style {
+        kind == .permission && Calendar.current.isDate(time, inSameDayAs: now) ? .clock : .separator
+    }
+
     private var timeText: String? {
         guard let time = record.time else { return nil }
-        let label = ChatTimestampCache.shared.label(for: time)
+        let label = ChatTimestampCache.shared.label(for: time, style: Self.timeStyle(record.kind, at: time, now: Date()))
         return record.outcome == .expired ? String(localized: "Expired \(label)") : label
     }
 
