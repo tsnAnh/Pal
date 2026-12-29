@@ -96,6 +96,9 @@ def _credentials_saved(entry: PalConnector) -> bool:
     if entry.method is ConnectionMethod.BOT_TOKEN_STDIO:
         from tui_gateway.discord_connector import saved_bot, saved_token
         return saved_token() is not None and saved_bot() is not None
+    if entry.method is ConnectionMethod.SERVICE_ACCOUNT:
+        from agent.vault_backends import onepassword_connection
+        return onepassword_connection.load() is not None
     from hermes_cli import mcp_catalog
     return mcp_catalog.is_enabled(entry.id)
 

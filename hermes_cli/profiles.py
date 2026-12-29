@@ -24,7 +24,7 @@ from hermes_cli.primary_profile import follow_rename, refuse_deleting_primary
 from hermes_cli.profiles_config import _migrate_profile_config_if_outdated
 from hermes_cli.home_data_layout import (
     CREDENTIAL_STORE_DIRS, HOME_ENV_FILES, HOST_MANAGED_ROOT_DIRS, PM_RUNTIME_ROOT_DIRS, SECRET_CACHE_STORES,
-    is_proxy_token_path, provider_plugin_snapshot_dir)
+    is_proxy_token_path, uncloned_dirs)
 from hermes_cli.profiles_remove import (
     _rmtree_make_writable, _rmtree_with_retry, delete_failed_error, delete_incomplete_message,
     print_delete_summary as _print_delete_summary, record_delete_finished, wait_profile_unowned)
@@ -154,7 +154,7 @@ def _clone_all_copytree_ignore(source_dir: Path):
             # resolve() can fail on odd FS layouts (broken symlinks, missing parents).
             # Fail open — better to over-copy than silently drop user data.
             at_root = False
-        ignored = _non_exportable_entries(directory, names) | provider_plugin_snapshot_dir(directory, names, source_dir)
+        ignored = _non_exportable_entries(directory, names) | uncloned_dirs(directory, names, source_dir)
         if at_root:
             ignored.update(root_exclude & set(names))
             ignored.update(n for n in names if _GATEWAY_CONNECTION_STORE_RE.fullmatch(n.casefold()) or is_proxy_token_path((n,)))

@@ -259,6 +259,13 @@
       "version": "vendored in 8020ca77",
       "flag": null
     },
+    "onepassword": {
+      "variant": "color",
+      "source": "https://github.com/simple-icons/simple-icons/blob/develop/icons/1password.svg",
+      "license": "CC0-1.0",
+      "version": "2026-12-26",
+      "flag": null
+    },
     "paypal": {
       "variant": "color",
       "source": "https://github.com/gilbarbara/logos/blob/master/logos/paypal.svg",

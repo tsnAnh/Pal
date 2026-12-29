@@ -20,20 +20,25 @@ def _(rid, _params):
 
 
 def _catalog_row(entry, servers):
-    from hermes_cli.pal_connectors import FEATURED_CONNECTOR_IDS
+    from agent.vault_backends.base import is_installed
+    from hermes_cli.pal_connectors import FEATURED_CONNECTOR_IDS, ConnectionMethod
     from tools.connectors.gateway_client_id import UNAVAILABLE_MESSAGE
     from tui_gateway.contracts.connectors import ConnectorCatalogRow, ConnectorCatalogStatus
 
     from tui_gateway.connector_setup_guide import build_guide, derive_progress
     from tui_gateway.connector_status import catalog_status
     from tui_gateway.mcp_account_rpc import account_rows
+    from tui_gateway.onepassword_connector import MISSING_CLI
 
     accounts = account_rows(entry.id, servers) if entry.multi_account else []
     status = catalog_status(entry, accounts, servers)
+    notes = UNAVAILABLE_MESSAGE if entry.cimd and status is ConnectorCatalogStatus.needs_setup else entry.notes
+    if entry.method is ConnectionMethod.SERVICE_ACCOUNT and not is_installed(entry.id):
+        notes = MISSING_CLI
     return ConnectorCatalogRow(
         slug=entry.id, name=entry.name, description=entry.description, category=entry.category, icon=entry.icon,
         method=entry.method.value, verified=entry.verified, mcp_url=entry.mcp_url, source=entry.source, status=status,
-        notes=UNAVAILABLE_MESSAGE if entry.cimd and status is ConnectorCatalogStatus.needs_setup else entry.notes, setup_guide=build_guide(entry), setup_progress=derive_progress(entry),
+        notes=notes, setup_guide=build_guide(entry), setup_progress=derive_progress(entry),
         featured=entry.id in FEATURED_CONNECTOR_IDS, multi_account=entry.multi_account, accounts=accounts,
         sign_in=entry.sign_in.value,
     )
@@ -202,6 +207,44 @@ def _(rid, params):
     from tui_gateway.contracts.connectors import DiscordSaveParams
     return _discord_call(DiscordSaveParams, lambda discord, request: discord.save(request.guild_ids, request.read_only))(
         rid, params)
+
+
+def _onepassword_call(params_model, action):
+    def handler(rid, params):
+        from pydantic import ValidationError
+        from tui_gateway import onepassword_connector as onepassword
+        from tui_gateway.contracts.connectors import ConnectorErrorReason
+        try:
+            request = params_model.model_validate(params)
+        except ValidationError:
+            return _connector_rpc_error(rid, 4000, ConnectorErrorReason.invalid_params, "1Password parameters are invalid.")
+        try:
+            return _ok(rid, action(onepassword, request).model_dump(mode="json"))
+        except onepassword.OnePasswordRpcError as exc:
+            return _connector_rpc_error(rid, exc.code, exc.reason, exc.message)
+    return handler
+
+
+@method("connectors.onepassword.status")
+@_profile_scoped
+def _(rid, params):
+    from tui_gateway.contracts.common import ProfileParams
+    return _onepassword_call(ProfileParams, lambda onepassword, _request: onepassword.status())(rid, params)
+
+
+@method("connectors.onepassword.connect")
+@_profile_scoped
+def _(rid, params):
+    from tui_gateway.contracts.connectors import OnePasswordConnectParams
+    return _onepassword_call(OnePasswordConnectParams, lambda onepassword, request: onepassword.connect(request.token))(
+        rid, params)
+
+
+@method("connectors.onepassword.disconnect")
+@_profile_scoped
+def _(rid, params):
+    from tui_gateway.contracts.common import ProfileParams
+    return _onepassword_call(ProfileParams, lambda onepassword, _request: onepassword.disconnect())(rid, params)
 
 
 def _google_ads_call(params_model, action):

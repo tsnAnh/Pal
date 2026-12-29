@@ -10,6 +10,7 @@ CATEGORIES = (
     "Design and web", "Sales and support", "Finance", "Communication", "Other",
 )
 OTHER_ALLOWED = {
+    "onepassword": "password manager; no category in the list fits",
     "upwork": "freelance marketplace; no category in the list fits",
     "wolfram": "computation engine; no category in the list fits",
 }

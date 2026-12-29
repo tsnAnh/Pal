@@ -111,6 +111,7 @@ LOGOS: dict[str, Spec] = {
     "neon": simple("neon"),
     "netlify": simple("netlify"),
     "notion": simple("notion"),
+    "onepassword": simple("1password"),
     "paypal": iconify("paypal"),
     "posthog": iconify("posthog-icon"),
     "postman": simple("postman"),

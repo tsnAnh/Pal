@@ -617,6 +617,32 @@ connectors:
   mcp_url: https://mcp.notion.com/mcp
   verified: true
   source: https://developers.notion.com/guides/mcp/build-mcp-client
+- id: onepassword
+  name: 1Password
+  description: "Let bots sign in to websites with your saved logins, fill 2-step codes and save new accounts."
+  icon: onepassword
+  category: Other
+  method: service_account
+  verified: true
+  source: https://www.1password.dev/service-accounts/get-started
+  setup:
+    steps:
+    - id: service_account
+      kind: open_page
+      title: Create a service account
+      body: Make a vault for your bots in 1Password, or pick one you already have. Then create a service account that can
+        read and write items in it. 1Password does not let a token read your Personal, Private or Employee vault, or the
+        default Shared vault.
+      links:
+      - {label: Open 1Password, url: "https://start.1password.com/developer-tools/infrastructure-secrets/serviceaccount/"}
+      copies:
+      - {label: Service account name, value: Pal}
+    - id: token
+      kind: paste
+      title: Paste your token
+      body: Paste the token 1Password shows once. Pal checks it with 1Password before saving.
+      fields:
+      - {id: token, label: Token, secret: true, prefixes: [ops_]}
 - id: paypal
   name: PayPal
   description: "Look up PayPal invoices, orders, products, subscriptions, disputes and transactions."

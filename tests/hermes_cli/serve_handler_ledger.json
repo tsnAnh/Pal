@@ -7,7 +7,7 @@
   "rpc": {
    "authority": 255,
    "keep-host-wide": 1,
-   "undecided": 193
+   "undecided": 196
   },
   "websocket": {
    "undecided": 5
@@ -414,6 +414,9 @@
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.oauth_client.remove", "kind": "rpc", "ref": "D3"},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.oauth_client.save", "kind": "rpc", "ref": "D3"},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.oauth_client.setup", "kind": "rpc", "ref": "D3"},
+  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.onepassword.connect", "kind": "rpc", "ref": "D3"},
+  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.onepassword.disconnect", "kind": "rpc", "ref": "D3"},
+  {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.onepassword.status", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority (session-owned); account-owned: legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.operation.status", "kind": "rpc", "ref": "D3"},
   {"current_path": "authority (session-owned); account-owned: legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.operation.wake", "kind": "rpc", "ref": "D3"},
   {"current_path": "legacy fallback; standalone: legacy server.dispatch", "decision": "undecided", "handler": "connectors.policy.get", "kind": "rpc", "ref": "D3"},

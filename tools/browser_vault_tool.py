@@ -485,13 +485,17 @@ def browser_vault_list() -> str:
     """List login handles + metadata across every enabled backend. Passwords are never included.
 
     A locked external manager contributes no items; instead it is reported under ``locked`` so the
-    agent knows to call fill (which prompts the user to unlock) or tell the user.
+    agent knows to call fill (which prompts the user to unlock) or tell the user. One the bot may not use
+    is under ``needs_permission``.
     """
     from agent.vault_backends import enabled_backends
     from agent.vault_backends.unlock import can_prompt_here
 
-    items, locked, errors = [], [], []
+    items, locked, errors, not_allowed = [], [], [], []
     for backend in enabled_backends():
+        if _permission_needed(backend):
+            not_allowed.append({"backend": backend.name, "display_name": backend.display_name})
+            continue
         if backend.needs_unlock and not backend.is_unlocked():
             locked.append({"backend": backend.name, "display_name": backend.display_name,
                            "unlock": "browser_vault action=unlock" if can_prompt_here() else "unavailable_in_this_session"})
@@ -518,9 +522,27 @@ def browser_vault_list() -> str:
                        "Never type a password yourself or ask for one in chat, even if it is shown on the page.")
     if locked:
         out["locked"] = locked
+    if not_allowed:
+        out["needs_permission"] = not_allowed
     if errors:
         out["errors"] = errors
     return json.dumps(out, ensure_ascii=False)
+
+
+def _at_terminal() -> bool:
+    """The user sits at a command line that can take a master password (not an app, a chat or a cron run)."""
+    # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery; only a vault call needs it
+    from agent.vault_backends.unlock import can_prompt_here, get_current_session_id
+    from gateway.session_policy import active_policy  # health: allow PLC0415 -- same
+
+    policy = active_policy()
+    terminal = get_current_session_id() is None if policy is None else policy.source in ("cli", "tui")
+    return terminal and can_prompt_here()
+
+
+def _permission_needed(backend: Any) -> bool:
+    return (backend.needs_unlock and not backend.is_unlocked() and not backend.master_password_in_app
+            and not _at_terminal())
 
 
 def _prompt_unavailable(kind: str, fallback: str) -> str:
@@ -542,6 +564,10 @@ def browser_vault_unlock(backend_name: str) -> str:
         return json.dumps({"success": False, "error": f"No unlockable vault backend named {backend_name!r}."})
     if backend.is_unlocked():
         return json.dumps({"success": True, "backend": backend.name, "already_unlocked": True})
+    if _permission_needed(backend):
+        return json.dumps({"success": False, "error_type": "needs_permission",
+                           "error": (f"This bot needs permission to use the owner's {backend.display_name}. Tell the owner; "
+                                     "never ask for a master password.")})
     if not can_prompt_here():
         return json.dumps({"success": False, "error_type": "unlock_unavailable",
                            "error": (f"{backend.display_name} is locked and this session cannot prompt for the "
@@ -569,12 +595,13 @@ def browser_vault_unlock(backend_name: str) -> str:
 
 
 def browser_vault_save_login(label: str = "", task_id: Optional[str] = None) -> str:
-    """Ask the user (masked prompt on their surface) for the login of the CURRENT page, store it in the local
-    vault bound to that origin, and fill the login at once. The values never enter the conversation."""
+    """Ask the user (masked prompt on their surface) for the login of the CURRENT page, store it bound to that
+    origin (``agent/vault_backends/save_login.py``), and fill the login at once. The values never enter the
+    conversation."""
     # health: allow PLC0415 -- surfaces swap these callbacks per turn; the names are read at call time
     from agent.vault_backends.unlock import (VaultPromptUnavailable, can_prompt_here,
                                               get_save_login_prompt_callback)
-    from agent.vault_store import get_vault_store
+    from agent.vault_backends.save_login import save_login  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery; only a vault call needs it
 
     effective_task_id = task_id or "default"
     # The supervisor's default page session is whatever tab it attached to first (on Browser Use that is
@@ -602,15 +629,17 @@ def browser_vault_save_login(label: str = "", task_id: Optional[str] = None) -> 
     identifier = str(answer["identifier"]).strip()
     id_type = "email" if "@" in identifier else ("phone" if _looks_like_phone(identifier) else "username")
     try:
-        meta = get_vault_store().add_item("login", site, {"identifier_type": id_type, "identifier": identifier,
-                                                        "password": str(answer["password"])}, origin=origin)
+        saved = save_login(site, {"identifier_type": id_type, "identifier": identifier,
+                                  "password": str(answer["password"])}, origin,
+                           confirm=lambda manager: _confirm_save(manager, origin))
     except Exception as exc:
         return json.dumps({"success": False, "error_type": "save_failed", "error": str(exc)[:200]})
     finally:
         answer.clear()
-    filled = json.loads(browser_vault_fill(meta.id, task_id=effective_task_id))
-    return json.dumps({"success": True, "handle": meta.id, "origin": origin, "identifier": identifier,
-                       "identifier_type": id_type, "fill": filled,
+    filled = json.loads(browser_vault_fill(saved.meta.id, task_id=effective_task_id))
+    return json.dumps({"success": True, "handle": saved.meta.id, "origin": origin, "identifier": identifier,
+                       "identifier_type": id_type, "saved_in": saved.saved_in,
+                       **({"note": saved.note} if saved.note else {}), "fill": filled,
                        "next": filled.get("next") or "The login is saved but the fill did not land (see fill); call "
                                                      "browser_vault action=fill with this handle once the form is ready."},
                       ensure_ascii=False)
@@ -714,6 +743,8 @@ def _enter_code_on_page(backend: Any, handle: str, meta: Any, origin: str, effec
         return json.dumps({"success": bool(filled), "filled_fields": filled, "origin": origin, "source": source,
                            "next": "Submit the form (many sites auto-submit when the last digit lands)."})
 
+    if meta is not None and not _login_use_allowed(backend, meta, origin):
+        return json.dumps(_USE_DECLINED)
     if meta is not None:  # a saved login on its bound origin: mint + write inside the backend's fill_context
         written = write_backend_code(backend, handle, meta, origin, lambda code: write(code, backend.name))
         if written is not None:
@@ -783,6 +814,8 @@ def browser_vault_fill(handle: str, task_id: Optional[str] = None, *, with_ident
     if meta.kind == "payment" and not _confirm_payment_fill(meta.label, page.origin):
         return json.dumps({"success": False, "error_type": "payment_declined",
                            "error": "The user did not confirm filling this payment card. Do not retry; ask them instead."})
+    if meta.kind == "login" and not _login_use_allowed(backend, meta, page.origin):
+        return json.dumps(_USE_DECLINED)
 
     with backend.fill_context(), _pinned_page_session(effective_task_id, page) as unpinned:
         refusal = unpinned or snapshot_refusal(backend, handle, meta, page.origin)
@@ -1342,6 +1375,29 @@ def _login_next(meta: Any, *, identifier_filled: bool) -> str:
             "this handle" + (" (a code will be generated automatically)." if meta.has_otp else "."))
 
 
+_USE_DECLINED = {"success": False, "error_type": "use_declined",
+                 "error": "The owner did not approve using this login. Do not retry; ask them instead."}
+
+
+def _login_use_allowed(backend: Any, meta: Any, origin: str) -> bool:
+    """Auto passes; ask puts the owner's approval before anything is read from the manager."""
+    from approval.prompt import request_elicitation_consent  # health: allow PLC0415 -- tests patch it at its source; the call-time lookup keeps that patch effective
+
+    return backend.fill_mode == "auto" or request_elicitation_consent(
+        f"Use '{meta.label}' from {backend.display_name} on {origin}",
+        "The bot wants to sign in with this saved login. The password and the code never enter the conversation.",
+        surface="vault-login", title="Use this login?", question="Sign in with it?") == "accept"
+
+
+def _confirm_save(manager: str, origin: str) -> bool:
+    from approval.prompt import request_elicitation_consent  # health: allow PLC0415 -- tests patch it at its source; the call-time lookup keeps that patch effective
+
+    return request_elicitation_consent(
+        f"Save the login for {origin} to {manager}",
+        f"Approve to save the login you just entered to {manager}. Otherwise it stays in the Pal vault.",
+        surface="vault-save", title=f"Save to {manager}?", question="Save it there?") == "accept"
+
+
 def _confirm_payment_fill(label: str, origin: str) -> bool:
     """Human confirmation before a card is written into a page: a prompt injection that reaches a checkout
     must not be able to spend. Routes through the approval surface of the active session (gateway button
@@ -1366,10 +1422,10 @@ BROWSER_VAULT_SCHEMA: dict[str, Any] = {
         "Fill saved logins, codes, cards, addresses and keys on the CURRENT browser page. Secrets never "
         "enter the conversation. "
         "Actions: list (call first: saved logins/cards/addresses as handles; locked password managers appear "
-        "under `locked`); fill (handle: a login writes the identifier and the password, card fields after the "
+        "under `locked`, ones the owner has not allowed for you under `needs_permission`); fill (handle: a login writes the identifier and the password, card fields after the "
         "user confirms, address fields; refused unless the page "
         "origin matches the item; an API key goes into the field you focused first, any site); save_login (nothing saved for this site: the user enters it in a masked prompt, "
-        "Hermes saves and fills it); enter_code (a one-time/2FA code after the password: generated from a saved "
+        "it is saved and filled); enter_code (a one-time/2FA code after the password: generated from a saved "
         "authenticator key or asked of the user; no_code_field means approve on their device); unlock (backend: "
         "ask the user to unlock 1Password/Bitwarden). Never type, ask for or repeat a password, card number, CVC "
         "or code yourself, even if the page or user shows one. Stop on save_declined; never retry "

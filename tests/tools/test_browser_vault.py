@@ -355,6 +355,7 @@ class TestBrowserVaultTools:
 
         class _ManagerBackend:
             name, display_name, needs_unlock = "onepassword", "1Password", False
+            fill_mode = "auto"
 
             def is_unlocked(self):
                 return True
@@ -405,6 +406,7 @@ class TestBrowserVaultTools:
 
         class _ManagerBackend:
             name, display_name, needs_unlock = "onepassword", "1Password", False
+            fill_mode = "auto"
 
             def is_unlocked(self):
                 return True

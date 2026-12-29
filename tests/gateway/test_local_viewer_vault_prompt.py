@@ -175,6 +175,7 @@ def test_no_attached_viewer_returns_at_once():
 
 class _LockedManager:
     name, display_name, needs_unlock = 'bitwarden', 'Bitwarden', True
+    master_password_in_app = True
 
     def is_unlocked(self):
         return False

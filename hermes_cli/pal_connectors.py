@@ -22,6 +22,7 @@ class ConnectionMethod(str, Enum):
     BOT_APP = "bot_app"
     BOT_TOKEN_STDIO = "bot_token_stdio"
     API_KEY = "api_key"
+    SERVICE_ACCOUNT = "service_account"
     NATIVE = "native"
     NONE = "none"
 
@@ -284,6 +285,8 @@ def _parse_entry(raw: object) -> PalConnector:
         raise PalCatalogError(f"{cid}: bot_token_stdio entries carry a stdio recipe")
     if stdio is not None and method not in (ConnectionMethod.BOT_TOKEN_STDIO, ConnectionMethod.OAUTH_CLIENT):
         raise PalCatalogError(f"{cid}: only bot_token_stdio and oauth_client entries carry a stdio recipe")
+    if method is ConnectionMethod.SERVICE_ACCOUNT and (mcp_url is not None or raw.get("setup") is None):
+        raise PalCatalogError(f"{cid}: service_account entries carry setup steps and no mcp_url")
     sign_in = _parse_sign_in(raw.get("sign_in"), cid, method, mcp_url)
     cimd = raw.get("cimd", False)
     if not isinstance(cimd, bool) or (cimd and (method is not ConnectionMethod.MCP_OAUTH or mcp_url is None)):
