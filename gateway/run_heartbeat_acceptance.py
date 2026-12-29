@@ -6,6 +6,8 @@ The done callback retains the watch's profile ContextVars and manager claim.
 """
 import logging
 
+from gateway.run_loop_acceptance import moved_tick_runs
+
 logger = logging.getLogger("gateway.run")
 
 
@@ -79,6 +81,8 @@ async def admit_heartbeat(runner, adapter, source, session_id, route) -> bool:
         return True  # a profile this runtime no longer serves: nobody runs the tick
     if (store := authority_persistence(authority)) is None:
         raise StoreUnavailable(f"no storage handle for {authority.profile_id}")
+    if moved_tick_runs(route):
+        return True
     # Admissions live on the route's logical owner (the compression root), not its transcript tip;
     # a LOCAL route's heartbeat rides local_automation_v1.
     pending = store.admissions.list(session_id=authority.logical_owner(session_id))

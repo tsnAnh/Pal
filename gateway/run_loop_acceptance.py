@@ -12,9 +12,49 @@ import json
 import logging
 from typing import Any, Optional
 
+from agent.subagents import background
+
 logger = logging.getLogger("gateway.run")
 
 LOOP_TICK_METADATA = "loop_tick_id"
+
+# Keyed by a /loop tick's claim token or a scheduled heartbeat's route.
+_moved_ticks: dict[str, str] = {}
+# Keyed by job: the loop's end is announced after that job's report, as it is after a reply in the chat.
+_loop_notices: dict[str, str] = {}
+
+
+def hold_moved_tick(tick: str, job_id: str) -> None:
+    _moved_ticks[tick] = job_id
+
+
+def release_moved_tick(tick: str) -> None:
+    _moved_ticks.pop(tick, None)
+
+
+def moved_tick_runs(tick: str) -> bool:
+    job_id = _moved_ticks.get(tick)
+    return job_id is not None and background.is_live(job_id)
+
+
+def complete_moved_tick(claim: str, final_response: str) -> str:
+    from hermes_cli.loops import LoopManager, list_active_loops
+    for session_id, state in list_active_loops():
+        if state.queued_turn == claim and (mgr := LoopManager(session_id)).owns_tick(claim):
+            return mgr.complete_tick(final_response)["message"]
+    return ""
+
+
+def leave_loop_notice(job_id: str, notice: str) -> None:
+    _loop_notices[job_id] = notice
+
+
+def take_loop_notice(event: Any) -> str:
+    try:
+        producer, job_id, _incarnation = json.loads(getattr(event, "message_id", None) or "")
+    except (TypeError, ValueError):
+        return ""
+    return _loop_notices.pop(job_id, "") if producer == "async_delegation" else ""
 
 
 def loop_tick_id(event: Any) -> Optional[str]:

@@ -13,12 +13,16 @@ from concurrent.futures import Future
 from datetime import datetime
 from typing import Any, Callable, Optional
 
+from agent.async_utils import safe_schedule_threadsafe
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents import registry
 from agent.subagents.background import MOVED_TURN_ROLE, _drop_unsubmitted, add_running_job
 from agent.subagents.batch import _batch_progress_token, _resolve_async_session_key
 from agent.turn_move import MovedTurn, MoveRefused, blocks_move, move_turn
 from gateway.config import Platform
+from gateway.run_loop_acceptance import (
+    complete_moved_tick, hold_moved_tick, leave_loop_notice, loop_tick_id, release_moved_tick,
+)
 from gateway.session_absorb import MOVING_PLATFORMS, is_bot_chat, is_owner_input
 from gateway.session_operator import is_viewer_input
 from gateway.session_persistence import authority_persistence
@@ -60,6 +64,10 @@ class TurnMover:
         self._agent: Any = None
         self._scope = ""
         self._order: Any = None
+        self._job_id = ""
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop_claim: Optional[str] = None
+        self._tick: Optional[str] = None
         current = ctx._run_still_current
         ctx._run_still_current = lambda: ctx.moved is None and current()
 
@@ -77,7 +85,10 @@ class TurnMover:
 
     async def begin(self, turn: Any) -> None:
         """Take *turn*'s slot; a person's message queued behind it before it started makes it leave as well."""
-        turn.mover = self
+        turn.mover, self._loop = self, asyncio.get_running_loop()
+        if not self._ctx._interrupt_depth:  # a follow-up runs under the opener's event and is not its tick
+            self._loop_claim = loop_tick_id(turn.event)
+            self._tick = self._loop_claim or (self._ctx.session_key if self._ctx.scheduled_heartbeat else None)
         if await self._person_waits():
             turn.move_wanted.set()
 
@@ -165,6 +176,9 @@ class TurnMover:
 
     def _leave_chat(self, agent: Any, job_id: str, moved: MovedTurn) -> None:
         ctx, session_key = self._ctx, self._ctx.session_key
+        self._job_id = job_id
+        if self._tick:
+            hold_moved_tick(self._tick, job_id)
         for name in _PRESENTATION_CALLBACKS:
             setattr(agent, name, None)
         agent.thinking_progress = False
@@ -220,7 +234,42 @@ class TurnMover:
             agent.persistence.sessions.end(agent.session_id, "agent_close")
             self._runner._release_evicted_agent_soft(agent)
         finally:
-            self._finished.set_result(self._job_result(result, error, missed))
+            job = self._job_result(result, error, missed)
+            self._settle_tick(job, result)
+            self._finished.set_result(job)
+
+    def _settle_tick(self, job: dict, result: dict) -> None:
+        if self._tick is None:
+            return
+        try:
+            notice = complete_moved_tick(
+                self._loop_claim, str(result.get("final_response") or "") if job["status"] == "completed" else "",
+            ) if self._loop_claim else ""
+        except Exception:  # health: allow BLE001 -- the job's report must still go out
+            logger.warning("The tick of %s could not be completed", self._ctx.session_key, exc_info=True)
+            notice = ""
+        finally:
+            release_moved_tick(self._tick)
+        if job["silenced"]:
+            safe_schedule_threadsafe(self._show_loop(notice), self._loop, logger=logger)
+        elif notice:
+            leave_loop_notice(self._job_id, notice)
+
+    async def _show_loop(self, notice: str) -> None:
+        if notice:
+            await self._runner._send_goal_status_notice(self._ctx.source, notice)
+        await self._runner._publish_local_control(self._ctx.source, only_if_present=True)
+
+    def _silent(self, result: dict) -> bool:
+        ctx, runner = self._ctx, self._runner
+        if result.get("media") or not runner._is_intentional_silence(result, result.get("final_response") or ""):
+            return False
+        try:
+            return runner._silence_allowed_for_source(
+                ctx.source, ctx.persist_user_display_kind, ctx.reply_expected, result)
+        except Exception:  # health: allow BLE001 -- a job that cannot tell reports, it never hangs
+            logger.warning("Could not tell whether %s may stay silent", ctx.session_key, exc_info=True)
+            return False
 
     def _job_result(self, result: dict, error: Optional[BaseException], missed: Optional[str]) -> dict:
         failed = error is not None or bool(result.get("failed"))
@@ -229,6 +278,7 @@ class TurnMover:
         if missed:
             summary = f"{summary}\n\nNot read before it finished: {missed}".strip()
         return {
+            "silenced": status == "completed" and not missed and self._silent(result),
             "status": status, "summary": summary or None, "media": result.get("media") or "", "api_calls": result.get("api_calls", 0),
             "error": f"{type(error).__name__}: {error}" if error is not None else result.get("error"),
             "exit_reason": status, "duration_seconds": round(time.time() - self._started_at, 2)}

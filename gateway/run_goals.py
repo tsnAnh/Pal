@@ -18,7 +18,9 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from gateway.config import Platform
 from gateway.delivery import prime_revived_egress
-from gateway.run_loop_acceptance import LOOP_TICK_METADATA, claim_of_identity, loop_tick_id
+from gateway.run_loop_acceptance import (
+    LOOP_TICK_METADATA, claim_of_identity, loop_tick_id, moved_tick_runs, take_loop_notice,
+)
 from gateway.platforms.event import MessageEvent, MessageType
 from session_rules.automation import DEFAULT_MAX_TURNS
 
@@ -421,6 +423,9 @@ class GatewayGoalsMixin:
         from gateway.platforms.base_post_delivery import turn_run_generation
         if viewer_driven(active_authority(self), getattr(source, "chat_id", None)):
             return  # the classic CLI viewer judges and continues through ``session.automation``
+        if notice := take_loop_notice(event):
+            await self._defer_goal_status_notice_after_delivery(
+                source, notice, run_generation=turn_run_generation(event))
         final_text = self._final_text_for_post_turn_hooks(agent_result, event)
         setup_ended = getattr(event, "_setup_ended", False) is True
         if setup_ended:
@@ -514,8 +519,11 @@ class GatewayGoalsMixin:
         state = mgr.state if mgr is not None else None
         if state is None or not state.awaiting_response:
             return
-        if getattr(state, "queued_turn", "") and turn_id is not None and turn_id != state.queued_turn:
+        claim = getattr(state, "queued_turn", "")
+        if claim and turn_id is not None and turn_id != claim:
             return  # another turn (the reply the tick queued behind): only the tick's own turn completes it
+        if moved_tick_runs(claim):
+            return  # its turn left the chat: the job completes it
         # The --until judge is a sync aux-LLM call — keep it off the event loop, but carry the
         # contextvars: a bare executor hop drops the profile HERMES_HOME override and secret scope,
         # so a served secondary's tick would be written into the DEFAULT profile's state.db.
@@ -529,7 +537,7 @@ class GatewayGoalsMixin:
         with ``prompt.cancel``, refused) never reaches the post-turn hook: release its claim so the loop
         fires again. Only that claim: a loop set since then keeps its own."""
         turn_id = getattr(state, "queued_turn", "")
-        if not turn_id or now - state.last_fired_at <= _QUEUED_TICK_GRACE_SECONDS:
+        if not turn_id or moved_tick_runs(turn_id) or now - state.last_fired_at <= _QUEUED_TICK_GRACE_SECONDS:
             return
         from gateway.session_authorities import active_authority, admission_owner
         from gateway.session_persistence import authority_persistence
