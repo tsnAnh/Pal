@@ -334,7 +334,10 @@ class CompressionFacadeMixin:
 
     def _compress_context(self, messages: list, system_message: str, **options) -> tuple:
         """``_compress_attempt``, run again once a turn it gave way for has left its chat."""
-        from agent.compaction.compression_yield import settled, wait_for_move
+        from agent.compaction.compression_yield import adopt_summary_beside, settled, wait_for_move
+        if options.get("bypass_cooldown") and not options.get("force"):
+            if (committed := adopt_summary_beside(self, messages)) is not None:
+                return committed, self._cached_system_prompt or system_message
         try:
             while True:
                 result = self._compress_attempt(messages, system_message, **options)

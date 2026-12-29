@@ -41,15 +41,14 @@ _PRESENTATION_CALLBACKS = ("tool_progress_callback", "tool_start_callback", "too
 
 def defer_compaction(runner: Any, session_key: str, until: Any) -> None:
     """Keep the chat's next turns from compressing until *until* (a future) is done: a person waits for them."""
-    runner._session_state(session_key).conversation.compaction_deferred_by.append(until)
+    pending = runner._session_state(session_key).conversation.compaction_deferred_by
+    pending[:] = [work for work in pending if not work.done()] + [until]
 
 
 def compaction_deferred(runner: Any, session_key: str) -> bool:
     if (state := runner._peek_session_state(session_key)) is None:
         return False
-    pending = state.conversation.compaction_deferred_by
-    pending[:] = [work for work in pending if not work.done()]
-    return bool(pending)
+    return any(not work.done() for work in state.conversation.compaction_deferred_by)
 
 
 async def person_waits(authority: Any, session_id: str) -> bool:

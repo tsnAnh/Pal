@@ -10,9 +10,50 @@ import time
 from concurrent.futures import Future
 from typing import Any
 
+from agent.agent_init_session import agent_interface
+from agent.compaction.conversation_compression_store import _read_conversation
+from agent.compaction.conversation_compression_watermark import held_history_predates_commit
+
 logger = logging.getLogger(__name__)
 
 _PARK_LIMIT_S = 30.0
+_SUMMARY_LIMIT_S = 600.0
+
+
+def adopt_summary_beside(agent: Any, messages: list) -> list | None:
+    """For a request the provider refused: wait out the summary running beside this turn, which holds the
+    compression lock, and return the history it committed. None when there is nothing to adopt, or when a
+    waiting message moved the turn to its own session, where it compresses itself."""
+    pending = vars(agent).get("compaction_deferred")
+    if pending is None or not pending():
+        return None
+    store, session_id = agent_interface(agent), agent.session_id
+
+    def locked() -> bool:
+        return pending() and store.coordination.get_compression_lock_holder(session_id=session_id) is not None
+
+    if not locked():
+        return None
+    logger.info("Overflow recovery of %s waits for the summary running beside it", agent.session_id)
+    deadline = time.monotonic() + _SUMMARY_LIMIT_S
+    agent._session_messages, agent._compression_parked = messages, True
+    try:
+        while locked():
+            if agent._interrupt_requested or time.monotonic() >= deadline or agent.session_id != session_id:
+                return None
+            agent._touch_activity("waiting for the context summary")
+            time.sleep(0.1)
+    finally:
+        agent._compression_parked = False
+    if agent.session_id != session_id:
+        return None
+    if not held_history_predates_commit(session_id, messages, persistence=store):
+        return None
+    committed = _read_conversation(store, session_id, include_row_ids=True)
+    agent._session_messages = committed
+    agent._compression_skipped_due_to_lock = agent._compression_blocked_transient = None
+    agent._last_compression_attempt_recorded = agent._last_compression_attempt_in_place = True
+    return committed
 
 
 def _fence_lock(agent: Any) -> Any:
