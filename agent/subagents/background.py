@@ -911,6 +911,12 @@ def _has_pending(home_key: str) -> bool:
 in_use_while(lambda home_key: _has_pending(hermes_home_key(home_key)))
 
 
+def is_live(delegation_id: str) -> bool:
+    with _records_lock:
+        record = _records.get(delegation_id)
+        return record is not None and record["status"] in _LIVE_STATES
+
+
 def active_task_count() -> int:
     """Number of running child subagents (a batch of N contributes N; a batch with
     no goal list counts 1) — the truthful observability figure, unlike slots."""
@@ -1585,7 +1591,8 @@ def _finalize(delegation_id: str, result: Any, status: str) -> bool:
 
 def completion_event(record: dict[str, Any], result: dict[str, Any], status: str) -> tuple[dict, dict, bool]:
     """``(event, result, silent)`` for a finished unit: the type='async_delegation' event, the result it carries,
-    and whether every child waits on a promised automatic resume (the parent then hears nothing)."""
+    and whether the parent hears nothing: a moved turn ended silent, or every child waits on a promised automatic
+    resume."""
     result = redact_child_result(result, force=False)
     if record.get("_stall_stopped") and "stall_grace_seconds" not in result:
         # Its runner unwound on the stall monitor's stop inside the grace window: the children read as
@@ -1594,7 +1601,7 @@ def completion_event(record: dict[str, Any], result: dict[str, Any], status: str
     is_batch = bool(record.get("is_batch"))
     children = result.get("results") or ([] if is_batch else [result])
     waiting = [r for r in children if waiting_on_resume(r)]
-    silent = bool(children) and len(waiting) == len(children)  # every child will resume: the parent hears nothing
+    silent = result.get("silenced") is True or bool(children) and len(waiting) == len(children)
     dispatched_at = record.get("dispatched_at") or time.time()
     completed_at = record.get("completed_at") or time.time()
     if is_batch:
@@ -1659,7 +1666,7 @@ def _push_completion_event(record: dict[str, Any], result: dict[str, Any], statu
         logger.error(f"Async delegation{label} %s: durable completion write failed; delivering in-memory "
                      "only (a restart may report this unit as unknown): %s", record.get("delegation_id"), exc)
     if silent:
-        logger.info("Async delegation %s: every child waits on an automatic resume; no completion delivered",
+        logger.info("Async delegation %s: silent, or every child waits on an automatic resume; no completion delivered",
                     record.get("delegation_id"))
         return
     _mark_result_published(record.get("delegation_id"))  # before the put: a consumer must never see it owed
