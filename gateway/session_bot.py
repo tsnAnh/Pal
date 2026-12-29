@@ -621,7 +621,8 @@ async def _maybe_retry(authority, home, path, record):
         await write_receipt(home, record)
         return
     event = MessageEvent(text=record['message'], source=live.source, internal=True,
-        message_id=identity, metadata={'gateway_session_key': live.route, 'gateway_session_id': entry.session_id})
+        message_id=identity, metadata={'gateway_session_key': live.route, 'gateway_session_id': entry.session_id},
+        card_answer=record.get('card_answer'))
     from gateway.session_automation import automation_notification_metadata
     event.metadata.update(automation_notification_metadata(record))
     event.metadata.update(cron_delivery_metadata(record_delivery(record)))
@@ -798,11 +799,11 @@ def _watch_reply(authority, home, key, admission_id):
     track_receipt_task(authority, task)
 
 
-async def deliver(connection, params):
+async def deliver(connection, params, *, card_answer=None):
     from gateway.session_runtime_workers import track_mutation
     from gateway.session_bot_state import bot_chat_state
     connection.authority._require_admission_open()
-    answer = await asyncio.shield(track_mutation(connection.authority, _deliver(connection, params)))
+    answer = await asyncio.shield(track_mutation(connection.authority, _deliver(connection, params, card_answer)))
     # Not part of the receipt (it is stale a second later): the sender's ack and its runner's replays.
     return {**answer, 'target_state': bot_chat_state(connection.authority, answer['session_id'])}
 
@@ -865,7 +866,7 @@ async def _receipt_answer(authority, actor, home, record, identity, retry_path=N
     return await _publish_result(authority, home, record)
 
 
-async def _deliver(connection, params):
+async def _deliver(connection, params, card_answer):
     authority, actor = connection.authority, connection.actor
     home, key, message, author, category = _delivery_params(authority, actor, params)
     identity = (message, author, category)
@@ -890,7 +891,8 @@ async def _deliver(connection, params):
             if pinned != entry.session_id and not _moved_aside_by_this_door(authority, holder, pinned):
                 raise AuthorityRefusal('admission_conflict')
             return await _admit(authority, actor, home, root, key, message, ref, live, entry, author=author,
-                                notification_category=category, cron_delivery=params.get('cron_delivery'))
+                                notification_category=category, cron_delivery=params.get('cron_delivery'),
+                                card_answer=card_answer)
         except AuthorityRefusal as exc:
             raise await _held_by_another_writer(home, key, exc) or exc
 
@@ -978,14 +980,14 @@ async def _held_by_another_writer(home, key, exc):
 
 
 async def _admit(authority, actor, home, root, key, message, ref, live, entry, author=None, legacy=None,
-                 notification_category='result', cron_delivery=None):
+                 notification_category='result', cron_delivery=None, card_answer=None):
     from gateway.session_automation import automation_notification_metadata
     notification = automation_notification_metadata({'notification_category': notification_category})
     delivery = cron_delivery_metadata(cron_delivery)
     path = root / f'{key}.json'
     event = MessageEvent(text=message, source=live.source, internal=True,
         message_id='bot:' + key, metadata={'gateway_session_key': live.route,
-                                         'gateway_session_id': entry.session_id})
+                                         'gateway_session_id': entry.session_id}, card_answer=card_answer)
     event.metadata.update(notification | delivery)
     if author is not None:
         event.metadata['turn_author'] = dict(author)
@@ -995,6 +997,8 @@ async def _admit(authority, actor, home, root, key, message, ref, live, entry, a
         principal_id=actor.subject, message=message, status='ambiguous')
     record.update(notification)
     record.update(delivery)
+    if card_answer is not None:
+        record['card_answer'] = card_answer
     if 'session:operator' in actor.capabilities:
         record['operator'] = True  # admitted on operator access: its one retry keeps it (``_maybe_retry``)
     if author is not None:

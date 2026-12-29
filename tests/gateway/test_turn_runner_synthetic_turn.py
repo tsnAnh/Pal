@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from gateway.config import Platform
+from gateway.platforms.event import MessageEvent
 from gateway.run_turn_runner import TurnRunner
 from gateway.turn_context import TurnContext
 
@@ -26,3 +27,10 @@ def test_only_a_self_injected_gateway_turn_is_synthetic(display_kind, expected):
     _run(display_kind, run)
     assert seen == [expected]
 
+
+
+@pytest.mark.parametrize("absorb", ["absorb_turn_input", "absorb_debounced_text"])
+def test_a_turn_that_merges_another_message_drops_the_card_answer(absorb):
+    held = MessageEvent(text="answer", card_answer={"question_id": "cq-0123456789abcdef"})
+    getattr(held, absorb)(MessageEvent(text="and one more thing"))
+    assert held.card_answer is None

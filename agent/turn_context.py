@@ -1039,6 +1039,7 @@ def _collect_pre_llm_call_context(
             synthetic_turn=bool(getattr(agent, "_synthetic_turn", False)),
             typed_message=getattr(agent, "_typed_message", None),
             context_expanded=getattr(agent, "_context_expanded", True) is not False,
+            card_answer=getattr(agent, "_card_answer", None),
         )
         try:
             # Spill oversized per-hook context to disk so a runaway plugin can't inflate every subsequent
@@ -1306,6 +1307,7 @@ def build_turn_context(
     persist_user_platform_id: Optional[str]=None, *, persist_user_display_kind: Optional[str]=None,
     persist_user_display_metadata: Optional[dict[str, Any]]=None, turn_author: Optional[dict[str, Any]]=None,
     synthetic_turn: bool=False, typed_message: Optional[str]=None, context_expanded: bool=True,
+    card_answer: Optional[dict[str, Any]]=None,
     restore_or_build_system_prompt,
     install_safe_stdio, sanitize_surrogates, summarize_user_message_for_log, set_session_context,
     set_current_write_origin, ra,
@@ -1331,6 +1333,7 @@ def build_turn_context(
     agent._synthetic_turn = is_synthetic_turn(
         synthetic_turn or bool(persist_user_display_kind), getattr(agent, "platform", None))
     agent._typed_message, agent._context_expanded = parse_turn_origin(typed_message, context_expanded)
+    agent._card_answer = card_answer
 
     # Recover a rotated session before binding log/turn ids or copying client history so
     # everything in this turn belongs to the canonical child.
