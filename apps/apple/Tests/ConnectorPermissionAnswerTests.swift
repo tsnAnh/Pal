@@ -62,6 +62,7 @@ private struct Rig {
         let hub = SessionHub(profile: asker, connector: dials)
         let session = await hub.acquire()
         try await session.start()
+        script.lastSequence.withLock { $0 = 2 }
         gateway.push(script.event("form.request", seq: 2, payload: permissionRequest(service: service, connected: connected)))
         var card: SecureFormCard?
         for _ in 0..<1000 where card == nil {
@@ -128,6 +129,12 @@ struct ConnectorPermissionAnswerTests {
             rig.dials.replaceProfileDial { try await ScriptedConnector(url: url).connect() }
         case .neverReady:
             rig.gateway.setReadyDelay { $0 == 0 ? .zero : nil }
+            let url = rig.gateway.url
+            rig.dials.replaceProfileDial {
+                try await GatewayConnection.dial(
+                    url: url, ticket: "test-ticket", options: GatewayDialOptions(readyTimeout: .seconds(1), readyCeiling: .seconds(1))
+                )
+            }
         case .resumeRefused:
             rig.script.override("session.resume") { _ in refusal }
         case .answerRefused:
