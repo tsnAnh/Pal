@@ -120,7 +120,9 @@ struct OnePasswordScreen: View {
                 text: String(localized: "Kept safely on your Pal server. It never shows in chat, and bots don’t see the token.", table: "OnePassword"),
                 identifier: "onePasswordTokenFootnote"
             )
-            ConnectorInkButton(title: title, identifier: "onePasswordCheck", isBusy: setup.isChecking, fills: true) { check() }
+            ConnectorInkButton(
+                title: title, identifier: "onePasswordCheck", isBusy: setup.isChecking, fills: true, keepsInkWhileBusy: true
+            ) { check() }
                 .disabled(token.isEmpty)
                 .padding(.horizontal, margin)
         }

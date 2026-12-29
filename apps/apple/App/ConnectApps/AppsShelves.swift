@@ -16,7 +16,8 @@ struct AppsCard: View {
                 ConnectorLogoTile(app: entry.app, size: AppsMetrics.cardLogo, radius: AppsMetrics.cardLogo * 0.22)
                 Spacer(minLength: 0)
                 ConnectCapsule(
-                    state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", title: entry.app.capsuleTitle, perform: perform
+                    state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", title: entry.app.capsuleTitle,
+                    isProminent: entry.app.isOnePassword, perform: perform
                 )
             }
             Text(entry.row.name)

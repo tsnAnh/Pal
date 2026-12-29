@@ -26,6 +26,7 @@ struct ConnectCapsule: View {
     let state: ConnectRowState
     let identifier: String
     var title: String?
+    var isProminent = false
     let perform: () -> Void
 
     var body: some View {
@@ -37,7 +38,7 @@ struct ConnectCapsule: View {
                 .accessibilityIdentifier(identifier)
         case .connect, .setUp, .needsAttention, .notAllowed:
             Button(action: perform) { Text(verbatim: (state == .connect ? title : nil) ?? state.actionTitle ?? "") }
-                .glassButtonStyle()
+                .glassButtonStyle(prominent: isProminent && state == .connect)
                 .accessibilityIdentifier(identifier)
         case .waiting:
             HStack(spacing: 6) {
