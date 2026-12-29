@@ -324,15 +324,9 @@ class PalEnv:
         return json.loads(registry.dispatch(self.tool(slug, tool), arguments))
 
     def restart_process(self, *slugs: str) -> None:
-        from tools.mcp.models import _KEYED_LEDGERS, _KEYED_SETS, get_runtime_store
         from tools.registry import registry
 
         self.shutdown()
-        store = get_runtime_store()
-        with store.lock:
-            for attr in _KEYED_LEDGERS + _KEYED_SETS:
-                getattr(store, attr).clear()
-            store.tool_server_names.clear()
         for slug in slugs:
             for name in registry.get_tool_names_for_toolset(f"mcp-{slug}"):
                 registry.deregister(name)
@@ -341,10 +335,16 @@ class PalEnv:
         from hermes_cli import pal_connectors
         from tools.mcp import runtime as loop
         from tools.mcp.auth.coordinator import reset_manager_for_tests
+        from tools.mcp.models import _KEYED_LEDGERS, _KEYED_SETS, get_runtime_store
         from tools.mcp.runtime import shutdown_mcp_servers
 
         shutdown_mcp_servers()
         loop._stop_mcp_loop()
+        store = get_runtime_store()
+        with store.lock:
+            for attr in _KEYED_LEDGERS + _KEYED_SETS:
+                getattr(store, attr).clear()
+            store.tool_server_names.clear()
         reset_manager_for_tests()
         pal_connectors.device_sign_in_urls.cache_clear()
 

@@ -93,7 +93,7 @@ def set_key(query: str, key_name: str, value: str) -> dict:
 
     skills = _mod("tools.skills_tool")
     match = next((s for s in skills._scanned_skill_catalog(skip_disabled=True, include_hidden=True)
-                  if s["name"] == query), None)
+                  if s["name"] == query and not s["revoked"]), None)
     if match is None:
         raise SkillsOpError(4004, "skill not found", {"saved": False, "name": query})
     frontmatter, _ = _mod("agent.skill_utils").parse_frontmatter(match["path"].read_text(encoding="utf-8"))

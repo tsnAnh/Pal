@@ -1,7 +1,7 @@
 """Tests for Discord ignored_channels and no_thread_channels config."""
 
 from types import SimpleNamespace
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 from unittest.mock import AsyncMock, MagicMock
 import sys
 

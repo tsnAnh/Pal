@@ -28,7 +28,7 @@ class SharedDocument:
     index: int
     path: str
     name: str
-    agent_path: str
+    agent_path: str | None
     mime_type: str
     inlined: bool
 
@@ -85,7 +85,7 @@ def _extract(path: str) -> str:
 
 
 def _render(document: SharedDocument, text: str, budget: int) -> str:
-    text, partial = text.replace(document.path, document.agent_path), False
+    text, partial = text.replace(document.path, document.agent_path or document.name), False
     if os.path.splitext(document.path)[1].lower() in _SPREADSHEET_EXTENSIONS:
         text, partial = _bounded_sheets(text)
     limit = min(PREVIEW_CHARS, budget)

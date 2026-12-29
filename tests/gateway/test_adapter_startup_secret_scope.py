@@ -50,8 +50,6 @@ def _helper(module_name):
     return helper
 
 
-
-
 @pytest.mark.parametrize(("module_name", "var"), MIGRATED_ADAPTER_MODULES, ids=MODULE_IDS)
 def test_scoped_read_wins_over_environ(module_name, var, monkeypatch):
     """Scope installed under multiplex: the profile's value wins, not environ's."""

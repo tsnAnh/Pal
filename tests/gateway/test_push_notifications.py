@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import threading
 import time
 from types import SimpleNamespace
 
@@ -366,7 +367,7 @@ async def test_a_waiting_bot_alerts_with_what_it_asks(root, stub, monkeypatch):
     authority.register_approval("s", 1, SimpleNamespace(), {"request_id": "ask-1", "command": "rm -rf /secret",
                                                               "description": "delete it"})
     authority.register_clarify("s", 1, SimpleNamespace(clarify_id="q-1", question="Which branch?", choices=["a", "b"],
-                                                       multi_select=False))
+                                                       multi_select=False, event=threading.Event()))
     await asyncio.to_thread(drain_push)
     assert sorted(payload["aps"]["alert"]["body"] for payload in stub.payloads()) == ["Which branch?", "rm -rf /secret"]
     assert {payload["session_id"] for payload in stub.payloads()} == {"s"}
@@ -718,10 +719,10 @@ async def test_a_question_batch_says_its_first_question_and_how_many_follow(root
     phone = await attached_phone(authority)
     monkeypatch.setattr(authority, "check_approval_generation", lambda *args: None)
     authority.register_clarify("s", 1, SimpleNamespace(
-        clarify_id="q-1", question="w" * 400, choices=[], multi_select=False, followers=2))
+        clarify_id="q-1", question="w" * 400, choices=[], multi_select=False, followers=2, event=threading.Event()))
     authority.register_clarify("s", 1, SimpleNamespace(
         clarify_id="q-2", question="Use token sk-proj-abcdefghijklmnopqrstuvwxyz0123456789?", choices=[],
-        multi_select=False))
+        multi_select=False, event=threading.Event()))
     await asyncio.to_thread(drain_push)
     bodies = sorted((payload["aps"]["alert"]["body"] for payload in stub.payloads()), key=len)
     assert "abcdefghijklmnopqrstuvwxyz" not in bodies[0] and bodies[0].startswith("Use token ")

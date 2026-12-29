@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from math import isfinite
 from typing import Any
 
 from agent.error_classifier import FailoverReason
@@ -24,7 +23,9 @@ from .shared_metrics_desktop_contract import (
     DESKTOP_ACTION_IDS, DESKTOP_ACTION_USE_MARK, DESKTOP_ACTION_USE_METRIC, DESKTOP_ACTION_VIAS,
     DESKTOP_BUTTON_ACTION_IDS, DESKTOP_KEYBIND_ACTION_IDS, desktop_connection_dimension_values,
 )
+from .shared_metrics_experiments import EXPERIMENT_SNAPSHOT_DIMENSIONS, ROUTINE_OFFER_EVENTS, ROUTINE_OFFER_METRIC
 from .shared_metrics_group_chats import GROUP_CHAT_SNAPSHOT_FIELDS
+from .shared_metrics_normalize import _allowlisted, _bucket, _non_negative_number, _norm
 from .shared_metrics.route import MODEL_ATTEMPT_MARK, MODEL_ATTEMPT_METRIC, PROVIDER_KINDS, ROUTE_CLASSES, model_call_fields
 from .shared_metrics_busy import BUSY_ARRIVAL_DISPOSITIONS, BUSY_ARRIVAL_METRIC, BUSY_PEAK_FIELD, BUSY_WAIT_BUCKETS
 from .shared_metrics.delivery import DELIVERY_DIMENSIONS, DELIVERY_METRIC
@@ -556,6 +557,7 @@ UPDATE_STOP_CLASSES = frozenset({
     "git_index_locked",       # git refused: another git process's .git/index.lock exists
     "git_timeout",            # a network git call hit the updater's time limit
     "head_moved",             # a ref moved during the update; HEAD is not the selected commit
+    "incompatible_saved_state",  # a profile's state.db declares features the target cannot read
     "local_changes_blocked",  # local changes git could not stash, or a dirty tree the ZIP will not overwrite
     "lock_held",              # (see above)
     "managed_install",        # (see above): HERMES_MANAGED installs refuse before any receipt
@@ -565,6 +567,7 @@ UPDATE_STOP_CLASSES = frozenset({
     "parked_branch_blocked",  # the checkout is parked on another branch that is unsafe to switch
     "permission_denied",      # (see above): git could not write a file it needs (e.g. index.lock's directory)
     "stash_restore_rejected",  # re-applied local changes broke Hermes; the update stopped
+    "state_compat_unverified",  # target release or profile state.db could not be inspected
     "syntax_rollback",        # the pulled code failed the syntax check and was rolled back
     "target_syntax_error",    # the target failed the syntax check before anything moved
     "target_unresolved",      # the fetched target ref did not resolve to a commit
@@ -811,14 +814,6 @@ _OS_FAMILIES = {
 }
 
 
-def _norm(value: Any) -> str:
-    return str(value or "").strip().lower()
-
-
-def _allowlisted(normalized: str, allowed: frozenset[str]) -> str:
-    return normalized if normalized in allowed else "unknown"
-
-
 def client_os_family(value: Any) -> str:
     """Map a platform system name to the shared-metrics OS taxonomy."""
     return _OS_FAMILIES.get(_norm(value), "unknown")
@@ -933,6 +928,7 @@ _COUNTER_DIMENSION_VALUES: dict[str, dict[str, frozenset[str] | _CatalogValues |
         "skill_count_bucket": SIZE_BUCKETS, "terminal_backend": TERMINAL_BACKENDS,
         **_INSTALL_V4_SNAPSHOT_DIMENSIONS, **PREPARED_COMPACTION_SNAPSHOT_DIMENSIONS,
         **dict.fromkeys(GROUP_CHAT_SNAPSHOT_FIELDS, SIZE_BUCKETS), "hosting": HOSTINGS,
+        **EXPERIMENT_SNAPSHOT_DIMENSIONS,
     },
     SESSION_METRIC: {
         "active_duration_bucket": SESSION_DURATION_BUCKETS, "entrypoint": TASK_ENTRYPOINTS,
@@ -1085,6 +1081,7 @@ _COUNTER_DIMENSION_VALUES: dict[str, dict[str, frozenset[str] | _CatalogValues |
     },
     # ---- end iuf c2 ----
     # ---- v4 connectors ----
+    ROUTINE_OFFER_METRIC: {"event": ROUTINE_OFFER_EVENTS, "execution_surface": EXECUTION_SURFACES},
     TOOL_SEARCH_METRIC: {"hits_bucket": COUNT_BUCKETS, "outcome": TOOL_SEARCH_OUTCOMES, "scope": TOOL_SEARCH_SCOPES},
     TOOL_BATCH_METRIC: {"connector_share": CONNECTOR_SHARES, "size_bucket": COUNT_BUCKETS},
     CONNECTOR_CHAIN_METRIC: {
@@ -1186,6 +1183,10 @@ _LEGACY_METRIC_FIELDS: dict[str, tuple[frozenset[str], ...]] = {
 _LEGACY_METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC] = (*(s - {*GROUP_CHAT_SNAPSHOT_FIELDS, "hosting"} for s in (
     *_LEGACY_METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC], _METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC])),
     _METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC] - set(GROUP_CHAT_SNAPSHOT_FIELDS))
+# Every shape above also exists as recorded before the feature-test fields.
+_LEGACY_METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC] += tuple(
+    s - set(EXPERIMENT_SNAPSHOT_DIMENSIONS)
+    for s in (*_LEGACY_METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC], _METRIC_FIELDS[INSTALL_SNAPSHOT_METRIC]))
 # ---- v5 engagement ----
 _LEGACY_METRIC_FIELDS[SESSION_METRIC] = (_METRIC_FIELDS[SESSION_METRIC] - set(SESSION_VOLUME_DIMENSIONS),)
 # ---- end v5 engagement ----
@@ -1255,7 +1256,7 @@ _DECISION_MARK_METRICS = {
     # ---- iuf c2 ----
     INSTALL_RUN_MARK: INSTALL_RUN_METRIC,
     # ---- end iuf c2 ----
-    TOOL_SEARCH_MARK: TOOL_SEARCH_METRIC, TOOL_BATCH_MARK: TOOL_BATCH_METRIC,
+    ROUTINE_OFFER_METRIC: ROUTINE_OFFER_METRIC, TOOL_SEARCH_MARK: TOOL_SEARCH_METRIC, TOOL_BATCH_MARK: TOOL_BATCH_METRIC,
     CONNECTOR_CHAIN_MARK: CONNECTOR_CHAIN_METRIC, PREPARED_COMPACTION_MARK: PREPARED_COMPACTION_METRIC,
     BUSY_ARRIVAL_METRIC: BUSY_ARRIVAL_METRIC,  # busy-wait: the gateway marks under the metric's own name
     TASK_RECONCILIATION_MARK: TASK_RECONCILIATION_METRIC,
@@ -1756,10 +1757,6 @@ _LATENCY_THRESHOLDS = (
 )
 
 
-def _bucket(value: float, thresholds: tuple[tuple[float, str], ...], last: str) -> str:
-    return next((label for upper, label in thresholds if value < upper), last)
-
-
 def duration_bucket(duration_ms: int) -> str:
     """Bucket a non-negative task duration into a fixed low-cardinality range."""
     return _bucket(max(0, int(duration_ms)), _DURATION_THRESHOLDS, "gte_10m")
@@ -1940,16 +1937,6 @@ def tool_retry_bucket(value: Any) -> str:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         return "unknown"
     return count_bucket(value)
-
-
-def _non_negative_number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        number = float(value)
-    except (OverflowError, TypeError, ValueError):
-        return None
-    return number if isfinite(number) and number >= 0 else None
 
 
 def model_route_fields(

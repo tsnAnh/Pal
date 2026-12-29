@@ -77,7 +77,7 @@ REPLY_SURFACES = frozenset({"desktop", "cli", "tui"})
 
 def retry_input(payload: Any) -> Any:
     """An upgrade between send and retry can change both the owner's client stamp and the
-    negotiated reply format. Keep the first admission's values but omit both from its digest.
+    negotiated reply format. Keep the first admission's values but omit them from its digest.
     HUD and live voice carry distinct user intent and still participate in the comparison."""
     surface = payload.get("surface_v1") if isinstance(payload, dict) else None
     if not isinstance(surface, dict) or not surface:

@@ -47,7 +47,7 @@ POLICIES: dict[str, SurfacePolicy] = {
         own_origin_cookie_writes=False, web_access=False, browser_files=False),
     "dashboard": SurfacePolicy(
         host_terminal=False, launch_link=True, gateway_ticket=False,
-        own_origin_cookie_writes=False, web_access=False, browser_files=False),
+        own_origin_cookie_writes=True, web_access=False, browser_files=False),
     "gateway": SurfacePolicy(
         host_terminal=True, launch_link=False, gateway_ticket=False,
         own_origin_cookie_writes=False, web_access=True, browser_files=False),

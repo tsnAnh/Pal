@@ -25,7 +25,7 @@ async def test_cancelled_spawn_reaps_late_child(monkeypatch):
     monkeypatch.setattr(managed, '_worker_env', lambda authority: None)
     authority = SimpleNamespace(profile_id='profile', pending_results={})
     task = asyncio.create_task(managed.execute_managed(
-        authority, SimpleNamespace(session_id='s'), {'admission_id': 'unstarted'}, None))
+        authority, SimpleNamespace(session_id='s'), {'admission_id': 'unstarted', 'payload': {}}, None))
     try:
         assert await asyncio.to_thread(entered.wait, 5)
         task.cancel()

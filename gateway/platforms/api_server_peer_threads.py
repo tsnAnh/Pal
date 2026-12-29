@@ -80,7 +80,7 @@ async def run_session_chat_turn(adapter: Any, ctx: dict) -> tuple[Any, Any]:
     # transcript's unanswered tail row, and the re-run resumes that row instead of appending a
     # second copy of it. A turn that fails again reaches the peer client exactly as before.
     if result_retry_action(result) != RETRY_NONE:
-        history = await adapter._conversation_history_for_session(session_id)
+        history = await adapter._conversation_history_for_session(session_id, repair_alternation=False)
         result, usage = await adapter._run_agent(
             conversation_history=history, resume_unanswered_turn=True, **ctx["run_kwargs"])
     if exchange is not None:

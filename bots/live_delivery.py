@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from hermes_cli.active_sessions import _FileLock
+from persistence.conversation.sessions import BotChatHead
 from tools.context import run_async
 
 log = logging.getLogger(__name__)
@@ -39,7 +40,24 @@ def _bot_chat_tip(home: Path) -> str | None:
         return None
     with open_persistence_reader(home) as store:
         row = store.sessions.get_by_title('Bot Chat')
-        return store.lineage.current_segments([row.session_id]).get(row.session_id) if row else None
+        return bot_chat_target(store, row.session_id).tip if row else None
+
+
+def bot_chat_target(store, session_id, *, member=None):
+    """Logical owner and physical transcript, regardless of which row holds the title.
+
+    Like session.list by title, follow the local creation receipt across resets. Only
+    receipt members resolve to its owner; unbound chats retain compression-only behavior.
+    """
+    if not session_id:
+        return None
+    resolve = store.bindings.lineage_owner, store.lineage.current_segments
+    head = BotChatHead.resolve(session_id, *resolve)
+    # A reset racing discovery changes the target, not the FIFO. Test
+    # membership without refreshing the pin sent to admission.
+    if member is not None and not head.matches(BotChatHead.resolve(member, *resolve)):
+        return None
+    return head
 
 
 def find_canonical_live_owner(profile_home: Path | str) -> dict[str, Any] | None:
@@ -279,9 +297,12 @@ def _write(path: Path, record: dict[str, Any]) -> None:
 def deliver_to_live_owner(
     profile_home: Path | str, owner: dict[str, Any], message: str,
     *, delivery_id: str | None = None, author: dict[str, Any] | None = None,
-    notification_category: str = "result", cron_delivery: dict[str, Any] | None = None,
+    notification_category: str = "result", cron_delivery: dict[str, Any] | None = None, presentation: str | None = None,
 ) -> dict[str, Any]:
     """Return durable admission immediately, without waiting for the owner.
+
+    ``presentation="notice"``: the producer (cron) declares its delivery a background result, painted
+    as a notice; without it the row is a person's words (a peer DM).
 
     Retry with the same id AND pinned owner/message to inspect the existing
     state. Reusing an id with a different payload is an error, never an overwrite.
@@ -290,7 +311,7 @@ def deliver_to_live_owner(
     text stands for a replay of the id.
     """
     return _door(authority_delivery, profile_home, owner, message, delivery_id=delivery_id, author=author,
-                 notification_category=notification_category, cron_delivery=cron_delivery)
+                 notification_category=notification_category, cron_delivery=cron_delivery, presentation=presentation)
 
 
 def settle_held_delivery(profile_home: Path | str, owner: dict[str, Any], message: str, *, delivery_id: str,
@@ -301,7 +322,7 @@ def settle_held_delivery(profile_home: Path | str, owner: dict[str, Any], messag
 
 
 def _door(call: Callable[[Path, dict], dict], profile_home, owner, message, *, delivery_id=None, author=None,
-          notification_category="result", cron_delivery=None):
+          notification_category="result", cron_delivery=None, presentation=None):
     pinned = _owner(profile_home, owner)
     if not isinstance(message, str):
         raise ValueError("message must be a string")
@@ -316,6 +337,7 @@ def _door(call: Callable[[Path, dict], dict], profile_home, owner, message, *, d
         message=message, **({"session_id": pinned["session_id"]} if pinned["session_id"] else {}),
         **({"author": dict(author)} if author else {}),
         **({"cron_delivery": dict(cron_delivery)} if cron_delivery else {}),
+        **({"presentation": presentation} if presentation else {}),
         **category)), **category}
 
 

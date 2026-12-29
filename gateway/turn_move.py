@@ -14,10 +14,10 @@ from datetime import datetime
 from typing import Any, Callable, Optional
 
 from agent.async_utils import safe_schedule_threadsafe
-from agent.compression_yield import give_way, resume
+from agent.compaction.compression_yield import give_way, resume
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents import registry
-from agent.subagents.background import MOVED_TURN_ROLE, _drop_unsubmitted, add_running_job
+from agent.subagents.background import MOVED_TURN_ROLE, add_running_job, withdraw_running_job
 from agent.subagents.batch import _batch_progress_token, _resolve_async_session_key
 from agent.turn_move import MovedTurn, MoveRefused, blocks_move, move_turn
 from gateway.config import Platform
@@ -193,13 +193,13 @@ class TurnMover:
             outcome = move_turn(agent, session_id=f"{datetime.now():%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:6]}",
                                 job_id=self._subagent_id, subagent_id=self._subagent_id)
             if isinstance(outcome, MoveRefused):
-                _drop_unsubmitted(job_id)
+                withdraw_running_job(job_id)
                 self._finished.set_result({})
                 self._finished = Future()
                 return outcome
             self._ctx.moved = outcome.session_id
-            if vars(agent).get("_compression_resume") is not None:
-                defer_compaction(self._runner, self._ctx.session_key, self._finished)
+            if (summarizing := vars(agent).get("_compression_settled")) is not None:
+                defer_compaction(self._runner, self._ctx.session_key, summarizing)
             self._leave_chat(agent, job_id, outcome)
             resume(agent)
             return outcome

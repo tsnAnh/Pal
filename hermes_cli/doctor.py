@@ -62,6 +62,7 @@ from hermes_cli.doctor_state import (
     _check_memory_provider,
     _check_plugins_disabled_by_update,
     _check_plugins_in_both_lists,
+    _check_shadowed_bundled_plugins,
     _check_profiles,
     _check_skills_hub,
     _check_state_db,
@@ -130,7 +131,7 @@ DOCTOR_CHECKS = (
     ('Tool Availability', _check_tool_availability), ('Skills Hub', _check_skills_hub),
     ('Push Notifications', _check_push_delivery),
     ('Memory Provider', _check_memory_provider), (None, _check_plugins_disabled_by_update),
-    (None, _check_plugins_in_both_lists),
+    (None, _check_plugins_in_both_lists), (None, _check_shadowed_bundled_plugins),
     ('NeMo Relay Plugins', _check_relay_plugins),
     (None, _check_profiles),
 )

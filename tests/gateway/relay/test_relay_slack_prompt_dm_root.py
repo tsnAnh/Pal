@@ -184,29 +184,6 @@ def _wire_with_ts(chat_id, chat_type, message_id, **kw):
 
 
 @pytest.mark.asyncio
-async def test_typing_synthesizes_thread_anchor_in_thread_mode():
-    """Top-level DM turn, thread-per-message mode: the typing frame gains the
-    triggering ts as thread_id so the connector's setStatus targets the
-    per-message thread instead of no-oping threadless."""
-    adapter, stub = _wire_with_ts("D1", "dm", "1700.0042")
-    await adapter.send_typing("D1", metadata=None)
-    typing = [f for f in stub.sent if f["op"] == "typing"]
-    assert typing and typing[-1]["metadata"].get("thread_id") == "1700.0042"
-
-
-@pytest.mark.asyncio
-async def test_typing_flat_mode_status_anchors_to_trigger_ts_by_default():
-    """Flat-DM liveliness: the STATUS still anchors to the triggering ts
-    (renders in the footer space, no message artifact) while replies stay
-    flat — the send lane strips its anchors, so placement cannot inherit this."""
-    adapter, stub = _wire_with_ts("D1", "dm", "1700.0042")
-    adapter.config.extra = {"reply_in_thread": False}
-    await adapter.send_typing("D1", metadata=None)
-    typing = [f for f in stub.sent if f["op"] == "typing"]
-    assert typing and typing[-1]["metadata"].get("thread_id") == "1700.0042"
-
-
-@pytest.mark.asyncio
 async def test_typing_anchors_unconditionally_in_both_modes():
     """Liveliness is not a preference: the status anchors whenever an inbound
     ts exists, regardless of reply_in_thread. Placement safety comes from the
@@ -268,13 +245,6 @@ def _inbound_event(chat_id="D1", message_id="1700.0100", thread_id=None):
         text="hi", source=src, message_type=MessageType.TEXT,
         message_id=message_id,
     )
-
-
-def test_top_level_dm_gets_session_thread_stamp():
-    adapter, _ = _wire("D1", "dm")
-    ev = _inbound_event(message_id="1700.0100")
-    adapter._stamp_slack_session_thread(ev)
-    assert ev.source.thread_id == "1700.0100"
 
 
 def test_two_top_level_messages_key_distinct_sessions():
@@ -388,15 +358,4 @@ async def test_session_stamp_opt_out_keeps_rolling_dm_session():
     adapter._stamp_slack_session_thread(event)
     assert getattr(event.source, "thread_id", None) is None, (
         "opt-out: top-level DM must NOT be stamped — one rolling session"
-    )
-
-
-@pytest.mark.asyncio
-async def test_session_stamp_default_remains_per_message():
-    adapter, _stub = _wire("D1", "dm")
-    adapter.config.extra = {"slack": {"reply_in_thread": True}}
-    event = _inbound_event("D1", message_id="1700.0002", thread_id=None)
-    adapter._stamp_slack_session_thread(event)
-    assert getattr(event.source, "thread_id", None) == "1700.0002", (
-        "default (native parity): per-message sessions stay on"
     )

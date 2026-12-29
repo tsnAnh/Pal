@@ -19,14 +19,14 @@ import uuid
 from pathlib import Path
 
 _IS_WINDOWS = platform.system() == "Windows"
-from terminal_backends.command_priority import give_way_to_gateway
 from terminal_backends.hosted_scope import hosted_scope, producer_fields
 from terminal_backends.local import _append_dropped_path_entries, _find_shell, _resolve_safe_cwd, _sanitize_subprocess_env, _terminal_env, routed_terminal_base
-from hermes_cli._subprocess_compat import windows_hide_flags
+from hermes_cli._subprocess_compat import agent_job_prefix, windows_hide_flags
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
 from hermes_cli.config import get_hermes_home
+from agent.redaction.cut import CONTEXT_CHARS, LONG_RUN_CHARS, clean_cut, seal
 from agent.redaction.exact_stream import ExactValueStreamScrubber
 
 from gateway.systemd_scope import (
@@ -40,7 +40,9 @@ from terminal_backends.process_registry_env_scope import ProcessEnvScopeMixin
 from terminal_backends.process_registry_output_log import ProcessOutputLogMixin, open_output_log, record_exit_command, worker_output_log
 from terminal_backends.process_registry_ownership import ProcessOwnershipMixin
 from terminal_backends.process_registry_termination import ProcessTerminationMixin
-from terminal_backends.process_registry_results import load_completed_results, output_tail, save_completed_result
+from terminal_backends.process_registry_results import (
+    COMPLETION_OUTPUT_CHARS, _completion_output, completion_handoff, continued_result, load_completed_results, output_tail, raw_output_tail,
+    save_completed_result, secret_hider)
 from terminal_backends.process_registry_env_log import (
     fallback_exit_code, log_delta_command, parse_log_delta_reply, unreachable_tick)
 from terminal_backends.process_registry_wsl import _is_wsl_launcher_command
@@ -58,9 +60,6 @@ def _checkpoint_path() -> Path:
     return get_hermes_home() / "processes.json"
 
 MAX_OUTPUT_CHARS = 200_000      # rolling output buffer
-# Tail of the output a completion notification carries. Right for a build log; a spawner whose
-# output IS the payload (a bot DM's reply) asks for more per process (completion_output_chars).
-COMPLETION_OUTPUT_CHARS = 2000
 FINISHED_TTL_SECONDS = 1800     # keep finished processes 30 minutes
 # A finished process stays in user-facing listings this long after it exited (long enough to read its
 # result; short enough that a tray never shows a dead entry indefinitely). The registry still resolves it
@@ -119,17 +118,6 @@ def _not_found(session_id: str) -> dict:
     return {"status": "not_found", "error": f"No process with ID {session_id}"}
 
 
-def _completion_output(session: "ProcessSession") -> dict:
-    """``output`` sized by the session's ``completion_output_chars`` plus ``output_cut`` when trimmed.
-
-    Shared by the completion notification AND the wait/poll/kill snapshots: a bot in an api_server
-    or one-shot session cannot receive notifications and polls instead, so the polled result must
-    carry the same whole reply and the same cut marker (#115334)."""
-    limit = session.completion_output_chars or COMPLETION_OUTPUT_CHARS
-    cut = len(session.output_buffer) - limit
-    return {"output": output_tail(session, limit), **({"output_cut": cut} if cut > 0 else {})}
-
-
 @dataclass
 class ProcessSession:
     """A tracked background process with output buffering."""
@@ -154,6 +142,7 @@ class ProcessSession:
     completion_reason: str = "exited"           # exited|killed|lost
     termination_source: str = ""                # process.kill|kill_all|backend_lost|env_closed
     output_buffer: str = ""                     # Rolling tail (last max_output_chars)
+    output_dropped: str = field(default="", repr=False)  # what stood right before it: see ``raw_output_tail``
     max_output_chars: int = MAX_OUTPUT_CHARS
     detached: bool = False                      # Recovered from checkpoint (no pipe)
     pid_scope: str = "host"                     # "host" for local/PTY PIDs, "sandbox" for env-local PIDs
@@ -175,9 +164,9 @@ class ProcessSession:
     watcher_user_name: str = ""
     watcher_thread_id: str = ""
     watcher_message_id: str = ""                # Triggering message id — reply anchor for topic routing
+    watcher_private_to: str = ""                # Asker of the private turn that started it
     watcher_interval: int = 0                   # 0 = no watcher configured
-    # Session-db id of the spawning conversation; lets the gateway drop completions whose
-    # session was closed at a user boundary (/new) instead of injecting into the NEW one.
+    # Session-db id of the spawning conversation: /new closes it, and its completions must not reach the NEW one.
     parent_session_id: str = ""
     notify_on_complete: bool = False            # Queue agent notification on exit
     completion_output_chars: int = 0            # Output chars the completion carries; 0 = COMPLETION_OUTPUT_CHARS
@@ -212,6 +201,7 @@ class ProcessSession:
     _scope: Any = field(default=None, repr=False)  # spawning context: the owning profile for timer-driven kills
     _lifetime_reaped: bool = field(default=False, repr=False)  # a sweep holds the lifetime kill; guarded by the registry lock
     _lifetime_kill_active: bool = field(default=False, repr=False)  # a lifetime kill is delivering its signal
+    _retained_result: bool = field(default=False, repr=False)
 
     def __post_init__(self):
         # A session built without an explicit owner is owned by its own task, so ownership checks compare
@@ -239,7 +229,9 @@ class ProcessSession:
         self.output_buffer += text
         self.total_output_chars += len(text)
         if len(self.output_buffer) > self.max_output_chars:
-            self.output_buffer = self.output_buffer[-self.max_output_chars:]
+            cut = len(self.output_buffer) - self.max_output_chars
+            self.output_dropped = (self.output_dropped + self.output_buffer[:cut])[-CONTEXT_CHARS - LONG_RUN_CHARS:]
+            self.output_buffer = self.output_buffer[cut:]
 
     def attach_lifetime_failure_locked(self) -> None:
         if self._lifetime_kill_active and self.lifetime_expiry_output and not self.exited:
@@ -259,7 +251,7 @@ class ProcessSession:
 
 
 # Watcher routing fields, in event-dict key order (``watcher_<key>`` on the session).
-_WATCHER_ROUTE_KEYS = ("platform", "chat_id", "user_id", "user_name", "thread_id", "message_id")
+_WATCHER_ROUTE_KEYS = ("platform", "chat_id", "user_id", "user_name", "thread_id", "message_id", "private_to")
 # Session fields persisted verbatim in the crash-recovery checkpoint (plus
 # ``session_id``; ``command`` is redacted and ``owner_task_id`` defaulted on write).
 _CHECKPOINT_FIELDS = (
@@ -407,7 +399,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                 session.notify_on_complete = True
         output = "\n".join(matched_lines[:20])
         if len(output) > 2000:
-            output = output[:2000] + "\n...(truncated)"
+            output = output[:clean_cut(output, 2000, secret_hider(session.command), keep="head")] + "\n...(truncated)"
         if self._global_watch_admit(now):
             notification = {
                 **self._watch_event_base(session),
@@ -672,7 +664,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         sourced, user tools on PATH), wrapped in a transient systemd scope when we are
         the supervised gateway (own cgroup: an OOM kills only the worker, not the
         gateway and its messaging control plane)."""
-        argv = give_way_to_gateway([_find_shell(), "-lic", f"set +m; {safe_command}"])
+        argv = [*agent_job_prefix(safe_command), _find_shell(), "-lic", f"set +m; {safe_command}"]
         in_supervised_gateway = _IS_LINUX and _is_supervised_gateway_process()
         if in_supervised_gateway and _systemd_run_user_scope_available():
             session.systemd_unit = f"hermes-worker-{unit_suffix}.scope"
@@ -837,11 +829,12 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         """Spawn a background process inside a non-local backend's sandbox: wrapped to capture its in-sandbox PID
         and log to a file later execute() calls poll (no live pipe/stdin). ``persist_on_release`` keeps it out of
         agent-lifecycle kill sweeps (#41225). ``allow_cwd_fallback`` is ``execute``'s; a fallback sets ``session.cwd``."""
+        if refusal := getattr(env, "background_refusal", ""):  # HostSandbox.supports_background is False
+            raise RuntimeError(refusal)
         session = self._new_session(command, task_id, owner_task_id, session_key, cwd, internal_policy, env_ref=env,
                                     pid_scope="sandbox", persist_on_release=persist_on_release)
-        temp_dir = self._env_temp_dir(env)
+        temp_dir, q = self._env_temp_dir(env), shlex.quote
         log_path, pid_path, exit_path = (f"{temp_dir}/hermes_bg_{session.id}.{ext}" for ext in ("log", "pid", "exit"))
-        q = shlex.quote
         bg_command = (
             f"mkdir -p {q(temp_dir)} && {{ set -m; ( nohup bash -lc {q(command)} > {q(log_path)} 2>&1; "  # own group
             f"rc=$?; printf '%s\\n' \"$rc\" > {q(exit_path)} ) </dev/null >/dev/null 2>&1 & "  # never holds exec's pipes
@@ -853,8 +846,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         # No PID from the wrapper (no bash in the image, sandbox gone, broken redirect): the
         # command never started, so raise like a failed Popen instead of returning a session.
         if session.pid is None:
-            raise RuntimeError(f"launch wrapper exited {result.get('returncode')} without a PID: "
-                               f"{output or '(no output)'}")
+            raise RuntimeError(f"launch wrapper exited {result.get('returncode')} without a PID: {output or '(no output)'}")
         self._track_started(
             session, self._env_poller_loop, f"proc-poller-{session.id}", (env, log_path, pid_path, exit_path))
         return session
@@ -996,7 +988,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                         with session._lock:
                             if session.exited:
                                 return
-                            session.output_buffer = ""
+                            session.output_buffer = session.output_dropped = ""
                             session._scrubber.flush()  # with any value prefix held back from the old log
                     prev_output_bytes = reply.size
                 if delta:
@@ -1108,15 +1100,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                 self._running.pop(session.id)
             self._finished[session.id] = session
         self._release_job_group(session)
-        # Release the retained Popen/PTY handles now: otherwise every
-        # finished-but-unpruned session keeps its stdout pipe (or PTY master)
-        # FD open until FINISHED_TTL_SECONDS elapses, and heavy background
-        # churn can exhaust the gateway's FD limit. On the reader-thread path
-        # the pipe is already at EOF; on the kill/reconcile paths the reader
-        # may still be draining — its next read raises on the closed stream
-        # and the loop exits, dropping at most the unread tail of a process
-        # that was just killed. poll()/wait()/read_log() serve from the
-        # buffered ``output_buffer``, never from the pipe.
+        # Publishing closes the handles early: holding them until TTL pruning can exhaust the gateway's FDs. Finished
+        # sessions read ``output_buffer``; a POSIX pipe reader still reading (kill, reconcile) may drop its unread tail.
         try:
             self._publish_finished(session, publish)
         finally:
@@ -1263,7 +1248,9 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
 
     @staticmethod
     def _owns_event(evt: dict, session_key: str, owns_event, is_async_delegation: bool) -> bool:
-        """Routing verdict for one drained event (see drain_notifications); False = requeue."""
+        """Routing verdict for one drained event; False = requeue. With a filter, delegation and keyed (``session_key`` /
+        ``origin_ui_session_id``) events need positive proof: a given ``owns_event`` is final (consume only on True; an
+        exception requeues), else ``session_key`` equality. With no filter everything is taken except restored delegations."""
         from terminal_backends.hosted_scope import event_visible
         if not event_visible(evt):
             return False  # another agent's: stays queued for it, whatever the session routing says
@@ -1304,16 +1291,13 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
 
     def drain_notifications(
         self, session_key: str = "", owns_event=None, *, skip_poll_observed: bool = True,
+        include_delegations: bool = True,
     ) -> list[tuple[dict, str]]:
-        """Pop all pending events and return ``(raw_event, formatted_text)`` pairs.
-        Skips completions per ``_drain_should_skip`` (gateway/TUI pass
-        ``skip_poll_observed=False``). Routing (``_owns_event``): async-delegation events
-        always need ownership proof, ordinary events once they carry ``session_key`` or
-        ``origin_ui_session_id``; ``owns_event(evt)`` (strongest; the TUI passes a
-        compression-chain-aware check) consumes ONLY on True, ``session_key`` uses plain
-        equality; non-owned events are re-queued for their owner. No filter consumes
-        everything (legacy single-session) except restored delegation payloads (fail-closed)."""
-        self.restore_completions()
+        """Return owned events with rendered text; requeue events this caller does not own and drop
+        skipped, suppressed or empty ones. With ``include_delegations=False``, leave queued delegation
+        events and ledger recovery to their owner without consuming the registry's first replay."""
+        if include_delegations:
+            self.restore_completions()
         results: list[tuple[dict, str]] = []
         requeue: list[dict] = []
         # delegation.surface_child_process_notifications, read at most once per drain
@@ -1325,7 +1309,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             except Exception:
                 break
             is_async_delegation = evt.get("type") == "async_delegation"
-            if not self._owns_event(evt, session_key, owns_event, is_async_delegation):
+            if (is_async_delegation and not include_delegations) or not self._owns_event(
+                    evt, session_key, owns_event, is_async_delegation):
                 requeue.append(evt)
                 continue
             # Routing happened first so a foreign session cannot drop the owner's
@@ -1490,6 +1475,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             "uptime_seconds": int(time.time() - session.started_at), "output_preview": output_preview}
         if exited:
             result.update(self._exit_fields(session))
+            if session._retained_result and session.notify_on_complete:
+                result["completion_handoff"] = completion_handoff(session)
             # Read-only unless acknowledged: _poll_observed is CLI inline dedup only; a plain status check must
             # not suppress the watcher's autonomous turn (#10156), an acknowledged handled result must (#94455).
             # A preview taken before the reader's final drain is partial and must not suppress the completion.
@@ -1503,13 +1490,12 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
 
     def read_log(self, session_id: str, offset: int | None = None, limit: int = 200) -> dict:
         """Read the full output log with optional pagination by lines."""
-        from utils.text import strip_ansi
 
         session = self.get(session_id)
         if session is None:
             return _not_found(session_id)
         with session._lock:
-            full_output = strip_ansi(session.output_buffer)
+            full_output = output_tail(session, len(session.output_buffer))
             exited, finalizing = session.exited, self._reader_finalizing(session)
         lines = full_output.splitlines()
         total_lines = len(lines)
@@ -1517,15 +1503,18 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         # default and silently returned the TAIL instead of the head (same falsy-coercion class as the
         # wait() timeout guard; salvaged from PR #60004, credit @isheng-eqi).
         if offset is None and limit > 0:
-            selected = lines[-limit:]
+            offset = max(0, total_lines - limit)
+            selected = lines[offset:]
             observed_completion_output = bool(selected) or total_lines == 0
         else:
             offset = offset or 0
             selected = lines[offset:offset + limit]
             stop = slice(offset, offset + limit).indices(total_lines)[1]
             observed_completion_output = total_lines == 0 or (bool(selected) and stop == total_lines)
+        page = seal("".join(f"{line}\n" for line in lines[:offset]), "\n".join(selected),
+                    "".join(f"\n{line}" for line in lines[offset + len(selected):]), secret_hider(session.command))
         result = {
-            **self._status_head(session), "output": "\n".join(selected),
+            **self._status_head(session), "output": page,
             "total_lines": total_lines, "showing": f"{len(selected)} lines"}
         if exited and observed_completion_output and not finalizing:
             self._completion_consumed.add(session.id)
@@ -1821,27 +1810,21 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
 
     def list_sessions(self, task_id: str | None = None, session_key: str | None = None, *,
                       include_retained: bool = False, include_internal: bool = False) -> list:
-        """Running and recently-finished processes for ``task_id`` and/or ``session_key``;
-        cross-task entries sharing the gateway session (a forgotten preview server
-        blocking session reset) are flagged ``"session_scoped": true``.
-
-        When ``task_id`` is given, processes that task spawned (its ``owner_task_id``) are included. When
-        ``session_key`` is also given, session-scoped background processes (``background: true``) registered
-        under that gateway session are surfaced too, even if they belong to a different task — so the agent
-        can discover a forgotten preview server that is blocking session reset (#29177).
+        """Processes spawned by ``task_id`` or sharing ``session_key``; with both given,
+        another task's entry under the same key carries ``"session_scoped": true``.
+        Explicit tool lists also follow a retained receipt's verified parent across
+        compression. Status bars and gateway liveness scans stay in memory.
 
         Internal processes (Hermes plumbing such as bot delivery runners) are omitted unless
         ``include_internal``; ``get()`` still resolves them. Finished entries older than
         ``FINISHED_LISTING_RETENTION_SECONDS`` are filtered out. A listing only filters: reaping
         belongs to the timer thread.
         """
-        # Only an explicit tool query reads historical receipts. Status bars and
-        # gateway liveness scans call this frequently and need the live registry.
-        sessions = load_completed_results() if include_retained else {}
+        retained = load_completed_results() if include_retained else {}
         now = self._clock()
         with self._lock:
-            sessions.update({sid: s for sid, s in self._finished.items() if not self._listing_expired(s, now)})
-            sessions.update(self._running)
+            listed = {sid: s for sid, s in self._finished.items() if sid in retained or not self._listing_expired(s, now)}
+            sessions = {**retained, **listed, **self._running}
         if not include_internal:
             sessions = {sid: s for sid, s in sessions.items() if not s.internal}
         from terminal_backends.hosted_scope import sandbox_visible
@@ -1855,6 +1838,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                 s for s in all_sessions
                 if (task_id and s.owner_task_id == task_id)
                 or (session_key and s.session_key == session_key)
+                or (retained and continued_result(retained.get(s.id), s, task_id, session_key))
             ]
         result = []
         for s in all_sessions:
@@ -1863,14 +1847,14 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             self._reconcile_local_exit(s)
             entry = {
                 "session_id": s.id,
-                "command": s.command[:200],
+                "command": s.command[:clean_cut(s.command, 200, secret_hider(None), keep="head")],
                 "cwd": s.cwd,
                 "pid": s.pid,
                 "owner_task_id": s.owner_task_id,
                 "started_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(s.started_at)),
                 "uptime_seconds": int(time.time() - s.started_at),
                 "status": "exited" if s.exited else "running",
-                "output_preview": s.output_buffer[-200:] if s.output_buffer else "",
+                "output_preview": raw_output_tail(s, 200),
             }
             # Flag processes surfaced only because they share the gateway session (not the current task) —
             # these are the long-lived background processes a user may have forgotten about (#29177).

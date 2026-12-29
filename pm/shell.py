@@ -36,6 +36,13 @@ from pm import paths
 from pm.lock import Facts
 
 
+def _entry_bash(entry) -> str | None:
+    for candidate in (entry / "usr" / "bin" / "bash.exe", entry / "bin" / "bash.exe"):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
 def _staged_bash() -> str | None:
     """The git Package's bash.exe under the store (Windows bundles only)."""
     import platform
@@ -46,20 +53,12 @@ def _staged_bash() -> str | None:
     if not facts_path.is_file():
         return None
     try:
-        facts = Facts(facts_path)
-        fact = facts.get("git")
+        fact = Facts(facts_path).get("git")
         if fact is None or "entry" not in fact:
             return None
-        entry = paths.store_root() / fact["entry"]
-        for candidate in (
-            entry / "usr" / "bin" / "bash.exe",
-            entry / "bin" / "bash.exe",
-        ):
-            if candidate.is_file():
-                return str(candidate)
+        return _entry_bash(paths.store_root() / fact["entry"])
     except Exception:
         return None
-    return None
 
 
 # PATH dirs whose bash.exe is not a shell: System32 holds the WSL launcher

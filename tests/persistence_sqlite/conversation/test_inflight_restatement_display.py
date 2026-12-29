@@ -110,9 +110,12 @@ def test_restated_steer_is_not_shown(backend, scope_a, acknowledged, layout):
 
     model_rows = get_messages_as_conversation(holder, "s")
     restated = [row for row in model_rows if _INFLIGHT_TASK_REPLAY_HEADER in str(row["content"])]
-    assert len(restated) == 1, layout
-    assert STEER_MARKER_OPEN in restated[0]["content"]
-    assert bool((restated[0].get("display_metadata") or {}).get(INFLIGHT_TASK_RESTATEMENT)) is (not acknowledged), layout
+    steers = [row for row in restated if STEER_MARKER_OPEN in row["content"]]
+    asks = [row for row in restated if FIRST_ASK in str(row.get("api_content"))]
+    assert len(steers) == 1, layout
+    assert len(asks) == (0 if acknowledged else 1), layout
+    assert all(row in steers or row in asks for row in restated), layout
+    assert bool((steers[0].get("display_metadata") or {}).get(INFLIGHT_TASK_RESTATEMENT)) is (not acknowledged), layout
 
     _assert_owner_sees_the_steer_once(holder)
 

@@ -184,11 +184,11 @@ async def test_a_reply_nobody_waits_for_is_ledgered_when_its_adapter_is_gone(mon
     try:
         execute = gateway.authority._execute_claimed
 
-        async def recovered(ref, live, row):
+        async def recovered(ref, live, row, *, resume=None):
             gateway.authority.native_waiters.discard(row['admission_id'])
             for task in list(gateway.adapter._session_tasks.values()):
                 task.cancel()
-            return await execute(ref, live, row)
+            return await execute(ref, live, row, resume=resume)
         monkeypatch.setattr(gateway.authority, '_execute_claimed', recovered)
         await _hold_one_turn(gateway)
         await gateway.retire()
@@ -288,9 +288,9 @@ async def test_a_turn_claimed_as_its_adapter_goes_down_still_runs_and_replies(mo
     try:
         execute = gateway.authority._execute_claimed
 
-        async def retire_first(ref, live, row):
+        async def retire_first(ref, live, row, *, resume=None):
             await gateway.retire()
-            return await execute(ref, live, row)
+            return await execute(ref, live, row, resume=resume)
         monkeypatch.setattr(gateway.authority, '_execute_claimed', retire_first)
         with caplog.at_level(logging.WARNING):
             await gateway.say('plain')

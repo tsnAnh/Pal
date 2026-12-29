@@ -271,11 +271,12 @@ def test_a_full_gateway_caller_starts_the_installed_service_after_the_upgrade(ho
                           GatewayDiscovery("absent"), _ready(home)])
     spawned = _spawns(monkeypatch)
     started = []
-    monkeypatch.setattr(service, "discover_existing_gateway_service", lambda h, deadline: "unit")
+    unit = service.ExistingService("systemd", ("true",))
+    monkeypatch.setattr(service, "discover_existing_gateway_service", lambda h, deadline: unit)
     monkeypatch.setattr(service, "start_existing_gateway_service", lambda s, deadline: started.append(s))
     monkeypatch.setattr(replace, "replace_incompatible_owner", lambda h, *, deadline: None)
     assert runtime.ensure_gateway_runtime(home, timeout=5).state == "ready"
-    assert started == ["unit"] and spawned == []
+    assert started == [unit] and spawned == []
 
 
 def test_a_refused_upgrade_attaches_to_the_sessions_only_gateway(home, monkeypatch):
@@ -571,7 +572,7 @@ def test_sessions_only_admits_run_now(monkeypatch):
 @pytest.mark.parametrize("sessions_only, recovered", [(True, False), (False, True)])
 def test_secondary_profile_load_skips_plugin_recovery_when_sessions_only(tmp_path, monkeypatch,
                                                                           sessions_only, recovered):
-    from gateway import run as gateway_run, run_startup
+    from gateway import run as gateway_run, run_catalog_recovery
     from gateway.run import GatewayRunner
     from hermes_cli import env_loader
     calls = []
@@ -583,7 +584,7 @@ def test_secondary_profile_load_skips_plugin_recovery_when_sessions_only(tmp_pat
         raise _Stop
 
     monkeypatch.setattr(env_loader, "hydrate_profile_secret_sources", lambda home: None)
-    monkeypatch.setattr(run_startup, "recover_left_core_in", lambda home, **k: calls.append(home) or None)
+    monkeypatch.setattr(run_catalog_recovery, "recover_left_core_in", lambda home, **k: calls.append(home) or None)
     monkeypatch.setattr(gateway_run, "_profile_runtime_scope", _scope)
     runner = SimpleNamespace()
     if sessions_only:

@@ -25,6 +25,12 @@ def build_update_parser(subparsers, *, cmd_update: Callable) -> None:
             "profiles with its supervisor and running code version, and how "
             "each will be restarted. Read-only; safe on a live fleet.")
     update_parser.add_argument(
+        "--check-state-compat", action="store_true", default=False,
+        help="Check whether every profile's saved state database is compatible with this running build, "
+            "print a JSON report, and exit: 0 when compatible, 4 when blocked or unverified. "
+            "Read-only; never creates or modifies state databases.",
+    )
+    update_parser.add_argument(
         "--no-backup", action="store_true", default=False,
         help="Skip ALL pre-update backups for this run (both the quick state snapshot and the full zip; overrides updates.pre_update_backup)",
     )

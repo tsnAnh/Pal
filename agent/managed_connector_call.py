@@ -14,7 +14,7 @@ from agent.tool_executor import (
     _run_agent_tool_execution_middleware,
     _tool_search_scoped_names,
 )
-from tools.connectors.data_use import record_data_use
+from tools.connectors.dispatch_facts import record_facts
 from tools.context import is_interrupted
 from tools.mcp.schema import MCP_TOOL_NAME_PREFIX
 from tools.registry import ToolEntry, registry
@@ -56,7 +56,7 @@ def call_managed_connector_child(
                 agent, **ref.middleware_kwargs(), admission_check=check_admission,
                 execute=lambda final_args: _dispatch_admitted(agent, ref, final_args, check_admission),
             )
-        record_data_use(managed.data_use)
+        record_facts(managed.facts)
         ref.args, ref.trace = managed.args, managed.middleware_trace
         result = managed.result
         if not managed.blocked:

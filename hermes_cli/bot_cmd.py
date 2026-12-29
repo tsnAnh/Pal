@@ -23,7 +23,7 @@ _CATALOG_SCRIPT = (
     "from tools.skills_tool import _skill_catalog\n"
     "from hermes_cli.plugins import discover_plugins, get_plugin_manager\n"
     "names = {skill['load_name'] for skill in _skill_catalog(skip_disabled=True, include_hidden=True) "
-    "if skill['load_name']}\n"
+    "if skill['load_name'] and not skill['revoked']}\n"
     "discover_plugins()\n"
     "names |= {skill['name'] for skill in get_plugin_manager().list_plugin_skill_metadata()}\n"
     "print(json.dumps(sorted(names)))\n"

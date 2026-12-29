@@ -7,7 +7,7 @@ web_server — reached via the late-binding seam so tests that mutate
 
 import asyncio
 import hashlib
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import re
 import secrets
 import threading
@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
+from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
 from hermes_cli.shared_catalog_connectors import owner_write_scope
 from hermes_cli.oauth_callback_page import CALLBACK_SECURITY_HEADERS, render_oauth_callback_page
 from hermes_cli.web_deps import late
@@ -26,6 +27,7 @@ from hermes_cli.web_routers._common import (
     _profile_cli_args, _profile_scope, _spawn_hermes_action, config_write_allowed_or_409, config_write_scope,
     env_write_allowed_or_409, http_failure, log as _log, scoped_to_thread,
 )
+from hermes_cli.web_routers.save_gate import SAVE_GATE
 
 router = APIRouter()
 
@@ -125,22 +127,25 @@ async def add_mcp_server(body: MCPServerCreate, profile: Optional[str] = None):
         # _save_mcp_server does its own load→mutate→save; the duplicate-name
         # check sits under the same lock span so a concurrent add can't slip
         # between check and save.
-        with config_write_scope(body.profile or profile), owner_write_scope(name):
-            config_write_allowed_or_409(f"add MCP server {name}")
-            config_servers = _get_mcp_servers()
-            from tui_gateway.mcp_rpc_helpers import server_configs_with_sources
+        from tui_gateway.mcp_rpc_helpers import server_configs_with_sources
 
-            servers, plugins = server_configs_with_sources(config_servers)
-            if plugin := plugins.get(name):
-                raise HTTPException(
-                    status_code=409, detail=f"Server '{name}' is provided by plugin '{plugin}' and cannot be modified",
-                )
-            if name in servers:
-                raise HTTPException(status_code=409, detail=f"Server '{name}' already exists")
-            if bearer_token is not None:
-                env_write_allowed_or_409(_env_key_for_server(name), "set")
-                server_config["headers"] = _save_bearer_auth_token(name, bearer_token)
-            return _save_mcp_server(name, server_config)
+        with _profile_scope(body.profile or profile), owner_write_scope(name):
+            config_write_allowed_or_409(f"add MCP server {name}")
+            server_configs_with_sources({})  # a first plugin load can be slow: not while reads wait
+            # A bearer token is two writes: .env, then the server that refers to it.
+            with (SAVE_GATE.save() if bearer_token is not None else nullcontext()), CONFIG_MUTATION_LOCK:
+                servers, plugins = server_configs_with_sources(_get_mcp_servers())
+                if plugin := plugins.get(name):
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Server '{name}' is provided by plugin '{plugin}' and cannot be modified",
+                    )
+                if name in servers:
+                    raise HTTPException(status_code=409, detail=f"Server '{name}' already exists")
+                if bearer_token is not None:
+                    env_write_allowed_or_409(_env_key_for_server(name), "set")
+                    server_config["headers"] = _save_bearer_auth_token(name, bearer_token)
+                return _save_mcp_server(name, server_config)
 
     def _run():
         saved = _save()

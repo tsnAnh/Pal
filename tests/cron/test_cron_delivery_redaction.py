@@ -60,7 +60,8 @@ def _deliver_bot_chat(job: dict, content: str) -> str:
 
     captured = {}
 
-    def _fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None):
+    def _fake_deliver(home, owner, message, *, delivery_id, notification_category="result", cron_delivery=None,
+                      presentation=None):
         captured["admitted"] = (message, cron_delivery["name"], cron_delivery["text"])
         return {"status": "settled", "message": message, "delivery_id": delivery_id}
 

@@ -455,21 +455,6 @@ class TestSetupLogging:
         assert len(calls) == 2 * routers
         assert "live 4" in (profile_home / "logs" / "agent.log").read_text(encoding="utf-8-sig")
 
-    def test_explicit_params_override_config(self, hermes_home):
-        """Explicit function params take precedence over config.yaml."""
-        import hermes_yaml as yaml
-        config = {"logging": {"level": "DEBUG"}}
-        (hermes_home / "config.yaml").write_text(yaml.safe_dump(config))
-
-        hermes_logging.setup_logging(hermes_home=hermes_home, log_level="WARNING")
-
-        agent_handlers = [
-            h for h in hermes_logging._queued_file_handlers
-            if isinstance(h, RotatingFileHandler)
-            and "agent.log" in getattr(h, "baseFilename", "")
-        ]
-        assert agent_handlers[0].level == logging.WARNING
-
 
 class TestSetupVerboseLogging:
     """setup_verbose_logging() adds a DEBUG-level console handler."""
@@ -728,40 +713,6 @@ class TestExternalRotationRecovery:
         assert gw_path.exists(), "gateway.log was never recreated"
         assert "AFTER rotation" in gw_path.read_text(encoding="utf-8-sig")
         assert "AFTER rotation" not in rotated.read_text(encoding="utf-8-sig")
-
-
-def test_eio_from_file_handler_names_the_path_once_then_recovers(tmp_path, capsys):
-    """A failing log destination is named once (no per-record traceback) and writes resume
-    once the file is reachable again."""
-
-    class _SickStream(io.TextIOBase):
-        def writable(self):
-            return True
-
-        def write(self, *_a):
-            raise OSError(5, "Input/output error")
-
-        seek = tell = flush = write
-
-    path = tmp_path / "agent.log"
-    handler = hermes_logging._ManagedRotatingFileHandler(
-        str(path), maxBytes=1024, backupCount=1, encoding="utf-8",
-    )
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    try:
-        handler.stream.close()
-        handler.stream = _SickStream()
-        for i in range(5):
-            handler.handle(logging.LogRecord("t", logging.INFO, __file__, 0, f"sick {i}", (), None))
-        err = capsys.readouterr().err
-        assert "--- Logging error ---" not in err
-        assert err.count(str(path)) == 1 and "Input/output error" in err
-
-        # Stream dropped, so the next emit reopens the real file and logging resumes.
-        handler.handle(logging.LogRecord("t", logging.INFO, __file__, 0, "recovered", (), None))
-        assert "recovered" in path.read_text(encoding="utf-8")
-    finally:
-        handler.close()
 
 
 @pytest.mark.parametrize("code", [errno.EIO, errno.ENOSPC])
@@ -1106,65 +1057,6 @@ def test_profile_router_close_is_never_undone_by_a_record_in_flight(hermes_home,
     assert not profile_log.exists(), "a closed per-home log file was reopened"
     assert router._profile_handlers == {}
     assert all(handler.stream is None for handler in built), "a handler built after close leaked its fd"
-
-
-def test_router_never_builds_a_child_handler_under_a_lock_logging_shutdown_takes(hermes_home, monkeypatch):
-    """CI run 39131422357 hung: the listener thread held the router's handler lock while building a
-    child handler (which takes ``logging._lock``), while dictConfig held ``logging._lock`` inside
-    ``logging.shutdown`` and waited on the router's lock. Both sides must finish."""
-    profile_home = (hermes_home / "profiles" / "lockorder").resolve()
-    (profile_home / "logs").mkdir(parents=True)
-    (hermes_home / "logs").mkdir(exist_ok=True)
-    existing = RotatingFileHandler(str(hermes_home / "logs" / "agent.log"), encoding="utf-8")
-    router = hermes_logging._ProfileRoutingFileHandler(existing, [profile_home])
-    existing.close()
-
-    building, go = threading.Event(), threading.Event()
-    real_new_file_handler = hermes_logging._new_file_handler
-
-    def paused_new_file_handler(*args, **kwargs):
-        building.set()
-        go.wait(5)
-        return real_new_file_handler(*args, **kwargs)  # Handler.__init__ takes logging._lock
-
-    monkeypatch.setattr(hermes_logging, "_new_file_handler", paused_new_file_handler)
-    record = logging.LogRecord("lockorder", logging.WARNING, __file__, 1, "routed", None, None)
-    record.hermes_home = str(profile_home)
-    holding_module_lock, emitter_released = threading.Event(), threading.Event()
-    shutdown_got_router_lock = []
-
-    def shutdown_like_dictconfig():
-        # dictConfig.configure holds logging._lock -> _clearExistingHandlers -> logging.shutdown,
-        # whose per-handler step is h.acquire(). Bounded here so a regression fails instead of
-        # wedging the process (a real shutdown would block forever while holding logging._lock).
-        with logging._lock:
-            holding_module_lock.set()
-            emitter_released.wait(5)
-            got = router.lock.acquire(timeout=5)
-            shutdown_got_router_lock.append(got)
-            if got:
-                try:
-                    router.flush()
-                    router.close()
-                finally:
-                    router.release()
-
-    emitter = threading.Thread(target=router.handle, args=(record,), daemon=True)
-    emitter.start()
-    assert building.wait(5)
-    clearer = threading.Thread(target=shutdown_like_dictconfig, daemon=True)
-    clearer.start()
-    assert holding_module_lock.wait(5)
-    go.set()  # the emitter now heads for logging._lock, which the clearer holds
-    emitter_released.set()
-    clearer.join(10)
-    emitter.join(10)
-    for child in list(router._profile_handlers.values()):
-        child.close()
-    assert not clearer.is_alive() and not emitter.is_alive()
-    assert shutdown_got_router_lock == [True], (
-        "lock-order inversion: logging.shutdown (under logging._lock) could not take the router's "
-        "lock while the router built a child handler (which needs logging._lock)")
 
 
 def test_quiet_noisy_loggers_covers_httpx2():

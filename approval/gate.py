@@ -50,6 +50,7 @@ from tools.mcp_action_gate import approver_present
 from tools.skill_provenance import is_background_review
 
 if TYPE_CHECKING:
+    from tools.connectors.effects import Effect
     from tools.send_rules import SendRuleCandidate
 
 logger = logging.getLogger(__name__)
@@ -186,10 +187,25 @@ def register_gateway_settle(session_key: str, request_id: str, settle) -> bool:
         return True
 
 
-def ack_gateway_approval(session_key: str, request_id: str) -> bool:
-    """A client's receipt of one approval request: True while that request is still pending."""
+def observe_gateway_settle(session_key: str, request_id: str, observer) -> bool:
+    """Observe a pending approval without replacing its existing settle hook."""
+    with _lock:
+        entry = _entry_for_request(session_key, request_id)
+        if entry is None:
+            return False
+        entry.observers.append(observer)
+        return True
+
+
+def has_pending_request(session_key: str, request_id: Optional[str]) -> bool:
+    """True while the request with this id is still waiting for an answer in *session_key*."""
     with _lock:
         return _entry_for_request(session_key, request_id) is not None
+
+
+def ack_gateway_approval(session_key: str, request_id: str) -> bool:
+    """A client's receipt of one approval request: True while that request is still pending."""
+    return has_pending_request(session_key, request_id)
 
 
 def has_blocking_approval(session_key: str) -> bool:
@@ -551,8 +567,11 @@ def _with_edit(spec: _GateSpec, decision: dict, result: dict) -> dict:
 
 def _human_decision(spec: _GateSpec, *, command: str, description: str, pattern_key: str,
                     session_key: str, approval_callback, is_cli: bool, is_gateway: bool, is_ask: bool,
-                    extra_data: dict | None = None, rule: "SendRuleCandidate | None" = None) -> dict:
-    """Ask the owner and turn the answer into the gate result. Consent is once or deny."""
+                    extra_data: dict | None = None, rule: "SendRuleCandidate | None" = None,
+                    effect: "Effect | None" = None) -> dict:
+    """Ask the owner and turn the answer into the gate result. Consent is once or deny. ``effect`` is what a
+    connector call will do, read from its arguments: the card shows it, and an answer that lands after the
+    account the card named changed grants nothing and saves no rule."""
     from agent.redact import redact_approval_display
 
     def deny(template: str, outcome: str, **fmt) -> dict:
@@ -571,6 +590,8 @@ def _human_decision(spec: _GateSpec, *, command: str, description: str, pattern_
                            choice, pattern_key, session_key)
             return _denied(_UNRECOGNIZED_ANSWER, pattern_key=pattern_key,
                            description=description, outcome="unrecognized_answer", noun=spec.noun)
+        if effect is not None and (stale := effect.stale_answer()):
+            return _denied(stale, pattern_key=pattern_key, description=description, outcome="blocked", noun=spec.noun)
         return _approved()
 
     # Gateway/async approval: block the agent thread until the owner answers, mirroring the CLI's synchronous
@@ -583,8 +604,11 @@ def _human_decision(spec: _GateSpec, *, command: str, description: str, pattern_
                 "pattern_keys": [pattern_key], "description": redact_approval_display(description),
                 "choices": SEND_RULE_CHOICES if rule else GATEWAY_CHOICES, **(extra_data or {}),
             }
+            if effect is not None:
+                data["effect"] = effect.redacted_wire()
             decision = _await_gateway_decision(session_key, notify_cb, data, surface="gateway",
-                                              identity=f"{pattern_key}\n{description}\n{command}")
+                                              identity=f"{pattern_key}\n{description}\n{command}"
+                                                       + (effect.decision_scope() if effect is not None else ""))
             if decision.get("notify_failed"):
                 return _denied(spec.notify_failed, pattern_key=pattern_key,
                                description=description, outcome="notify_failed", noun=spec.noun)
@@ -677,7 +701,8 @@ def _presence(approval_callback=None) -> tuple:
 
 def request_draft_approval(*, text: str, description: str, pattern_key: str, draft: dict,
                            details: list[dict] | None = None, approval_callback=None, subject: str = "",
-                           attachments: tuple[str, ...] = (), rule: "SendRuleCandidate | None" = None) -> dict:
+                           attachments: tuple[str, ...] = (), rule: "SendRuleCandidate | None" = None,
+                           effect: "Effect | None" = None) -> dict:
     from tools import approval_card_text
     from tools.details_bubble import post_details
     approval_callback, is_cli, is_gateway, is_ask = _presence(approval_callback)
@@ -688,7 +713,7 @@ def request_draft_approval(*, text: str, description: str, pattern_key: str, dra
         _DRAFT_GATE, command=text, description=description, pattern_key=pattern_key,
         session_key=get_current_session_key(), approval_callback=approval_callback,
         is_cli=is_cli, is_gateway=is_gateway, is_ask=is_ask,
-        extra_data={"draft": draft, "details": details or [], **card}, rule=rule,
+        extra_data={"draft": draft, "details": details or [], **card}, rule=rule, effect=effect,
     )
 
 
@@ -808,10 +833,22 @@ _EXECUTE_CODE_DESCRIPTION = (
     "execute_code script execution. The script can spawn subprocesses or "
     "mutate files without passing through terminal command checks."
 )
+_CODE_DESCRIPTIONS = {
+    "execute_code": _EXECUTE_CODE_DESCRIPTION,
+    "browser_exec": (
+        "browser_exec script execution. The script runs as Python on this host (never inside the terminal sandbox) "
+        "and can spawn subprocesses or mutate files without passing through terminal command checks."),
+}
 
 
-def check_execute_code_guard(code: str, env_type: str, has_host_access: bool = False) -> dict:
+def check_execute_code_guard(code: str | Callable[[], str], env_type: str, has_host_access: bool = False,
+                             tool: str = "execute_code") -> dict:
     """Check an execute_code script before its child process is spawned.
+
+    ``tool="browser_exec"`` applies the same gate to browser_exec's harness script, which runs on this host
+    whatever the terminal backend (pass ``env_type="local"``), under its own key. ``code`` may be a callable
+    that builds the text to check (browser_exec's code plus the workspace files its harness loads); it may
+    raise to refuse the call (#157913).
 
     The script can call ``subprocess``/``os.system``/``ctypes`` directly, none of which pass
     through ``terminal()`` / ``DANGEROUS_PATTERNS``. It runs unless it creates a bot or profile outside
@@ -822,7 +859,7 @@ def check_execute_code_guard(code: str, env_type: str, has_host_access: bool = F
     # Isolated backends already sandbox the child.
     if _should_skip_container_guards(env_type, has_host_access=has_host_access):
         return _approved()
-    refusal = _profile_creation_refusal(code, is_code=True)
+    refusal = _profile_creation_refusal(code if isinstance(code, str) else code(), is_code=True)
     if refusal is not None:
         return refusal
     if _auto_approving_turn():
@@ -830,8 +867,8 @@ def check_execute_code_guard(code: str, env_type: str, has_host_access: bool = F
     _, denial = _unattended_scan()
     if denial is not None:
         return _denied(
-            "BLOCKED: execute_code runs arbitrary local Python (including "
+            f"BLOCKED: {tool} runs arbitrary local Python (including "
             "subprocess calls that bypass shell-string checks). " + denial.exec_tail,
-            pattern_key="execute_code", description=_EXECUTE_CODE_DESCRIPTION, outcome="blocked", noun="code",
+            pattern_key=tool, description=_CODE_DESCRIPTIONS[tool], outcome="blocked", noun="code",
         )
     return _approved()

@@ -15,7 +15,6 @@
   "tests/hermes_cli/test_service_manager.py": 1,
   "tests/hermes_cli/test_shared_metrics_install_run.py": 2,
   "tests/hermes_cli/test_shared_metrics_update_stop_reasons.py": 1,
-  "tests/hermes_cli/test_signal_handler_kanban_worker.py": 1,
   "tests/hermes_cli/test_sqlite_safe_read_finalizer.py": 1,
   "tests/hermes_cli/test_termios_drift_heal.py": 1,
   "tests/hermes_cli/test_uninstall_full_wipe_sweep.py": 3,
@@ -27,7 +26,7 @@
   "tests/hermes_cli/test_update_pause_record.py": 1,
   "tests/hermes_cli/test_update_pause_recover_backoff.py": 1,
   "tests/hermes_cli/test_update_pause_stop_evidence.py": 1,
-  "tests/hermes_cli/test_update_stale_dashboard.py": 9,
+  "tests/hermes_cli/test_update_stale_dashboard.py": 8,
   "tests/hermes_cli/test_update_wedged_gateway.py": 1,
   "tests/hermes_cli/test_update_zip_two_phase.py": 2,
   "tests/hermes_cli/test_worktree_lock_old_git.py": 1,
@@ -51,6 +50,5 @@
   "tests/tui_gateway/test_owner_photo_rpc.py": 1,
   "tests/tui_gateway/test_serve_exit_flush.py": 1,
   "tests/utils/test_atomic_replace_symlinks.py": 4,
-  "tests/utils/test_utils_atomic_roundtrip_yaml_save.py": 1,
   "tests/verify/test_environment_and_runner.py": 1
 }

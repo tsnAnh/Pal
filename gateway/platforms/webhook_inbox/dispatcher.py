@@ -37,7 +37,7 @@ class _Lane:
 class CronEventDispatcher:
     """Driven from the event loop only. ``scope`` enters a profile's runtime scope, ``gate`` answers for a profile, and
     ``served`` lists the profiles this process serves (None is the launch profile), and ``awaited`` says that a coalesce
-    window of the job is open, whose end will kick it."""
+    or batch window of the job is open, whose end will kick it."""
 
     busy_retry_seconds = 20.0
     unavailable_retry_seconds = 60.0
@@ -84,6 +84,9 @@ class CronEventDispatcher:
             job_ref, busy_retry_seconds=self.busy_retry_seconds,
             unavailable_retry_seconds=self.unavailable_retry_seconds))
         lane.task = asyncio.create_task(self._drain(lane))
+
+    def running(self, profile: Profile, job_ref: str) -> bool:
+        return (profile, job_ref) in self._lanes
 
     @property
     def idle(self) -> bool:

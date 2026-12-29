@@ -147,7 +147,7 @@ async def test_control_socket_dispatches_cancel_update_pause_and_only_if_drainin
         assert paused.get("pausing") is True
         assert runner._restart_requested is True
 
-        # A1: cancel-update-pause must dispatch cleanly through GatewayControlServer (0-arg handler).
+        # A1: cancel-update-pause must dispatch cleanly through GatewayControlServer without params.
         cancelled = await asyncio.to_thread(cancel_gateway_update_pause, tmp_path, timeout=3.0)
         assert isinstance(cancelled, dict)
         assert cancelled.get("cancelled") is True

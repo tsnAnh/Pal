@@ -1278,6 +1278,10 @@ def write_appinstaller(out: Path, *, identity: str, publisher: str, version: str
     ET.ElementTree(descriptor).write(out, encoding="utf-8", xml_declaration=True)
 
 
+def _windows_feed_directory(channel: str, *, light: bool) -> str:
+    return f"releases/win32/{'light/' if light else ''}{channel}"
+
+
 def publish_canary_appinstaller(root: Path, *, tag: str, variant: str, bundle: Path,
                                identity: str, publisher: str, version: str, public_base: str) -> None:
     """Native SDK work is complete; verify its identity before writing a feed."""
@@ -1295,7 +1299,7 @@ def publish_canary_appinstaller(root: Path, *, tag: str, variant: str, bundle: P
     for attr, expected in (("Name", identity), ("Publisher", publisher), ("Version", version)):
         if native is None or native.get(attr) != expected:
             raise ValueError(f"Universal bundle {attr} does not match its expected identity")
-    directory = f"releases/win32/{'light/' if variant == 'light' else ''}canary"
+    directory = _windows_feed_directory("canary", light=variant == "light")
     base = public_base.rstrip("/")
     descriptor = root / "canary.appinstaller"
     write_appinstaller(descriptor, identity=identity, publisher=publisher, version=version,
@@ -1380,7 +1384,7 @@ def _check_stable_page_state(
 
     A page that already describes a newer stable release stays as it is; a canary page at this
     key fails closed. Feed order is checked before promotion, so a newer stable page can only come
-    from render-builds-table's `complete` step rendering a newer release while this older advance
+    from an earlier render-builds-table that rendered a newer release while this older advance
     was pending; refusing would wedge the sequencer, which advances oldest first."""
     from hermes_cli.update_channel import published_canary_timestamp
     from scripts.releases.downloads_page import recorded_build, supersedes
@@ -1462,7 +1466,8 @@ class StableDownloads:
     def prepare(cls, manifest: dict, public_base: str) -> StableDownloads:
         from scripts.releases import r2
         from scripts.releases.channels import R2ChannelStore
-        from scripts.releases.downloads_page import DEFAULT_REPO, render_channel_page_from_manifest
+        from scripts.releases.channel_page import render_channel_page_from_manifest
+        from scripts.releases.downloads_page import DEFAULT_REPO
 
         source_dmg_key, dmg_item = _stable_darwin_dmg_item(manifest, public_base)
         repo = os.environ.get("GITHUB_REPOSITORY") or DEFAULT_REPO

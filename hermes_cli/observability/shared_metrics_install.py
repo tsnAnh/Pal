@@ -18,7 +18,7 @@ from typing import Any
 from hermes_cli.config_backend import ConfigBackendUnavailable
 
 from . import shared_metrics_contract as contract
-from .shared_metrics_contract import _bucket, _norm
+from .shared_metrics_normalize import _bucket, _norm
 
 logger = logging.getLogger(__name__)
 

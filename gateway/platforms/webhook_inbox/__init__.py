@@ -3,7 +3,7 @@
 ``store``: the inbox of the active profile (``webhook_events`` in its ``state.db``), and the commit off the event loop.
 ``context``: the fenced run context that lists the claimed events.
 ``run``: claim, fire the job, then settle or release; one pass on a worker thread.
-``dispatcher``: when to run a pass: a settled coalesce window, a retry, a busy job, a gateway start.
+``dispatcher``: when to run a pass: a settled coalesce or batch window, a retry, a busy job, a gateway start.
 """
 
 from .dispatcher import CronEventDispatcher, Gate

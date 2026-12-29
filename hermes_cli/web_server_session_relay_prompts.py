@@ -31,7 +31,7 @@ _REQUEST_ID = "relay-prompt-"  # server requests minted here: relay-prompt-<prom
 _ANSWER_ID = "relay-answer-"  # the gateway respond calls sent for them
 _OPEN = {"approval.request": "approval", "clarify.request": "clarify"}
 _SETTLED = {"approval.settled", "clarify.settled"}
-_APPROVAL_FIELDS = ("command", "description", "choices", "timeout_s", "edit")
+_APPROVAL_FIELDS = ("command", "description", "choices", "timeout_s", "edit", "effect")
 
 
 def _frame(text: str) -> dict | None:
@@ -127,13 +127,13 @@ class OldPromptWire:
             return text, None
         if method == "clarify.lock" and str(params.get("request_id") or "").startswith(_REQUEST_ID):
             prompt_id = str(params["request_id"])[len(_REQUEST_ID):]
-            answer = self._respond(prompt_id, {"answer": params.get("answer")})
+            answer = self._respond(prompt_id, {"answer": _text(params.get("answer"))})
             reply = {"status": "ok", "remaining": []} if answer is not None else {"status": "expired"}
             return answer, _dump({"jsonrpc": "2.0", "id": rid, "result": reply})
         if method in {"approval.respond", "clarify.respond"} and "prompt_id" not in params:
             prompt = self._prompts.get(str(params.get("request_id") or ""))
             if prompt is not None:
-                answer = ({"choice": params.get("choice") or "deny"} if method == "approval.respond"
+                answer = ({"choice": str(params.get("choice") or "deny")} if method == "approval.respond"
                           else {"answer": _text(params.get("answer"))})
                 return _dump({**frame, "params": {
                     "session_id": prompt["session_id"], "execution_generation": prompt["execution_generation"],
@@ -147,9 +147,9 @@ class OldPromptWire:
             return None  # no handler / declined: the prompt stays open for other viewers, then times out
         prompt = self._prompts.get(prompt_id)
         if prompt is None or prompt["kind"] == "approval":
-            return self._respond(prompt_id, {"choice": result.get("choice") or "deny"})
+            return self._respond(prompt_id, {"choice": str(result.get("choice") or "deny")})
         answers = result.get("answers")
-        return self._respond(prompt_id, {"answer": answers.get(prompt_id) if isinstance(answers, dict) else None})
+        return self._respond(prompt_id, {"answer": _text(answers.get(prompt_id) if isinstance(answers, dict) else None)})
 
     def _respond(self, prompt_id: str, answer: dict) -> str | None:
         prompt = self._prompts.get(prompt_id)
@@ -157,10 +157,9 @@ class OldPromptWire:
             return None  # already settled, or answered once (a clarify.lock and then its closing response)
         self._asked.discard(prompt_id)
         method = "approval.respond" if prompt["kind"] == "approval" else "clarify.respond"
-        key, value = next(iter(answer.items()))
         return _dump({"jsonrpc": "2.0", "id": f"{_ANSWER_ID}{next(self._ids)}", "method": method, "params": {
             "session_id": prompt["session_id"], "execution_generation": prompt["execution_generation"],
-            "prompt_id": prompt_id, key: _text(value)}})
+            "prompt_id": prompt_id, **answer}})
 
 
 def _text(value: Any) -> str:

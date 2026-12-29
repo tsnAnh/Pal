@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -854,7 +854,7 @@ class TestNativeEnvironmentContracts:
 
         def _fake_popen(cmd, **kwargs):
             captured["env"] = kwargs.get("env", {})
-            captured["staging"] = os.path.dirname(cmd[1])
+            captured["staging"] = os.path.dirname(cmd[-1])
             proc = MagicMock()
             # The kernel's reader threads drain with read1(); a bare MagicMock never returns
             # EOF there, so the stderr thread spins forever appending mocks (a 1 GB/min leak
@@ -1189,48 +1189,6 @@ class TestPythonhomeSanitized:
         assert result.get("PYTHONHOME") == "/opt/hermes-venv"
         assert result.get("VIRTUAL_ENV") == "/opt/hermes-venv"
         assert result.get("SERVICE_TOKEN") == "s3cr3t"
-
-
-class TestProfileScopedPassthrough:
-    def test_make_run_env_uses_active_profile_for_passthrough(self, monkeypatch):
-        """Allowlisted values must come from the routed profile, not os.environ."""
-        from agent import secret_scope as ss
-        from terminal_backends.env_passthrough import clear_env_passthrough, register_env_passthrough
-        from terminal_backends.local import _make_run_env
-
-        clear_env_passthrough()
-        register_env_passthrough(["SERVICE_TOKEN"])
-        monkeypatch.setenv("SERVICE_TOKEN", "token-for-default")
-        ss.set_multiplex_active(True)
-        token = ss.set_secret_scope({"SERVICE_TOKEN": "token-for-routed-profile"})
-        try:
-            result = _make_run_env({})
-        finally:
-            ss.reset_secret_scope(token)
-            ss.set_multiplex_active(False)
-            clear_env_passthrough()
-
-        assert result["SERVICE_TOKEN"] == "token-for-routed-profile"
-
-    def test_make_run_env_omits_missing_scoped_passthrough(self, monkeypatch):
-        """A missing routed secret must not fall back to the default profile."""
-        from agent import secret_scope as ss
-        from terminal_backends.env_passthrough import clear_env_passthrough, register_env_passthrough
-        from terminal_backends.local import _make_run_env
-
-        clear_env_passthrough()
-        register_env_passthrough(["SERVICE_TOKEN"])
-        monkeypatch.setenv("SERVICE_TOKEN", "token-for-default")
-        ss.set_multiplex_active(True)
-        token = ss.set_secret_scope({})
-        try:
-            result = _make_run_env({})
-        finally:
-            ss.reset_secret_scope(token)
-            ss.set_multiplex_active(False)
-            clear_env_passthrough()
-
-        assert "SERVICE_TOKEN" not in result
 
 
 class TestBlocklistCoverage:

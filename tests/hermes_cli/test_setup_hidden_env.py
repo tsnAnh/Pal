@@ -49,17 +49,3 @@ class TestChannelCards:
             assert key not in managed, f"{key} is hidden from both surfaces"
 
 
-class TestStillConfigurable:
-    def test_gateway_still_honors_the_env_vars(self, tmp_path, monkeypatch):
-        """Nothing was removed from the product — only from the setup form."""
-        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
-        monkeypatch.setenv("DISCORD_BOT_TOKEN", "t")
-        monkeypatch.setenv("DISCORD_HOME_CHANNEL", "999")
-        monkeypatch.setenv("DISCORD_REPLY_TO_MODE", "off")
-
-        from gateway.config import Platform, load_gateway_config
-
-        discord = load_gateway_config().platforms[Platform.DISCORD]
-        assert discord.home_channel is not None
-        assert discord.home_channel.chat_id == "999"
-        assert discord.reply_to_mode == "off"

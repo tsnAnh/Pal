@@ -80,6 +80,7 @@ async def test_a_queued_followup_stores_the_reference_too(runner):
     assert BODY in model_text
 
     runner._MAX_INTERRUPT_DEPTH = 8
+    runner._is_session_run_current = MagicMock(return_value=True)
     runner._run_agent = AsyncMock(return_value={"final_response": "done", "messages": []})
     runner._run_agent_deliver_first_response = AsyncMock()
     runner._is_goal_continuation_event = MagicMock(return_value=False)

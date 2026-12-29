@@ -7,9 +7,10 @@ instead of comparing words.
 """
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from agent.context_compressor import _DB_PERSISTED_MARKER
+from session_rules.turns import message_uid_or_none
 
 
 def committed_row_id(message: Any) -> int | None:
@@ -23,9 +24,16 @@ def _add_uid(receipt: dict, key: str, message: dict) -> None:
         receipt[key] = uid
 
 
+def _final_row_id(last: dict, raw: Any, status: str) -> int | None:
+    # Equality only verifies the structurally selected final row's body: it never selects an identity.
+    is_reply = (status == "complete" and last.get("role") == "assistant" and not last.get("tool_calls")
+                and last.get("content") == raw)
+    return committed_row_id(last) if is_reply else None
+
+
 def persisted_turn_receipt(
     messages: Any, start: Any, history: list, raw: Any, status: str, *,
-    compression_unchanged: bool, prefix_row_matches: Callable[[Any, Any], bool],
+    compression_unchanged: bool, prefix_row_matches: Callable[[Any, Any], bool], turn_uids: Collection[str] = (),
 ) -> dict | None:
     """Report committed row addresses, never a text/timestamp search for a matching turn.
 
@@ -34,7 +42,23 @@ def persisted_turn_receipt(
     entire streamed turn. Full coverage additionally requires the unchanged pre-turn prefix
     (``prefix_row_matches(history_row, turn_row)`` for every row before ``start``), no compaction
     and no redirected user boundary.
+
+    ``start`` is -1 when a compaction summarized the opening row away (a long turn a
+    background completion woke). The turn's output rows are then named by ``turn_uids``, the
+    ``message_uid`` of every row it produced; without them a client has no address for the reply
+    it streamed and re-draws it below newer turns.
     """
+    if start == -1 and isinstance(messages, list):
+        tail = [m for m in messages if isinstance(m, dict) and m.get("role") != "user" and message_uid_or_none(m) in turn_uids]
+        row_ids = [rid for message in tail if (rid := committed_row_id(message)) is not None]
+        if not row_ids:
+            return None
+        final_id = _final_row_id(tail[-1], raw, status)
+        receipt: dict = {"row_ids": row_ids, "complete": False}
+        if final_id is not None:
+            receipt["final_assistant_row_id"] = final_id
+            _add_uid(receipt, "final_assistant_message_uid", tail[-1])
+        return receipt
     if (not isinstance(messages, list) or type(start) is not int or not 0 <= start < len(messages)
             or not isinstance(messages[start], dict) or messages[start].get("role") != "user"):
         return None
@@ -46,7 +70,7 @@ def persisted_turn_receipt(
     row_ids = [rid for message in tail if (rid := committed_row_id(message)) is not None]
     if not row_ids:
         return None
-    receipt: dict = {"row_ids": row_ids, "complete": False}
+    receipt = {"row_ids": row_ids, "complete": False}
     if (user_row_id := committed_row_id(tail[0])) is not None:
         receipt["user_row_id"] = user_row_id
         _add_uid(receipt, "user_message_uid", tail[0])
@@ -57,12 +81,9 @@ def persisted_turn_receipt(
     user_row_ids = [committed_row_id(message) for message in users]
     if users and None not in user_row_ids:
         receipt["user_row_ids"] = user_row_ids
-    last = tail[-1]
-    # Equality only verifies the structurally selected final row's body: it never selects an identity.
-    if (status == "complete" and last.get("role") == "assistant" and not last.get("tool_calls")
-            and last.get("content") == raw and (final_id := committed_row_id(last)) is not None):
+    if (final_id := _final_row_id(tail[-1], raw, status)) is not None:
         receipt["final_assistant_row_id"] = final_id
-        _add_uid(receipt, "final_assistant_message_uid", last)
+        _add_uid(receipt, "final_assistant_message_uid", tail[-1])
     prefix_unchanged = start == len(history) and all(
         prefix_row_matches(before, after) for before, after in zip(history, messages[:start]))
     receipt["complete"] = bool(

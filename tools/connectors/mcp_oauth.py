@@ -67,14 +67,15 @@ def probe_with_rollback(
         tools = _probe_single_server(
             server_name, cfg, connect_timeout=login_connect_timeout(cfg), details=details)
         if not _oauth_tokens_present(server_name):
-            details["initialized"] = False
             raise _OAuthFlowError(
                 "The server responded, but no OAuth token was obtained — "
                 "this provider may require a manually-registered OAuth client.",
                 failure_class="auth_required",
             )
     except Exception as exc:
-        if not details.get("initialized"):
+        # ``initialize`` answering is an authorization only when a token landed: a server that
+        # takes a static header, or no credential at all, answers it without one.
+        if not details.get("initialized") or not _oauth_tokens_present(server_name):
             undo()
             raise
         tools, discovery_error = [], exception_message(exc)
@@ -449,6 +450,8 @@ def start(
     from hermes_cli.mcp_config import _oauth_tokens_present
     if signs_in_on_owner_app(cfg) and not _oauth_tokens_present(server_name):
         raise RuntimeError(f"'{server_name}' signs in on your own computer, not on this host. Sign in from the Pal app on your phone, tablet or Mac.")
+    if cfg.get("headers") and cfg.get("auth") != "oauth":
+        raise RuntimeError(f"'{server_name}' uses header/API-key auth, not OAuth")
     cfg["auth"] = "oauth"
     with owner_write_scope(server_name):
         hermes_home = str(get_hermes_home().expanduser().resolve(strict=False))

@@ -26,8 +26,9 @@ _SUMMARY_MARK = "summarization agent"
 class SlowSummary:
     """The fake summary call: it answers only when released, or fails when told to."""
 
-    def __init__(self, chat, *, fails=False):
+    def __init__(self, chat, *, fails=False, held_calls=None):
         self.release, self.asked, self.fails = threading.Event(), [], fails
+        self.held_calls = held_calls
         chat.model.set_aux_responder(self)
 
     def __call__(self, record):
@@ -35,7 +36,8 @@ class SlowSummary:
         if _SUMMARY_MARK not in wire:
             return Text("title")
         self.asked.append(wire)
-        self.release.wait(60)
+        if self.held_calls is None or len(self.asked) <= self.held_calls:
+            self.release.wait(60)
         return Error(500) if self.fails else Text("## Active Task\nSUMMARY OF EARLIER TURNS")
 
     async def started(self, chat):
@@ -299,6 +301,82 @@ async def test_a_message_during_overflow_compression_is_answered_at_once(monkeyp
         await chat.reply("report: alpha finished")
         await chat.quiet()
         assert chat.replies == ["re: how are you", "report: alpha finished"]
+
+
+def _overflows_once(then):
+    refused = []
+
+    def respond(asked, since):
+        if not refused:
+            refused.append(True)
+            return Error(400, "This model's maximum context length is 64000 tokens. "
+                              "However, your messages resulted in 70000 tokens.")
+        return then(asked, since)
+    return respond
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", CHATS)
+async def test_tool_rounds_beside_a_held_summary_leave_overflow_recovery_its_attempts(monkeypatch, tmp_path, platform):
+    async with _chat(monkeypatch, tmp_path, platform) as chat:
+        summary = SlowSummary(chat, held_calls=2)
+        await _filled(chat)
+        _work_survives_compaction(chat, "alpha")
+        chat.script["work alpha"] = _overflows_once(chat.script["work alpha"])
+        rounds, overflowed = [], []
+        refuse = _overflows_once(lambda asked, since: Text("beta finished"))
+
+        def overflow(asked, since):
+            overflowed.append(True)
+            return refuse(asked, since)
+
+        def beta(asked, since):
+            if len(rounds) < 4:
+                rounds.append(True)
+                return ToolCall("terminal", {"command": f"echo round-{len(rounds)}", "timeout": 30})
+            return overflow(asked, since)
+
+        chat.script["work beta"] = beta
+        chat.model.prompt_tokens_fn = lambda body: (
+            100_000 if "round-" in str(body["messages"]) and len(rounds) <= 4 and not overflowed else 100)
+        chat.finish("alpha")
+        await chat.say("work alpha")
+        await summary.started(chat)
+        try:
+            await chat.say("work beta")
+            await chat.reply("beta finished")
+        finally:
+            summary.release.set()
+        await chat.reply("report: alpha finished")
+        await chat.quiet()
+        assert len(summary.asked) > 2
+        assert chat.replies[-2:] == ["beta finished", "report: alpha finished"]
+        assert not [text for text in chat.replies if "reset" in text.lower() or "too long" in text.lower()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform", CHATS)
+async def test_the_chat_compresses_again_once_the_moved_turns_summary_is_in(monkeypatch, tmp_path, platform):
+    async with _chat(monkeypatch, tmp_path, platform) as chat:
+        summary = SlowSummary(chat, held_calls=1)
+        await _filled(chat)
+        _work_survives_compaction(chat, "alpha")
+        chat.script["work alpha"] = _overflows_once(chat.script["work alpha"])
+        await chat.say("work alpha")
+        await summary.started(chat)
+        _pressure(chat, "how are you")
+        try:
+            await _answered_within_two_seconds(chat)
+        finally:
+            summary.release.set()
+        await chat.working("alpha")
+        await chat.idle()
+        before = len(summary.asked)
+        await chat.say("and you")
+        await chat.reply("re: and you")
+        assert len(summary.asked) > before and chat.moved()
+        chat.finish("alpha")
+        await chat.reply("report: alpha finished")
 
 
 @pytest.mark.asyncio

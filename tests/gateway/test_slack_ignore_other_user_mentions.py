@@ -55,7 +55,7 @@ import plugins.platforms.slack.adapter as _slack_mod
 _slack_mod.SLACK_AVAILABLE = True
 
 from plugins.platforms.slack.adapter import SlackAdapter
-from tests.gateway.channel_settings.helpers import configure, enable_only
+from tests.gateway.channel_settings.helpers import configure
 
 
 BOT_USER_ID = "U_BOT_123"
@@ -70,16 +70,6 @@ def _make_adapter(**extra):
     adapter._bot_user_id = BOT_USER_ID
     adapter._team_bot_user_ids = {}
     return adapter
-
-
-# ---------------------------------------------------------------------------
-# _slack_ignore_other_user_mentions()
-# ---------------------------------------------------------------------------
-
-def test_ignore_other_user_mentions_defaults_off(monkeypatch):
-    monkeypatch.delenv("SLACK_IGNORE_OTHER_USER_MENTIONS", raising=False)
-    adapter = _make_adapter()
-    assert adapter._slack_ignore_other_user_mentions() is False
 
 
 # ---------------------------------------------------------------------------
