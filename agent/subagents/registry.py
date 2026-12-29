@@ -307,6 +307,7 @@ def _waiting_in_line(parent_agent: Any) -> dict[str, tuple[str, dict[str, Any]]]
     return found
 
 def _list_payload(parent_agent: Any) -> dict[str, Any]:
+    from agent.subagents.browser_turn import waits_for_browser  # health: allow PLC0415 -- it imports ancestors from here
     with _active_subagents_lock:
         records = list(_active_subagents.values())
     entries = []
@@ -323,6 +324,7 @@ def _list_payload(parent_agent: Any) -> dict[str, Any]:
             "running_seconds": round(time.time() - started, 1) if isinstance(started, (int, float)) else None,
             "accepting_steer": bool(r.get("accepting_steer", False)),
             "live_transcript": getattr(r.get("agent"), "_live_transcript_path", None),
+            **({"waiting_for": "browser"} if waits_for_browser(r.get("agent")) else {}),
         })
     entries += [entry for _, entry in _waiting_in_line(parent_agent).values()]
     from agent.subagents.auto_resume import waiting_entries

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from hermes_cli.observability.shared_metrics_loop import begin_delegation_run, finish_delegation_unit
 from agent.subagents.background import _new_delegation_id, record_unit_child
+from agent.subagents.browser_turn import release_browser
 from agent.subagents.child_run import _attach_child, _detach_child, _fabricated_entry, _signal_child_stop
 from agent.subagents.config import _get_max_running_jobs
 from agent.subagents.progress import (
@@ -29,30 +30,10 @@ from hermes_constants import hermes_home_key
 
 logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
 
-_BROWSER_LOCKS: dict[str, threading.Lock] = {}
-_BROWSER_LOCKS_GUARD = threading.Lock()
-_BROWSER_POLL_S = 0.1
-
 
 def _uses_browser(child: Any) -> bool:
     names = getattr(child, "valid_tool_names", None)
     return isinstance(names, (set, frozenset)) and any(str(n).startswith("browser_") for n in names)
-
-
-def _browser_lock(profile_key: str) -> threading.Lock:
-    with _BROWSER_LOCKS_GUARD:
-        return _BROWSER_LOCKS.setdefault(profile_key, threading.Lock())
-
-
-def _acquire_unless_stopped(lock: threading.Lock, child: Any) -> bool:
-    """Take ``lock``, polling so a child stopped while it waits (a parent interrupt signals its children) gives up."""
-    while getattr(child, "_interrupt_requested", False) is not True:
-        if lock.acquire(timeout=_BROWSER_POLL_S):
-            if getattr(child, "_interrupt_requested", False) is True:
-                lock.release()
-                return False
-            return True
-    return False
 
 
 @dataclass
@@ -98,19 +79,16 @@ class _Batch:
         }
 
     def run_child(self, i: int, task: dict[str, Any], child: Any) -> dict[str, Any]:
-        """Run one child. A bot has one desktop, so children with browser tools take their profile's lock first."""
+        """Run one child. A bot has one desktop, so a child with browser tools takes turns on it (``browser_turn``)."""
         if not _uses_browser(child):
             return self._run_child(i, task, child)
         from hermes_constants import get_hermes_home
-        profile_home = getattr(child, "_delegate_profile_home", None) or self.live_home or get_hermes_home()
-        lock = _browser_lock(hermes_home_key(profile_home))
-        if not _acquire_unless_stopped(lock, child):
-            release_unstarted_child(self.parent_agent, child)
-            return _fabricated_entry(i, "interrupted", "Stopped while waiting for the profile's browser", child)
+        child._delegate_browser = hermes_home_key(
+            getattr(child, "_delegate_profile_home", None) or self.live_home or get_hermes_home())
         try:
             return self._run_child(i, task, child)
         finally:
-            lock.release()
+            release_browser(child)
 
     def _run_child(self, i: int, task: dict[str, Any], child: Any) -> dict[str, Any]:
         from agent.subagents.spawn import _run_single_child

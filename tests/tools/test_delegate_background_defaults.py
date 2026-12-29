@@ -1,4 +1,4 @@
-"""A bot's long work runs as a few parallel background subagents: four at a time, one browser per profile, and a
+"""A bot's long work runs as a few parallel background subagents: ten at a time, and a
 failed subagent named once, in the result message."""
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from gateway.session_context import set_session_vars
 from agent.subagents import background as async_delegation
 from agent.subagents.config import _get_max_concurrent_children, _get_max_running_jobs
 from agent.subagents.batch import _Batch, _execute_and_aggregate
-from tests.waiting import wait_until
 from terminal_backends.process_registry import process_registry
 
 
@@ -80,79 +79,6 @@ def _batch(children, *, live_home=None, unit_id=None):
         live_writers=[], live_paths=[], origin_wake_sid="", origin_ui_session_id="", origin_owner_transport=None,
         origin_owner_session_record=None, origin_session_history_delivery=False, overall_start=time.monotonic(),
         live_home=live_home, unit_id=unit_id)
-
-
-@pytest.fixture
-def timeline(monkeypatch):
-    """Browser children hold until a non-browser child has run beside them (and, for the same profile, until a
-    sibling had its chance to start); ``max_browsers`` is the most browser children ever running at once."""
-    import agent.subagents.spawn as dt
-
-    state = SimpleNamespace(started=[], browsers=0, max_browsers=0, other_ran=threading.Event(), lock=threading.Lock(),
-                            hold=None, expect_overlap=False)
-
-    def run(task_index, goal, child=None, parent_agent=None, **kw):
-        browser = "browser_navigate" in child.valid_tool_names
-        with state.lock:
-            state.started.append(task_index)
-            if browser:
-                state.browsers += 1
-                state.max_browsers = max(state.max_browsers, state.browsers)
-        try:
-            if not browser:
-                wait_until(lambda: state.browsers >= 1, timeout=5)
-                state.other_ran.set()
-            elif state.hold is not None:
-                state.hold.wait(10)
-            elif state.expect_overlap:
-                wait_until(lambda: state.max_browsers >= 2, timeout=5)
-            else:
-                assert state.other_ran.wait(5)
-                try:
-                    wait_until(lambda: state.max_browsers >= 2, timeout=0.3)
-                except AssertionError:
-                    pass
-        finally:
-            if browser:
-                with state.lock:
-                    state.browsers -= 1
-        return {"task_index": task_index, "status": "completed", "summary": goal, "api_calls": 1,
-                "duration_seconds": 0.1, "model": "m", "exit_reason": "completed"}
-
-    monkeypatch.setattr(dt, "_run_single_child", run)
-    return state
-
-
-def test_browser_children_of_one_profile_run_one_at_a_time_beside_other_children(timeline, tmp_path):
-    browser = {"browser_navigate", "terminal"}
-    children = [_Child(browser), _Child(browser), _Child({"terminal"})]
-    result = _execute_and_aggregate(_batch(children, live_home=tmp_path / "bot-a"))
-    assert [r["status"] for r in result["results"]] == ["completed"] * 3
-    assert timeline.max_browsers == 1
-    assert timeline.other_ran.is_set()
-
-
-def test_a_different_profile_is_not_blocked_by_another_profiles_browser(timeline, tmp_path):
-    timeline.expect_overlap = True
-    children = [_Child({"browser_navigate"}, home=tmp_path / "bot-a"), _Child({"browser_navigate"}, home=tmp_path / "bot-b")]
-    _execute_and_aggregate(_batch(children))
-    assert timeline.max_browsers == 2
-
-
-def test_a_child_stopped_while_waiting_for_the_browser_never_starts(timeline, tmp_path):
-    children = [_Child({"browser_navigate"}), _Child({"browser_navigate"})]
-    timeline.hold = threading.Event()
-
-    def stop_both_then_release():
-        wait_until(lambda: len(timeline.started) >= 1, timeout=5)
-        for child in children:
-            child._interrupt_requested = True
-        timeline.hold.set()
-
-    threading.Thread(target=stop_both_then_release).start()
-    result = _execute_and_aggregate(_batch(children, live_home=tmp_path / "bot-a"))
-    assert sorted(r["status"] for r in result["results"]) == ["completed", "interrupted"]
-    assert len(timeline.started) == 1
 
 
 @pytest.fixture
