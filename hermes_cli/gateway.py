@@ -514,8 +514,8 @@ def probe_gateway_loop_liveness(
 
 def _escalate_wedged_gateway(pid: int, *, term_grace: float = 5.0, kill_wait: float = 5.0) -> bool:
     """Bounded stop (SIGTERM, ``term_grace``, SIGKILL, ``kill_wait``) for a provably dead loop; True once gone.
-    Callers MUST have classified ``GATEWAY_LOOP_WEDGED`` first: escalating a merely busy gateway
-    bypasses the cron drain floor and SIGKILLs live work.
+    Callers MUST have classified ``GATEWAY_LOOP_WEDGED`` first, or act on a user's ``--yes``/``--force``:
+    escalating a merely busy gateway bypasses the cron drain floor and SIGKILLs live work.
 
     See #86684.
     """

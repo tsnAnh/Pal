@@ -1183,10 +1183,9 @@ def _stop_gateway_for_update(pid: int, label: str, drain_budget: float) -> bool:
     home = _gateway_home_for_pid(pid)
     from hermes_cli.update_cmd_posix_pause import force_requested
     if force_requested():
-        from hermes_cli.gateway import _escalate_wedged_gateway
-        from hermes_cli.update_cmd_force_stop import FORCE_KILL_AFTER_S, stop_gateway_now
+        from hermes_cli.update_cmd_force_stop import end_gateway_now
         print(f"  → {label}: stopping now (--force), interrupting its live work...")
-        return stop_gateway_now(pid, home) or _escalate_wedged_gateway(pid, term_grace=FORCE_KILL_AFTER_S)
+        return end_gateway_now(pid, home)
     from hermes_cli.gateway import _graceful_restart_via_sigusr1
     from hermes_cli.update_cmd_drain_report import drain_progress_reporter
     print(f"  → {label}: draining (up to {drain_budget:.0f}s)...")
