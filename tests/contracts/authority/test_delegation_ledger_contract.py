@@ -79,6 +79,36 @@ def test_completion_attaches_the_payloads_and_a_missing_row_writes_nothing(backe
     assert coord.get_delegation(delegation_id=DelegationId("ghost")) is None
 
 
+def test_a_queued_row_waits_until_it_is_started_once(backend, scope_a, clock):
+    # CONTRACT: a queued row is in flight, takes a new task only while queued, and leaves the line exactly once.
+    coord = backend.open(scope_a).coordination
+    late, first = (DelegationId(name) for name in ("d-late", "d-first"))
+    for did, at in ((late, NOW + 1), (first, NOW)):
+        coord.record_delegation_dispatch(delegation_id=did, origin_session="route-1", origin_ui_session_id="", parent_session_id=None,
+                                         dispatched_at=at, owner=OWNER, task={"goal": "g"}, state="queued")
+    assert [(row.delegation_id, row.state) for row in coord.list_inflight_delegations()] == [(first, "queued"), (late, "queued")]
+    clock[0] += 5
+    assert coord.update_queued_delegation(delegation_id=first, task={"goal": "steered"})
+    coord.prune_delegation_ledger()
+    assert coord.start_queued_delegation(delegation_id=first) and not coord.start_queued_delegation(delegation_id=first)
+    assert not coord.update_queued_delegation(delegation_id=first, task={"goal": "too late"})
+    row = next(row for row in coord.list_inflight_delegations() if row.delegation_id == first)
+    assert (row.state, row.task, row.updated_at) == ("running", {"goal": "steered"}, NOW + 5)
+    assert not coord.start_queued_delegation(delegation_id=DelegationId("ghost"))
+
+
+def test_a_stopped_session_empties_its_line(backend, scope_a, clock):
+    # CONTRACT: superseding a session ends its queued rows as interrupted with nothing left to deliver; other sessions keep theirs.
+    coord = backend.open(scope_a).coordination
+    for name, route in (("d-mine", "route-1"), ("d-other", "route-2")):
+        coord.record_delegation_dispatch(delegation_id=DelegationId(name), origin_session=route, origin_ui_session_id="", parent_session_id=None,
+                                         dispatched_at=NOW, owner=OWNER, task={"goal": "g"}, state="queued")
+    coord.supersede_subagents_for_session(note="stopped", session_key="route-1")
+    mine = coord.get_delegation(delegation_id=DelegationId("d-mine"))
+    assert (mine.state, mine.delivery_state, mine.completed_at) == ("interrupted", DeliveryState.DELIVERED, NOW)
+    assert [row.delegation_id for row in coord.list_inflight_delegations()] == ["d-other"]
+
+
 def test_unit_child_merges_by_task_index_only_while_running(backend, scope_a, clock):
     # CONTRACT: the stored partial gains the entry, replacing one with the same task_index; a missing or non-running row writes nothing.
     coord = backend.open(scope_a).coordination

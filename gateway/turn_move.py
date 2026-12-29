@@ -6,7 +6,6 @@ open tool calls, prompts and permissions; its result comes back the way every ba
 
 import asyncio
 import logging
-import sys
 import threading
 import time
 import uuid
@@ -16,7 +15,7 @@ from typing import Any, Callable, Optional
 
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents import registry
-from agent.subagents.background import MOVED_TURN_ROLE, _drop_unsubmitted, dispatch_async_delegation
+from agent.subagents.background import MOVED_TURN_ROLE, _drop_unsubmitted, add_running_job
 from agent.subagents.batch import _batch_progress_token, _resolve_async_session_key
 from agent.turn_move import MovedTurn, MoveRefused, blocks_move, move_turn
 from gateway.config import Platform
@@ -158,11 +157,11 @@ class TurnMover:
     def _dispatch(self, agent: Any) -> dict:
         session_key, ui_session_id = _resolve_async_session_key(agent, "")
         finished = self._finished
-        return dispatch_async_delegation(
+        return add_running_job(
             goal=self._goal(), context=None, toolsets=None, role=MOVED_TURN_ROLE, model=agent.model,
             session_key=session_key, parent_session_id=agent.session_id, runner=finished.result,
             origin_ui_session_id=ui_session_id, interrupt_fn=lambda: request_hard_interrupt(agent, "Stopped"),
-            max_async_children=sys.maxsize, progress_fn=lambda: _batch_progress_token([agent]))
+            progress_fn=lambda: _batch_progress_token([agent]))
 
     def _leave_chat(self, agent: Any, job_id: str, moved: MovedTurn) -> None:
         ctx, session_key = self._ctx, self._ctx.session_key

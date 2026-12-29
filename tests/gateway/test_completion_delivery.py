@@ -227,7 +227,7 @@ async def test_watcher_keeps_draining_while_orphan_sweep_holds_ledger_lock(
 
         monkeypatch.setattr(async_delegation, "ORPHAN_SWEEP_INTERVAL_S", 60)
         release.set()
-        await async_wait_until(lambda: adapter.handle_message.await_count == 2, what="durable batch admission")
+        await async_wait_until(lambda: adapter.handle_message.await_count == 3, what="both durable admissions")
         runner._running = False
         await asyncio.wait_for(watcher, timeout=5)  # let the acceptance settle both ledger claims
     finally:
@@ -237,16 +237,16 @@ async def test_watcher_keeps_draining_while_orphan_sweep_holds_ledger_lock(
 
     assert len(sweeps) == 1
     assert pending.empty()
-    delivered = adapter.handle_message.await_args.args[0].text
+    delivered = [call.args[0].text for call in adapter.handle_message.await_args_list]
     for event in events:
         delegation_id = event["delegation_id"]
-        assert delegation_id in delivered
+        assert sum(delegation_id in text for text in delivered) == 1
         row = async_delegation.get_durable_delegation(delegation_id)
         assert row is not None
         assert (row["delivery_state"], row["delivery_attempts"]) == ("delivered", 1)
         # A fresh runner has no in-memory dedupe; the durable claim itself must reject a replay.
         assert await _runner(adapter)._deliver_async_delegation_group([dict(event)]) is None
-    assert adapter.handle_message.await_count == 2
+    assert adapter.handle_message.await_count == 3
 
 
 
@@ -1154,14 +1154,17 @@ def _distinct_async_event(delegation_id, session_key="agent:main:telegram:dm:123
     return event
 
 
-def test_same_tick_async_batch_coalesces_into_one_turn_and_acks_all_rows(
+def _assert_one_message_per_job(adapter, events):
+    texts = [call.args[0].text for call in adapter.handle_message.await_args_list]
+    assert len(texts) == len(events)
+    for event in events:
+        assert sum(f"Result for {event['delegation_id']}" in text for text in texts) == 1
+
+
+def test_same_tick_async_batch_reports_each_job_and_acks_all_rows(
     monkeypatch, isolated_registry,
 ):
-    """Three same-session async completions in one drain -> one synthetic turn.
-
-    All three durable delegation rows must be honestly acknowledged only
-    after the single consolidated injection was accepted by the adapter.
-    """
+    """Three same-session async completions in one drain -> three turns, one result each, none twice."""
     from agent.subagents import background as async_delegation
 
     isolated = queue.Queue()
@@ -1177,11 +1180,7 @@ def test_same_tick_async_batch_coalesces_into_one_turn_and_acks_all_rows(
 
     asyncio.run(runner._async_delegation_watcher(interval=0))
 
-    adapter.handle_message.assert_awaited_once()
-    delivered = adapter.handle_message.await_args.args[0]
-    assert "3 background subagent delegations" in delivered.text
-    for i in range(3):
-        assert f"Result for deleg_batch_{i}" in delivered.text
+    _assert_one_message_per_job(adapter, events)
     for event in events:
         row = async_delegation.get_durable_delegation(event["delegation_id"])
         assert row is not None
@@ -1232,10 +1231,10 @@ def test_single_async_event_latency_and_text_are_unchanged(
     assert "deleg_single" in delivered.text
 
 
-def test_failed_coalesced_async_batch_releases_claims_and_retries(
+def test_failed_async_delivery_releases_its_claim_and_retries(
     monkeypatch, isolated_registry,
 ):
-    """A rejected consolidated injection leaves every durable row pending."""
+    """A rejected injection keeps its own row pending and leaves the other job's report alone."""
     from agent.subagents import background as async_delegation
 
     isolated = queue.Queue()
@@ -1246,15 +1245,15 @@ def test_failed_coalesced_async_batch_releases_claims_and_retries(
         isolated.put(dict(event))
 
     adapter = SimpleNamespace(
-        handle_message=AdmittingHandler(side_effect=[RuntimeError("temporary"), None])
+        handle_message=AdmittingHandler(side_effect=[RuntimeError("temporary"), None, None])
     )
     runner = _runner(adapter)
     _stop_after_sleeps(monkeypatch, runner, count=3, minutes_apart=True)
 
     asyncio.run(runner._async_delegation_watcher(interval=0))
 
-    # First tick fails as one batch, second tick delivers the same batch.
-    assert adapter.handle_message.await_count == 2
+    texts = [call.args[0].text for call in adapter.handle_message.await_args_list]
+    assert [sum(f"Result for {e['delegation_id']}" in text for text in texts) for e in events] == [2, 1]
     for event in events:
         row = async_delegation.get_durable_delegation(event["delegation_id"])
         assert row is not None
@@ -1340,11 +1339,8 @@ def test_async_delegation_ledger_io_stays_off_the_event_loop(
     asyncio.run(runner._async_delegation_watcher(interval=0))
 
     assert on_loop == []
-    adapter.handle_message.assert_awaited_once()
-    delivered = adapter.handle_message.await_args.args[0]
-    assert "3 background subagent delegations" in delivered.text
+    _assert_one_message_per_job(adapter, events)
     for event in events:
-        assert f"Result for {event['delegation_id']}" in delivered.text
         row = async_delegation.get_durable_delegation(event["delegation_id"])
         assert row is not None
         assert row["delivery_state"] == "delivered"
@@ -1356,7 +1352,7 @@ def test_sibling_claim_lock_defers_claimed_rows_for_retry(
 ):
     """A locked state.db on a later sibling must not leave earlier siblings claimed.
 
-    The next watcher tick delivers the whole batch, every row ends delivered, and
+    A later watcher tick delivers that job, every row ends delivered, and
     the rolled-back claim spends no delivery attempt.
     """
     import sqlite3
@@ -1387,11 +1383,8 @@ def test_sibling_claim_lock_defers_claimed_rows_for_retry(
 
     asyncio.run(runner._async_delegation_watcher(interval=0))
 
-    adapter.handle_message.assert_awaited_once()
-    delivered = adapter.handle_message.await_args.args[0]
-    assert "3 background subagent delegations" in delivered.text
+    _assert_one_message_per_job(adapter, events)
     for event in events:
-        assert f"Result for {event['delegation_id']}" in delivered.text
         row = async_delegation.get_durable_delegation(event["delegation_id"])
         assert row is not None
         assert row["delivery_state"] == "delivered"
@@ -1558,11 +1551,10 @@ def test_unavailable_delivery_preserves_budget_across_restarts(tmp_path, unavail
             assert (row["delivery_state"], row["delivery_attempts"]) == ("delivered", 1)
         if raw:
             rows = transcript_rows(store, "opaque-client-session")
-            assert len(rows) == 1
-            assert rows[0]["display_kind"] == "async_delegation_complete"
+            assert [row["display_kind"] for row in rows] == ["async_delegation_complete"] * batch_size
             adapter.handle_message.assert_not_awaited()
         else:
-            adapter.handle_message.assert_awaited_once()
+            assert adapter.handle_message.await_count == batch_size
     finally:
         store.close()
 

@@ -1078,8 +1078,8 @@ def count_active_delegations(session_id: Optional[str]) -> int:
     if not session_id:
         return 0
     try:
-        from agent.subagents.background import _LIVE_STATES, _session_records
-        return len(_session_records(_LIVE_STATES, "", "", str(session_id)))
+        from agent.subagents.background import _PENDING_STATES, _session_records
+        return len(_session_records(_PENDING_STATES, "", "", str(session_id)))
     except Exception:
         return 0
 

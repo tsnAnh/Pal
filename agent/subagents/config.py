@@ -6,8 +6,9 @@ import logging
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional
+from agent.subagents.job_line import DEFAULT_MAX_RUNNING_JOBS
 from utils import base_url_hostname, is_truthy_value
-from hermes_cli.config import resolve_turn_limit
+from hermes_cli.config import read_raw_config_readonly, resolve_turn_limit
 from hermes_cli.fallback_config import scoped_fallback_chain
 
 logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
@@ -113,9 +114,9 @@ def _get_max_concurrent_children() -> int:
     return result
 
 def _get_independent_completions() -> bool:
-    """delegation.independent_completions (bool, default False): split a background call into per-task / per-group
-    completion messages that land as each finishes. Off = one consolidated message when the whole call is done."""
-    return is_truthy_value(_load_config().get("independent_completions", False))
+    """delegation.independent_completions (bool, default True): split a background call into per-task / per-group
+    jobs that each report as they finish. Off = one job and one message for the whole call."""
+    return is_truthy_value(_load_config().get("independent_completions", True))
 
 def gateway_delegation_inline(user_config: Any) -> bool:
     """Whether a gateway session joins its top-level delegations inside the turn: only an explicit
@@ -156,17 +157,24 @@ def _get_worktree_isolation() -> bool:
     working copy. Git-only and local-backend-only; otherwise silently ignored."""
     return bool(_load_config().get("worktree_isolation", False))
 
-def _get_max_async_children() -> int:
-    """Concurrency cap for background delegations == delegation.max_concurrent_children. At capacity a new async
-    dispatch is REJECTED (not queued) so a runaway model can't pile up unbounded background work; the caller then
-    runs synchronously. A leftover ``delegation.max_async_children`` key is ignored with a one-time warning."""
+def _get_max_running_jobs() -> int:
+    """delegation.max_running_jobs: background jobs one bot runs at once across its chats; more wait in line. Unset,
+    a bot that set its own ``max_concurrent_children`` (the cap before this key) keeps that number."""
     if _load_config().get("max_async_children") is not None:
         _warn_once(
             "_LEGACY_MAX_ASYNC_WARNED", "delegation.max_async_children is deprecated and ignored; "
-            "delegation.max_concurrent_children now caps background "
-            "delegations too. Remove the stale key from config.yaml.",
+            "delegation.max_running_jobs caps background delegations. Remove the stale key from config.yaml.",
         )
-    return _get_max_concurrent_children()
+    limit = _knob(
+        "max_running_jobs", lambda v: max(1, int(v)), None,
+        f"delegation.max_running_jobs=%r is not a valid integer; using default {DEFAULT_MAX_RUNNING_JOBS}",
+    )
+    if limit is not None:
+        return limit
+    per_call, own = _get_max_concurrent_children(), read_raw_config_readonly().get("delegation")
+    set_by_bot = per_call != _DEFAULT_MAX_CONCURRENT_CHILDREN or (
+        isinstance(own, dict) and own.get("max_concurrent_children") is not None)
+    return per_call if set_by_bot else DEFAULT_MAX_RUNNING_JOBS
 
 def _parse_timeout(raw: Any) -> Optional[float]:
     """Seconds → None (<= 0 disables) or max(30, value). Raises on non-numeric."""

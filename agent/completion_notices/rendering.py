@@ -164,8 +164,6 @@ def delegation_wakes_parent(evt: dict) -> bool:
     notice is a diagnostic: the final result that follows it is the one that wakes."""
     if evt.get("type") != "async_delegation" or evt.get("task_failure_notice"):
         return False
-    if evt.get("_sibling_failed"):
-        return True
     if evt.get("role") == "cron_run":
         return False  # a manual cron run's outcome is finished text, like a scheduled one's: a note
     raw = evt.get("results")
@@ -191,7 +189,7 @@ def completion_resumes_parent(evt: dict) -> bool:
     if evt.get("type") == "async_delegation":
         if evt.get("task_failure_notice"):
             return False
-        return bool(evt.get("_sibling_resumes")) or evt.get("role") != "cron_run"
+        return evt.get("role") != "cron_run"
     return evt.get("type") == "completion"
 
 
@@ -287,6 +285,11 @@ def _recovery_lines(evt: dict) -> list[str]:
     return lines
 
 
+_REPORT_THIS_JOB = (
+    "Tell the user about this job now, in one short message of its own; if it failed, say what failed and why. You "
+    "may have moved on since: act on the result or dispatch again if things changed.")
+
+
 def _format_batch_delegation(evt: dict, deleg_id: str, completed_at: float) -> str:
     """Consolidated block for a delegate_task fan-out that finished as one unit."""
     results, goals = evt.get("results") or [], evt.get("goals") or []
@@ -297,10 +300,8 @@ def _format_batch_delegation(evt: dict, deleg_id: str, completed_at: float) -> s
     lines = _preamble(
         evt,
         f"[ASYNC DELEGATION BATCH COMPLETE — {deleg_id}]",
-        f"A background fan-out unit you dispatched earlier — {unit} — has finished; its consolidated results are "
-        "below. Any other units from the same delegate_task call report separately as they finish. You may have "
-        "moved on since dispatching — act on these or re-dispatch if things have changed. If you are still waiting "
-        "on siblings, end your turn after acting on this one.",
+        f"A background job you dispatched earlier — {unit} — has ended; its results are below. {_REPORT_THIS_JOB} "
+        "Other jobs report separately when they end, so do not wait for them or repeat them here.",
         completed_at, with_goal=False)
     lines[-1] += f"   Total duration: {evt.get('total_duration_seconds', evt.get('duration_seconds', '?'))}s"
     lines += _recovery_lines(evt)
@@ -379,9 +380,7 @@ def _format_async_delegation(evt: dict) -> str:
         "An earlier request in this chat kept running in the background while you answered newer messages, and has "
         "now ended. Report its result to the person here in one short message, about this request only."
         if moved_turn else
-        "A background subagent you dispatched earlier has finished. You may "
-        "have moved on since dispatching it; the full task source is below so "
-        "you can act on the result or re-dispatch if things have changed.",
+        f"A background job you dispatched earlier has ended; the full task source is below. {_REPORT_THIS_JOB}",
         completed_at, with_goal=True)
     lines += _notice_lines([evt]) + [
         f"Status: {status}" + (f"   API calls: {evt['api_calls']}" if evt.get("api_calls") is not None else "")

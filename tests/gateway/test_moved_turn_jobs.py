@@ -95,6 +95,23 @@ async def test_stopping_one_job_leaves_the_other_running(monkeypatch, tmp_path, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("platform", CHATS)
+async def test_moved_work_never_waits_in_line_for_room(monkeypatch, tmp_path, platform):
+    from agent.subagents import job_line
+    monkeypatch.setattr(job_line, "_available_memory", lambda: 0)
+    async with busy_chat(monkeypatch, tmp_path, platform) as chat:
+        await chat.say("work alpha")
+        await chat.working("alpha")
+        await chat.say("work beta")
+        await chat.working("beta")
+        await chat.say("how are you")
+        await chat.reply("re: how are you")
+        chat.finish("beta")
+        await chat.reply("report: beta finished")
+        assert len(chat.moved()) == 1
+
+
+@pytest.mark.asyncio
 async def test_a_job_cut_by_a_gateway_restart_is_reported_once(monkeypatch, tmp_path):
     async with busy_chat(monkeypatch, tmp_path, Platform.SLACK) as chat:
         await chat.say("work alpha")

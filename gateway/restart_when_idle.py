@@ -21,6 +21,7 @@ import logging
 import os
 import time
 
+from agent.subagents.background import hold_line
 from gateway.run_watchers_idle import any_buffered_input
 from hermes_constants import get_hermes_home
 
@@ -39,7 +40,9 @@ def delegation_units(now: float) -> list[dict]:
     from agent.subagents.background import _LIVE_STATES, list_async_delegations
     units = []
     for record in list_async_delegations():
-        if record.get("status") not in _LIVE_STATES:
+        # A waiting job the next start brings back does not hold the restart; one it cannot bring back does.
+        if record.get("status") not in _LIVE_STATES and not (
+                record.get("status") == "queued" and not record.get("survives_restart")):
             continue
         unit = {"kind": "delegation", "delegation_id": record.get("delegation_id"),
                 "goal": str(record.get("goal") or "")[:80], "pid": os.getpid(),
@@ -243,6 +246,7 @@ def request_restart(runner, *, detached: bool, via_service: bool) -> bool:
     if runner._restart_task_started:
         return False
     runner._restart_requested = True
+    hold_line(True)
     runner._restart_detached = detached
     runner._restart_via_service = via_service
     runner._restart_task_started = True
@@ -275,6 +279,7 @@ def request_restart(runner, *, detached: bool, via_service: bool) -> bool:
                                "restart fails, a later detached /restart stops the gateway without relaunching it")
             runner._draining = False
             runner._restart_task_started = runner._restart_requested = False
+            hold_line(False)
             # Drop the failed restart's plan too: a later plain stop would otherwise exit 75 and be relaunched.
             runner._restart_detached = runner._restart_via_service = False
             chat_restart = getattr(runner, "_restart_command_source", None) is not None
@@ -400,6 +405,7 @@ def cancel_update_pause(runner) -> dict[str, bool]:
     runner._restart_task = None
     runner._restart_task_started = False
     runner._restart_requested = False
+    hold_line(False)
     runner._restart_detached = False
     runner._restart_via_service = False
     runner._restart_force_event = None
