@@ -861,6 +861,7 @@ def _restart_launchd_gateway_after_update(
         get_launchd_label, get_launchd_plist_path, launchd_restart, wait_for_launchd_gateway_supervision,
         _is_pid_ancestor_of_current_process, _launchctl_supervised_pid,
     )
+    from hermes_cli.update_cmd_posix_pause import force_requested
     current_label = get_launchd_label()
     old_pid = None
     try:
@@ -879,7 +880,7 @@ def _restart_launchd_gateway_after_update(
         # and verification-only — the restart itself is never gated on `launchctl list` (#74973).
         old_pid = _launchctl_supervised_pid(current_label) if supervision_verify else None
         try:
-            if (pending_pid := launchd_restart()) is not None:
+            if (pending_pid := launchd_restart(**({"interrupt": True} if force_requested() else {}))) is not None:
                 if self_restart_pending is not None:
                     self_restart_pending.add(pending_pid)  # the fleet matrix: restart pending, not stale
                 return [], []
@@ -946,7 +947,7 @@ def _restart_macos_launchd_gateways(
     """
     from hermes_cli.gateway import (
         get_launchd_label, get_launchd_plist_path, launchd_gateway_labels_for_install, legacy_launchd_labels_for_install,
-        _graceful_restart_via_sigusr1, _launchd_kickstart,
+        _launchd_kickstart,
         _locate_launchd_gateway_service, _wait_for_launchd_service_pid,
     )
     if require_supervision:
@@ -991,11 +992,7 @@ def _restart_macos_launchd_gateways(
             graceful_ok = False
             born = _signalled_identity(old_pid) if old_pid else None
             if old_pid is not None and old_pid > 0 and not is_left_pending(old_pid):
-                print(f"  → {label}: draining (up to {drain_budget:.0f}s)...")
-                from hermes_cli.update_cmd_drain_report import drain_progress_reporter
-                graceful_ok = _graceful_restart_via_sigusr1(
-                    old_pid, drain_timeout=drain_budget,
-                    on_progress=drain_progress_reporter(_gateway_home_for_pid(old_pid), budget_s=drain_budget))
+                graceful_ok = _stop_gateway_for_update(old_pid, label, drain_budget)
             if graceful_ok and _wait_for_launchd_service_pid(label, old_pid=old_pid, timeout=10.0, domain=domain):
                 # KeepAlive already respawned it on new code — a kickstart would kill it.
                 restarted_services.append(label)
@@ -1153,7 +1150,7 @@ def _drain_or_signal_gateway_for_update(
     force-drain cap (1800s) before killing its own updater's session. See #86684.
     """
     from hermes_cli.gateway import (
-        GATEWAY_LOOP_WEDGED, _escalate_wedged_gateway, _graceful_restart_via_sigusr1,
+        GATEWAY_LOOP_WEDGED, _escalate_wedged_gateway,
         _is_pid_ancestor_of_current_process, _request_gateway_self_restart, probe_gateway_loop_liveness,
     )
     from hermes_cli.update_fleet_scope import announce_skipped_runtime, gateway_pid_foreign_checkout
@@ -1179,11 +1176,22 @@ def _drain_or_signal_gateway_for_update(
     from hermes_cli.update_cmd_posix_pause import is_left_pending
     if is_left_pending(pid):
         return False  # the pre-swap pause already waited it out; its restart is pending (caller reports it)
-    print(f"  → {label}: draining (up to {drain_budget:.0f}s)...")
+    return _stop_gateway_for_update(pid, label, drain_budget)
+
+
+def _stop_gateway_for_update(pid: int, label: str, drain_budget: float) -> bool:
+    home = _gateway_home_for_pid(pid)
+    from hermes_cli.update_cmd_posix_pause import force_requested
+    if force_requested():
+        from hermes_cli.gateway import _escalate_wedged_gateway
+        from hermes_cli.update_cmd_force_stop import FORCE_KILL_AFTER_S, stop_gateway_now
+        print(f"  → {label}: stopping now (--force), interrupting its live work...")
+        return stop_gateway_now(pid, home) or _escalate_wedged_gateway(pid, term_grace=FORCE_KILL_AFTER_S)
+    from hermes_cli.gateway import _graceful_restart_via_sigusr1
     from hermes_cli.update_cmd_drain_report import drain_progress_reporter
+    print(f"  → {label}: draining (up to {drain_budget:.0f}s)...")
     return _graceful_restart_via_sigusr1(
-        pid, drain_timeout=drain_budget,
-        on_progress=drain_progress_reporter(_gateway_home_for_pid(pid), budget_s=drain_budget))
+        pid, drain_timeout=drain_budget, on_progress=drain_progress_reporter(home, budget_s=drain_budget))
 
 
 def _signalled_identity(pid: int):
@@ -1197,8 +1205,12 @@ def _restart_left_pending(pid: int, label: str, pending: set | None, born, *, su
     """The drain wait ran out on gateway ``(pid, born)`` still doing live work: leave it running (it
     holds the restart and takes it at its first idle moment) and count it restart-pending for the
     fleet matrix and the runtime reconciliation. False when it is gone, replaced, unsignalled or
-    wedged: the caller's escalation stands."""
+    wedged, or when ``--force`` said not to wait for it: the caller's escalation stands."""
     from hermes_cli.update_cmd_drain_report import leave_restart_pending
+    from hermes_cli.update_cmd_posix_pause import force_requested
+    from hermes_cli.update_fleet_scope import gateway_pid_foreign_checkout
+    if force_requested() and gateway_pid_foreign_checkout(pid) is None:
+        return False
     if not leave_restart_pending(pid, label, _gateway_home_for_pid(pid), start_time=born, supervised=supervised):
         return False
     if pending is not None:
