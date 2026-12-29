@@ -18,7 +18,7 @@ enum ChatRowRecording {
         case .assistant: .assistant
         case .clarifyAnswered: .clarifyAnswered
         case .clarify(let prompt): prompt.kind == .approval ? .approval : prompt.kind == .clarify ? .clarify : nil
-        case .secureForm, .connection, .noProvider, .notice, .botThread, .imageGeneration: nil
+        case .secureForm, .connection, .noProvider, .notice, .botThread, .imageGeneration, .routineOffer: nil
         }
     }
 

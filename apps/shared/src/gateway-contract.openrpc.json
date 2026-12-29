@@ -2168,7 +2168,7 @@
     },
     {
       "name": "cron.offers.list",
-      "summary": "Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's.",
+      "summary": "Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. include_settled adds the newest offers a bot made that were answered or ran out.",
       "params": [
         {
           "name": "params",
@@ -2181,6 +2181,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/CronOffersListResult"
+        }
+      }
+    },
+    {
+      "name": "cron.offers.set_enabled",
+      "summary": "Let this bot offer routines, or stop it; offers already waiting stay. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CronOffersEnabledParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CronOffersEnabledResult"
         }
       }
     },
@@ -27438,6 +27456,30 @@
             ],
             "default": null,
             "title": "Job Id"
+          },
+          "tool_call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Tool Call Id"
+          },
+          "first_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Run At"
           }
         },
         "required": [
@@ -27489,6 +27531,18 @@
               }
             ],
             "default": null
+          },
+          "first_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "First Run At"
           }
         },
         "required": [
@@ -27599,6 +27653,46 @@
         "title": "CronOffersChangedPayload",
         "type": "object"
       },
+      "CronOffersEnabledParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "CronOffersEnabledParams",
+        "type": "object"
+      },
+      "CronOffersEnabledResult": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "CronOffersEnabledResult",
+        "type": "object"
+      },
       "CronOffersListParams": {
         "additionalProperties": false,
         "properties": {
@@ -27625,6 +27719,11 @@
             ],
             "default": null,
             "title": "Session Id"
+          },
+          "include_settled": {
+            "default": false,
+            "title": "Include Settled",
+            "type": "boolean"
           }
         },
         "title": "CronOffersListParams",
@@ -27639,6 +27738,18 @@
             },
             "title": "Offers",
             "type": "array"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Enabled"
           }
         },
         "required": [
@@ -75521,7 +75632,7 @@
     },
     {
       "name": "cron.offers.list",
-      "summary": "Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's.",
+      "summary": "Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. include_settled adds the newest offers a bot made that were answered or ran out.",
       "params": [
         {
           "name": "params",
@@ -75534,6 +75645,24 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/CronOffersListResult"
+        }
+      }
+    },
+    {
+      "name": "cron.offers.set_enabled",
+      "summary": "Let this bot offer routines, or stop it; offers already waiting stay. Owner connections only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/CronOffersEnabledParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CronOffersEnabledResult"
         }
       }
     },

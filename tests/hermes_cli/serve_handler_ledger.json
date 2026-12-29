@@ -5,7 +5,7 @@
    "undecided": 271
   },
   "rpc": {
-   "authority": 270,
+   "authority": 271,
    "keep-host-wide": 1,
    "undecided": 197
   },
@@ -443,6 +443,7 @@
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.accept", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.dismiss", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.list", "kind": "rpc", "ref": ""},
+  {"current_path": "authority; standalone: legacy server.dispatch", "decision": "authority", "handler": "cron.offers.set_enabled", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.recover", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.status", "kind": "rpc", "ref": ""},
   {"current_path": "authority; standalone: unknown method", "decision": "authority", "handler": "cron.submit", "kind": "rpc", "ref": ""},

@@ -12,6 +12,14 @@ struct RoutinesView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            screen.onChange(of: model.focusedRoutine, initial: true) { _, routine in
+                if let routine { proxy.scrollTo(routine, anchor: .center) }
+            }
+        }
+    }
+
+    private var screen: some View {
         BotSettingsScreen(
             title: String(localized: "Routines"),
             identifier: "routinesScreen",
@@ -22,6 +30,7 @@ struct RoutinesView: View {
             content: { content }
         )
         .task { await model.load() }
+        .task { await model.followOffers() }
         .refreshable { await model.load() }
         .toast($model.toast)
         .macSheet(item: $creation, size: .form) { created in
@@ -32,6 +41,13 @@ struct RoutinesView: View {
 
     @ViewBuilder
     private var content: some View {
+        RoutineOffersSection(model: model, introducesRoutines: model.phase == .ready && !model.routines.isEmpty)
+        routineList
+        if model.phase == .ready { RoutineOffersSwitch(model: model) }
+    }
+
+    @ViewBuilder
+    private var routineList: some View {
         switch model.phase {
         case .loading:
             DelayedProgressView()
@@ -67,6 +83,7 @@ struct RoutinesView: View {
                         ))
                     }
                     .macOnly { $0.routineDeleteMenu(routine, model: model) }
+                    .id(routine.id)
                 }
             }
         }

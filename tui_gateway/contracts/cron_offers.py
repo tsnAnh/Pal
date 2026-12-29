@@ -25,14 +25,26 @@ class CronOffer(Result):
     session_id: str | None = None
     source: str | None = None
     job_id: str | None = None
+    tool_call_id: str | None = None
+    first_run_at: str | None = None
 
 
 class CronOffersListParams(ProfileParams):
     session_id: str | None = None
+    include_settled: bool = False
 
 
 class CronOffersListResult(Result):
     offers: list[CronOffer]
+    enabled: bool | None = None
+
+
+class CronOffersEnabledParams(ProfileParams):
+    enabled: bool
+
+
+class CronOffersEnabledResult(Result):
+    enabled: bool
 
 
 class CronOfferParams(ProfileParams):
@@ -58,6 +70,7 @@ class CronOfferAnswerResult(Result):
     status: CronOfferStatus | None = None
     job_id: str | None = None
     reason: CronOfferRefusal | None = None
+    first_run_at: str | None = None
 
 
 class CronOfferChange(Payload):
@@ -72,12 +85,15 @@ class CronOffersChangedPayload(Payload):
 
 
 method("cron.offers.list", params=CronOffersListParams, result=CronOffersListResult,
-       doc="Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's.")
+       doc="Routines waiting for the owner's answer in this profile, oldest first; session_id keeps one chat's. "
+           "include_settled adds the newest offers a bot made that were answered or ran out.")
 method("cron.offers.accept", params=CronOfferParams, result=CronOfferAnswerResult,
        doc="Accept one offered routine: its job is created once and job_id names it. not_scheduled means the job is "
            "saved but its first run could not be registered. Owner connections only.")
 method("cron.offers.dismiss", params=CronOfferParams, result=CronOfferAnswerResult,
        doc="Turn one offered routine down; the same routine is not offered again. Owner connections only.")
+method("cron.offers.set_enabled", params=CronOffersEnabledParams, result=CronOffersEnabledResult,
+       doc="Let this bot offer routines, or stop it; offers already waiting stay. Owner connections only.")
 event("cron.offers.changed", CronOffersChangedPayload,
       doc="Offered routines were made, accepted, dismissed or expired, sent for the bot's profile. A burst between two "
           "checks arrives as the latest status.")

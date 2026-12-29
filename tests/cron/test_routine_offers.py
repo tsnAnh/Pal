@@ -51,7 +51,7 @@ def test_an_offer_schedules_nothing_and_shows_the_whole_job(home):
     assert jobs.load_jobs() == []
     [view] = suggestions.pending_views()
     assert view["id"] == result["offer_id"] and view["session_id"] == "sess" and view["status"] == "pending"
-    assert view["task"] == PROMPT
+    assert view["task"] == PROMPT and view["tool_call_id"] == "call"
     assert "8:00 AM" in view["when"] and "3 runs" in view["when"]
 
 
