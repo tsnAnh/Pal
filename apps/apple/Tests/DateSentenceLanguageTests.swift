@@ -22,11 +22,10 @@ struct DateSentenceLanguageTests {
     ])
     func usageAndReportLines(language: String, lines: [String]) throws {
         let bundle = try strings(language)
-        let spend: JSONValue = ["period_days": 30, "input_tokens": 0, "output_tokens": 0]
         #expect([
             UsageClock.resetText(until: inThreeDays, now: now, bundle: bundle),
             UsageClock.resetText(until: now, now: now, bundle: bundle),
-            UsageSpend(try spend.decoded(as: SettingsWire.Spend.self)).title(bundle: bundle),
+            UsageSpend(SettingsWire.Spend(periodDays: 30)).title(bundle: bundle),
             ReportPreview.summaryLabel(windowSeconds: 120, events: 1, kilobytes: 41, bundle: bundle),
         ] == lines)
     }
