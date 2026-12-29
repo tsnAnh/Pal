@@ -17,7 +17,7 @@ struct ChatImageViewer: View {
     @State private var saveFailed = false
     @GestureState private var pinch: CGFloat = 1
     @FocusState private var focused: Bool
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     private static let swipeDistance: CGFloat = 60
 

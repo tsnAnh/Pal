@@ -10,7 +10,7 @@ struct ChatView: View {
     @State var dictation = DictationController()
     @State var isVoiceModePresented = false
     @State var scroll = ChatListControl()
-    @FocusState var composerFocused: Bool
+    @State var composerFocused = false
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     let teach: TeachModel

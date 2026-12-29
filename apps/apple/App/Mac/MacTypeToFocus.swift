@@ -81,7 +81,7 @@ struct MacWindowAnchor: NSViewRepresentable {
 
 private struct TypeToFocusComposer: ViewModifier {
     @Binding var draft: String
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     let blocked: () -> Bool
     @State private var monitor = MacTypeToFocusMonitor()
 
@@ -90,7 +90,7 @@ private struct TypeToFocusComposer: ViewModifier {
             .background(MacWindowAnchor { monitor.window = $0 })
             .onAppear {
                 monitor.isBlocked = blocked
-                monitor.focusComposer = { focused.wrappedValue = true }
+                monitor.focusComposer = { focused = true }
                 monitor.insertFallback = { draft += $0 }
                 monitor.start()
             }
@@ -99,7 +99,7 @@ private struct TypeToFocusComposer: ViewModifier {
 }
 
 extension View {
-    func typeToFocusComposer(draft: Binding<String>, focused: FocusState<Bool>.Binding, blocked: @escaping () -> Bool) -> some View {
+    func typeToFocusComposer(draft: Binding<String>, focused: Binding<Bool>, blocked: @escaping () -> Bool) -> some View {
         modifier(TypeToFocusComposer(draft: draft, focused: focused, blocked: blocked))
     }
 }

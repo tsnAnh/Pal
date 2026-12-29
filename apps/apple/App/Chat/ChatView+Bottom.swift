@@ -33,7 +33,7 @@ struct ChatBottomBar: View {
     let scroll: ChatListControl
     let dictation: DictationController
     @Binding var draft: String
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     @Binding var isVoiceModePresented: Bool
 
     @Environment(SettingsHub.self) private var hub
@@ -47,14 +47,14 @@ struct ChatBottomBar: View {
                 guard let pending else { return }
                 draft = pending
                 model.clearPendingDraft()
-                focused.wrappedValue = true
+                focused = true
             }
             .onChange(of: model.restoredDraft, initial: true) { _, restored in
                 guard restored != nil, let text = model.consumeRestoredDraft(), draft.isEmpty else { return }
                 draft = text
             }
             .onChange(of: model.replyTarget) { _, target in
-                if target != nil { focused.wrappedValue = true }
+                if target != nil { focused = true }
             }
     }
 
@@ -109,7 +109,7 @@ struct ChatBottomBar: View {
             canSend: model.canSendAttachments,
             dictation: dictation,
             draft: $draft,
-            focused: focused,
+            focused: $focused,
             send: { text in
                 dictation.stop()
                 var settled = Transaction()
@@ -123,7 +123,7 @@ struct ChatBottomBar: View {
             },
             openVoiceMode: {
                 dictation.stop()
-                focused.wrappedValue = false
+                focused = false
                 isVoiceModePresented = true
             },
             removeAttachment: { model.removeAttachment($0) },

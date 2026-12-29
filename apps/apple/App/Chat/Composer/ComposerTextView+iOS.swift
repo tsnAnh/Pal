@@ -5,10 +5,11 @@ import PalDesign
 import SwiftUI
 import UIKit
 
-final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
+final class ComposerUITextView: UITextView, ComposerNativeText, ComposerFocusTarget, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
     var keyHandler: ComposerKeyHandler = { _ in false }
     var openReference: (String) -> Void = { _ in }
     var focusChanged: (Bool) -> Void = { _ in }
+    var windowChanged: () -> Void = {}
     var appearanceChanged: () -> Void = {}
     var submit: () -> Void = {}
     var missingPaths: Set<String> = []
@@ -17,8 +18,11 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
 
     var composerStorage: NSTextStorage { textStorage }
     var composerHasMarkedText: Bool { markedTextRange != nil }
+    var isComposerInWindow: Bool { window != nil }
+    var isComposerFocused: Bool { isFirstResponder }
     var appearanceKey: String { "\(traitCollection.userInterfaceStyle.rawValue)-\(traitCollection.preferredContentSizeCategory.rawValue)" }
 
+    func moveComposerFocus(_ focused: Bool) { _ = focused ? becomeFirstResponder() : resignFirstResponder() }
     func composerSelection() -> NSRange { selectedRange }
     func setComposerSelection(_ range: NSRange) { selectedRange = range }
     func composerRedraw() { placeholderLabel.isHidden = !textStorage.string.isEmpty }
@@ -92,6 +96,11 @@ final class ComposerUITextView: UITextView, ComposerNativeText, UIContextMenuInt
             focusChanged(false)
         }
         return resigned
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        windowChanged()
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -220,9 +229,9 @@ struct ComposerTextRepresentable: UIViewRepresentable {
 @MainActor
 final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
     private var core: ComposerTextCore?
+    private var focus: ComposerFocus?
     private var parent: ComposerTextRepresentable?
     private weak var view: ComposerUITextView?
-    private var requestedFocus = false
 
     func attach(view: ComposerUITextView, parent: ComposerTextRepresentable) {
         self.view = view
@@ -232,9 +241,10 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
         self.core = core
         view.keyHandler = { [weak self] press in self?.parent?.onKey(press) ?? false }
         view.openReference = { [weak self] path in self?.parent?.open(path) }
-        view.focusChanged = { [weak self] focused in
-            DispatchQueue.main.async { if self?.parent?.isFocused != focused { self?.parent?.isFocused = focused } }
-        }
+        let focus = ComposerFocus(target: view, binding: parent.$isFocused)
+        self.focus = focus
+        view.focusChanged = { [weak focus] _ in focus?.responderChanged() }
+        view.windowChanged = { [weak focus] in focus?.windowChanged() }
         view.appearanceChanged = { [weak self] in self?.core?.rerender() }
     }
 
@@ -250,7 +260,7 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
         view.placeholderLabel.accessibilityElementsHidden = true
         view.accessibilityLabel = new.placeholder
         core.update(missing: new.missing, bots: new.bots)
-        syncFocus(new.isFocused)
+        focus?.update(new.$isFocused)
     }
 
     func size(forWidth width: CGFloat, lineLimit: ClosedRange<Int>) -> CGSize {
@@ -277,13 +287,6 @@ final class ComposerTextCoordinator: NSObject, UITextViewDelegate {
         guard replacement == "\n", textView.markedTextRange == nil, ComposerInput.platform == .touch else { return true }
         parent?.onSubmit()
         return false
-    }
-
-    private func syncFocus(_ wanted: Bool) {
-        guard wanted != requestedFocus, let view, view.window != nil else { return }
-        requestedFocus = wanted
-        guard wanted != view.isFirstResponder else { return }
-        DispatchQueue.main.async { if wanted { view.becomeFirstResponder() } else { view.resignFirstResponder() } }
     }
 }
 #endif

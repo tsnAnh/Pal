@@ -25,7 +25,7 @@ private struct MacImageViewer: View {
     @State private var composer = ViewerComposerState()
     @State private var dictation = DictationController()
     @State private var loaded: ViewerLoadedImage?
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
     @FocusState private var viewerFocused: Bool
 
     private var loadedImage: CGImage? { loaded?.id == state.current.id ? loaded?.image : nil }

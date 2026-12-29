@@ -7,7 +7,7 @@ struct ViewerComposerBar: View {
     let title: String
     @Binding var composer: ViewerComposerState
     let dictation: DictationController
-    var focused: FocusState<Bool>.Binding
+    @Binding var focused: Bool
     let removeAttachment: (UUID) -> Void
     let submit: () -> Void
 
@@ -26,7 +26,7 @@ struct ViewerComposerBar: View {
             canSend: model.canSendAttachments,
             dictation: dictation,
             draft: $composer.draft,
-            focused: focused,
+            focused: $focused,
             send: { _ in submit() },
             openVoiceMode: nil,
             removeAttachment: removeAttachment,
