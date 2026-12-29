@@ -165,6 +165,7 @@ def test_compress_context_preserves_ambient_context(monkeypatch):
 
     class _Agent:
         _active_turn_lease = None
+        _compress_attempt = AIAgent._compress_attempt
 
         def _conversation_root_id(self):
             # A rotated segment id must never win over the ambient root.

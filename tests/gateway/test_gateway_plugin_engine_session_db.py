@@ -90,7 +90,8 @@ def test_a_cold_compress_binds_a_plugin_engine_to_a_session_db_closed_when_it_en
                         lambda _policy: SimpleNamespace(safe_mode=False, config=lambda _authority: {}))
     monkeypatch.setattr("gateway.session_policy.policy_scope", lambda _policy, authority=None: nullcontext())
     runner = SimpleNamespace(_resolve_session_agent_runtime=lambda **_kw: ("test/model", {}))
-    authority = SimpleNamespace(runner=runner, persistence=store, profile_id=str(store.scope.profile_dir))
+    authority = SimpleNamespace(runner=runner, persistence=store, profile_id=str(store.scope.profile_dir),
+                                sessions={})
     live = SimpleNamespace(source=SimpleNamespace(platform="cli"), route="agent:main:cli")
     snapshot = {"receipt": {"policy": {}}, "target": "s1"}
 
