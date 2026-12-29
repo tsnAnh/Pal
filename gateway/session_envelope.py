@@ -347,6 +347,7 @@ def restore_native(payload, runner=None):
     if 'automation' in envelope:
         event.internal = True
         event.card_answer = deepcopy(envelope['automation'].get('card_answer'))
+        event.job_media = envelope['automation'].get('job_media') or ''
         # A producer's text is never a gateway command. The row keeps no flag; admission already
         # refused command-shaped text from producers that left it on.
         event.allow_gateway_control = False

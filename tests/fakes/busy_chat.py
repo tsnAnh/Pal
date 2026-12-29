@@ -58,7 +58,7 @@ def job_id(note, name):
 class ChatStandIn(BasePlatformAdapter):
     def __init__(self, platform):
         super().__init__(PlatformConfig(enabled=True, token="x"), platform)
-        self.sent = []
+        self.sent, self.files = [], []
 
     async def connect(self, *, is_reconnect=False):
         return True
@@ -69,6 +69,10 @@ class ChatStandIn(BasePlatformAdapter):
     async def send(self, chat_id, content, reply_to=None, metadata=None):
         self.sent.append((time.monotonic(), chat_id, (metadata or {}).get("thread_id"), content))
         return SendResult(success=True, message_id=f"m{len(self.sent)}")
+
+    async def send_voice(self, chat_id, audio_path, **kwargs):
+        self.files.append(audio_path)
+        return SendResult(success=True, message_id=f"f{len(self.files)}")
 
     async def send_clarify(self, chat_id, question, choices, clarify_id, session_key, metadata=None):
         return SendResult(success=True, message_id=f"card-{clarify_id}")
@@ -199,6 +203,9 @@ class BusyChat:
     def replies(self):
         return [text for _, _, _, text in self.adapter.sent if "home channel" not in text]
 
+    def files(self):
+        return self.adapter.files
+
     async def reply(self, text, timeout=60):
         await async_wait_until(lambda: any(text in sent for sent in self.replies), timeout=timeout,
                                what=f"the reply {text!r}, got {self.replies}")
@@ -297,6 +304,9 @@ class PalChat(BusyChat):
     def replies(self):
         return [f["params"]["payload"]["text"] for f in self.frames
                 if f["params"]["type"] == "message.complete" and f["params"]["payload"].get("text")]
+
+    def files(self):
+        return [path for text in self.replies for path, _ in BasePlatformAdapter.extract_media(text)[0]]
 
     async def reply(self, text, timeout=60):
         await async_wait_until(lambda: any(text in sent for sent in self.replies), timeout=timeout,

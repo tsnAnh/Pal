@@ -169,6 +169,7 @@ class MessageEvent:
     # still passes user authorization. Saved on the row so a notice never reads as typed words.
     machine_turn: bool = False
     card_answer: Optional[dict[str, Any]] = field(default=None, kw_only=True, repr=False, compare=False)
+    job_media: str = field(default="", kw_only=True, repr=False, compare=False)  # MEDIA: lines this report delivers
 
     # Process-local admission receipt, never routing metadata or execution acknowledgement.
     _gateway_accepted: bool = field(default=False, init=False, repr=False, compare=False)

@@ -229,6 +229,6 @@ class TurnMover:
         if missed:
             summary = f"{summary}\n\nNot read before it finished: {missed}".strip()
         return {
-            "status": status, "summary": summary or None, "api_calls": result.get("api_calls", 0),
+            "status": status, "summary": summary or None, "media": result.get("media") or "", "api_calls": result.get("api_calls", 0),
             "error": f"{type(error).__name__}: {error}" if error is not None else result.get("error"),
             "exit_reason": status, "duration_seconds": round(time.time() - self._started_at, 2)}
