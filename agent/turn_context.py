@@ -1007,6 +1007,7 @@ def _withhold_blocked_prompt(agent: Any, turn_user_msg: dict[str, Any], typed: A
 def _collect_pre_llm_call_context(
     agent: Any, *, effective_task_id: str, turn_id: str, original_user_message: Any,
     messages: list[Any], conversation_history: Optional[list[Any]], blocks: Optional[list[str]] = None,
+    card_answer: Optional[dict[str, Any]] = None,
 ) -> str:
     """Run ``pre_llm_call`` plugins; their context is injected into the user message
     (never the system prompt). Oversized per-hook context is spilled to disk so a
@@ -1039,7 +1040,7 @@ def _collect_pre_llm_call_context(
             synthetic_turn=bool(getattr(agent, "_synthetic_turn", False)),
             typed_message=getattr(agent, "_typed_message", None),
             context_expanded=getattr(agent, "_context_expanded", True) is not False,
-            card_answer=getattr(agent, "_card_answer", None),
+            card_answer=card_answer,
         )
         try:
             # Spill oversized per-hook context to disk so a runaway plugin can't inflate every subsequent
@@ -1333,7 +1334,6 @@ def build_turn_context(
     agent._synthetic_turn = is_synthetic_turn(
         synthetic_turn or bool(persist_user_display_kind), getattr(agent, "platform", None))
     agent._typed_message, agent._context_expanded = parse_turn_origin(typed_message, context_expanded)
-    agent._card_answer = card_answer
 
     # Recover a rotated session before binding log/turn ids or copying client history so
     # everything in this turn belongs to the canonical child.
@@ -1476,7 +1476,7 @@ def build_turn_context(
     plugin_user_context = _collect_pre_llm_call_context(
         agent, effective_task_id=effective_task_id, turn_id=turn_id,
         original_user_message=original_user_message, messages=messages,
-        conversation_history=conversation_history, blocks=_blocks,
+        conversation_history=conversation_history, blocks=_blocks, card_answer=card_answer,
     )
     plugin_block_message = _blocks[0] if _blocks else ""  # first veto wins
     compaction = CompactionOutcome(
