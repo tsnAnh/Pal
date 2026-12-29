@@ -21,20 +21,29 @@ private var platformName: String {
     #endif
 }
 
+#if os(macOS)
+private final class ActiveLookingWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+#endif
+
 @MainActor
 private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder _ content: () -> some View) async throws {
     let directory = outputRoot.appending(path: platformName)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let body = content()
     for dark in [false, true] {
-        let file = directory.appending(path: "\(name)-\(dark ? "dark" : "light").png")
         #if os(macOS)
         let size = CGSize(width: width, height: height)
         let root = body.frame(width: size.width, height: size.height).background(PalTokens.content)
             .hermesTheme(mode: dark ? .dark : .light).environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.controlActiveState, .key)
         let host = NSHostingView(rootView: root)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = ActiveLookingWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.appearance = host.appearance
         window.contentView = host
         window.setFrameOrigin(CGPoint(x: 80, y: 80))
@@ -42,14 +51,9 @@ private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         try await Task.sleep(for: .seconds(1.5))
-        let capture = Process()
-        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), file.path]
-        try? capture.run()
-        capture.waitUntilExit()
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        let cached = directory.appending(path: "\(name)-\(dark ? "dark" : "light")-cached.png")
+        let cached = directory.appending(path: "\(name)-\(dark ? "dark" : "light").png")
         try #require(bitmap.representation(using: .png, properties: [:])).write(to: cached)
         window.orderOut(nil)
         #else
@@ -70,7 +74,7 @@ private func shot(_ name: String, width: CGFloat, height: CGFloat, @ViewBuilder 
         window.isHidden = false
         try await Task.sleep(for: .seconds(1.5))
         let image = UIGraphicsImageRenderer(size: size).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        try #require(image.pngData()).write(to: file)
+        try #require(image.pngData()).write(to: directory.appending(path: "\(name)-\(dark ? "dark" : "light").png"))
         window.isHidden = true
         #endif
     }

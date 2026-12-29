@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Tools
         working-directory: .
         run: |
@@ -47,27 +47,6 @@ jobs:
         continue-on-error: true
         run: |
           $RUN -destination "$DEST" -only-testing:PalTests/PermissionScreensRender -only-testing:PalTests/SystemTextProbe -only-testing:PalTests/PermissionStringsTests
-      - name: Probe system text without any vi resources (what main does)
-        continue-on-error: true
-        env:
-          TEST_RUNNER_PAL_SHOTS_LABEL: without-vi
-        run: |
-          rm App/PermissionAccess.xcstrings
-          rm -rf build/DerivedData/Build/Products
-          xcodegen generate
-          $BUILD -destination '${{ matrix.destination }}' -quiet
-          $RUN -destination "$DEST" -only-testing:PalTests/SystemTextProbe
-      - name: The strings test on the old head (expected to fail)
-        if: matrix.name == 'mac'
-        continue-on-error: true
-        run: |
-          cp Tests/PermissionStringsTests.swift /tmp/strings.swift
-          git checkout -q -f 28bc436569c77a516a49c8bb36599245c58c254b
-          cp /tmp/strings.swift Tests/PermissionStringsTests.swift
-          rm -rf build/DerivedData/Build/Products
-          xcodegen generate
-          $BUILD -destination '${{ matrix.destination }}' -quiet
-          $RUN -destination "$DEST" -only-testing:PalTests/PermissionStringsTests
       - name: Probe output
         if: always()
         run: grep -r . /tmp/pal-shots --include='*.txt' || true
