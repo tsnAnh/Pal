@@ -1,5 +1,6 @@
 import PalChat
 import PalDesign
+import PalProtocol
 import SwiftUI
 
 struct SecureFormRecordCard: View {
