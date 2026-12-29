@@ -93,6 +93,7 @@ struct ConnectorInkButton: View {
     let title: String
     let identifier: String
     var isBusy = false
+    var fills = false
     let action: () -> Void
 
     var body: some View {
@@ -101,7 +102,7 @@ struct ConnectorInkButton: View {
                 if isBusy { ProgressView().controlSize(.small) }
                 Text(title)
             }
-            .frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
+            .frame(maxWidth: fills ? .infinity : ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
         }
         .glassButtonStyle(prominent: true)
         .disabled(isBusy)

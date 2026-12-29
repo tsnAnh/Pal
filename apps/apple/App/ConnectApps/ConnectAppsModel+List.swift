@@ -29,6 +29,8 @@ extension ConnectAppsModel {
         guard state.actionTitle != nil else { return }
         if state == .notAllowed {
             Task { await allow(app) }
+        } else if app.isOnePassword {
+            openDetails(app)
         } else if app.isT3Code, state != .connected {
             openT3Code()
         } else if app.isShopify, state != .connected {

@@ -25,6 +25,7 @@ struct ConnectConnectedMark: View {
 struct ConnectCapsule: View {
     let state: ConnectRowState
     let identifier: String
+    var title: String?
     let perform: () -> Void
 
     var body: some View {
@@ -35,7 +36,7 @@ struct ConnectCapsule: View {
                 .accessibilityLabel(Text(verbatim: state.actionTitle ?? ""))
                 .accessibilityIdentifier(identifier)
         case .connect, .setUp, .needsAttention, .notAllowed:
-            Button(action: perform) { Text(verbatim: state.actionTitle ?? "") }
+            Button(action: perform) { Text(verbatim: (state == .connect ? title : nil) ?? state.actionTitle ?? "") }
                 .glassButtonStyle()
                 .accessibilityIdentifier(identifier)
         case .waiting:
@@ -78,4 +79,8 @@ extension ConnectRowState {
         default: false
         }
     }
+}
+
+extension ConnectApp {
+    var capsuleTitle: String? { isOnePassword ? String(localized: "Connect", table: "OnePassword") : nil }
 }

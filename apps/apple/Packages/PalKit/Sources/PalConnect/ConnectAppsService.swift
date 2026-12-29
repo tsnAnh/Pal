@@ -159,6 +159,7 @@ public struct ConnectAppsService: Sendable {
     public func disconnect(_ app: ConnectApp, account: String? = nil) async throws {
         switch app.source {
         case .catalog(let entry) where entry.method == .oauthClient: try await removeOAuthClientSignIn(slug: entry.slug, account: account)
+        case .catalog(let entry) where entry.method == .serviceAccount: _ = try await call("connectors.onepassword.disconnect")
         case .catalog(let entry): _ = try await call("mcp.servers.remove", removalParams(entry.slug, account: account))
         case .mcp(let name, _): _ = try await call("mcp.servers.remove", removalParams(name, account: account))
         case .custom(let info): _ = try await call("mcp.servers.remove", ["name": .string(info.name)])
@@ -185,7 +186,7 @@ public struct ConnectAppsService: Sendable {
             } else {
                 try await storeCatalogToken(entry, token: token)
             }
-        case .native, .botApp, .botTokenStdio, .unsupported: throw ConnectAppsError.unavailable
+        case .native, .botApp, .botTokenStdio, .serviceAccount, .unsupported: throw ConnectAppsError.unavailable
         case .oauthClient:
             if case .paste(let session) = try await connectOAuthClient(entry, route: .loopback, account: account) {
                 await session.cancel()

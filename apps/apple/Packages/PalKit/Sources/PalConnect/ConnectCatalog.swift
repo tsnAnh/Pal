@@ -10,11 +10,12 @@ public struct PalCatalogEntry: Decodable, Sendable, Hashable {
         case oauthClient
         case botApp
         case botTokenStdio
+        case serviceAccount
         case unsupported(String)
 
         private static let known: [String: Method] = [
             "mcp_oauth": .mcpOAuth, "none": .none, "api_key": .apiKey, "native": .native, "oauth_client": .oauthClient,
-            "bot_app": .botApp, "bot_token_stdio": .botTokenStdio,
+            "bot_app": .botApp, "bot_token_stdio": .botTokenStdio, "service_account": .serviceAccount,
         ]
 
         public init(from decoder: any Decoder) throws {
@@ -233,7 +234,7 @@ public struct ConnectApp: Identifiable, Sendable, Equatable {
     }
 
     public var setupGuideEntry: PalCatalogEntry? {
-        if case .catalog(let entry) = source, entry.setupGuide != nil { entry } else { nil }
+        if case .catalog(let entry) = source, entry.setupGuide != nil, entry.method != .serviceAccount { entry } else { nil }
     }
 
     public var isT3Code: Bool {

@@ -69,6 +69,18 @@ private struct ConnectAppsPresentations: ViewModifier {
         }
     }
 
+    private func disconnectDialog(_ target: ConnectDisconnectTarget) -> MacDialogContent {
+        let dialog = DisconnectCopy(target, botName: model.botName)
+        return MacDialogContent(
+            dialog.title,
+            message: dialog.message,
+            actions: [
+                MacDialogAction(dialog.confirm, role: .destructive) { Task { await model.disconnect(target) } },
+                MacDialogAction(dialog.cancel, role: .cancel),
+            ]
+        )
+    }
+
     func body(content: Content) -> some View {
         content
             .macAlert(item: $model.notice) { notice in
@@ -78,16 +90,7 @@ private struct ConnectAppsPresentations: ViewModifier {
                     actions: [MacDialogAction(String(localized: "OK"), role: .cancel)]
                 )
             }
-            .macAlert(item: $model.disconnectTarget) { target in
-                MacDialogContent(
-                    String(localized: "Disconnect \(target.name)?"),
-                    message: String(localized: "\(model.botName) loses access to this app until you connect it again."),
-                    actions: [
-                        MacDialogAction(String(localized: "Disconnect"), role: .destructive) { Task { await model.disconnect(target) } },
-                        MacDialogAction(String(localized: "Cancel"), role: .cancel),
-                    ]
-                )
-            }
+            .macAlert(item: $model.disconnectTarget) { disconnectDialog($0) }
             .macSheet(isPresented: $model.showsSkills, size: .wide) {
                 SkillsCatalogSheet(model: model.makeSkillsModel(), botName: model.botName) { model.showsSkills = false }
             }
@@ -108,6 +111,31 @@ private struct ConnectAppsPresentations: ViewModifier {
                     Task { await model.connect(prompt.app, credentials: values, account: prompt.account) }
                 }
             }
+    }
+}
+
+struct DisconnectCopy {
+    let title: String
+    let message: String
+    let confirm: String
+    let cancel: String
+
+    init(_ target: ConnectDisconnectTarget, botName: String) {
+        switch target {
+        case .app(let app) where app.isOnePassword:
+            title = String(localized: "Disconnect 1Password?", table: "OnePassword")
+            message = String(localized: """
+                Pal deletes the token and every bot loses access. Delete the service account in 1Password too, so \
+                the token stops working everywhere.
+                """, table: "OnePassword")
+            confirm = String(localized: "Disconnect", table: "OnePassword")
+            cancel = String(localized: "Cancel", table: "OnePassword")
+        case .app(let app):
+            title = String(localized: "Disconnect \(app.name)?")
+            message = String(localized: "\(botName) loses access to this app until you connect it again.")
+            confirm = String(localized: "Disconnect")
+            cancel = String(localized: "Cancel")
+        }
     }
 }
 
