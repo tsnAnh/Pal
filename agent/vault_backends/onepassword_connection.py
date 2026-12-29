@@ -8,6 +8,7 @@ The vaults the token can read are the only vaults there are; 1Password enforces 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 from dataclasses import asdict, dataclass, field, replace
@@ -17,6 +18,8 @@ from agent.redact_vault_values import register_vault_redaction_value
 from agent.vault_backends.base import VaultSourceError
 from agent.vault_backends.onepassword_sign_in import ProfileSignIn, SignIn
 from agent.vault_store import VaultStore
+
+logger = logging.getLogger(__name__)
 
 SLUG = "onepassword"
 FIRST_CHOICE_VAULT = "Pal"
@@ -70,8 +73,17 @@ class ConnectionSignIn(SignIn):
 
 
 def bot_may_use_connection() -> bool:
-    """The per-bot connector permission is not in the gateway yet, so no bot may use the owner's token."""
-    return False
+    """The owner's per-bot connector permission; one that cannot be read refuses."""
+    from hermes_cli.shared_catalog import hosted_scope
+    from tools.connector_access import AccessUnreadable, held
+
+    if hosted_scope():
+        return False
+    try:
+        return held()(SLUG)
+    except AccessUnreadable:
+        logger.warning("The connector permissions could not be read; 1Password stays closed for this bot", exc_info=True)
+        return False
 
 
 def sign_in_for(cfg: dict) -> SignIn:

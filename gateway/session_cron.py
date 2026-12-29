@@ -39,7 +39,7 @@ def owner_for_home(home):
     return None
 
 
-async def _admit_local_delivery(authority, chat_id, text, metadata, producer='cron', identity_seed=None):
+async def admit_local_delivery(authority, chat_id, text, metadata, producer='cron', identity_seed=None):
     from gateway.config import Platform
     from gateway.session_authorities import owner_scope
     from gateway.session_automation import admit_route_wake
@@ -77,7 +77,7 @@ def deliver_to_local_chat(home, chat_id, text, *, diagnostic=False, cron_deliver
                 **({'cron_delivery': cron_delivery} if cron_delivery else {})}
     try:
         admitted = asyncio.run_coroutine_threadsafe(
-            _admit_local_delivery(authority, chat_id, text, metadata, producer, identity_seed), loop).result(timeout=60)
+            admit_local_delivery(authority, chat_id, text, metadata, producer, identity_seed), loop).result(timeout=60)
     except (AuthorityRefusal, KeyError, TimeoutError) as exc:  # unknown chat, refused admission, stalled owner
         return f"local chat {chat_id}: delivery not confirmed: {exc!r}"
     return None if admitted else f"local chat {chat_id}: delivery refused: the chat has no committed route"

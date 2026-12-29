@@ -53,7 +53,7 @@ def _run_on_loop(coro_or_factory, timeout=30):
 
 
 @pytest.fixture
-def server(monkeypatch):
+def server(monkeypatch, every_app_allowed):
     result = SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], isError=False, structuredContent=None)
     session = MagicMock()
     session.call_tool = AsyncMock(return_value=result)

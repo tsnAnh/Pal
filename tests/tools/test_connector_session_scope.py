@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("every_app_allowed")
+
 
 @pytest.mark.parametrize("enabled,disabled,allowed", [
     ([], [], False),

@@ -45,13 +45,11 @@ def _needs_public_address(entry) -> bool:
 
 def service_connections() -> tuple[ServiceConnection, ...]:
     from hermes_cli.mcp_catalog import installed_servers
-    from hermes_cli.pal_connectors import ConnectionMethod, load_pal_connectors
+    from hermes_cli.pal_connectors import load_pal_connectors
     from tui_gateway.mcp_account_rpc import account_rows
 
     servers, found = installed_servers(), []
     for entry in load_pal_connectors():
-        if entry.method is ConnectionMethod.SERVICE_ACCOUNT and not onepassword_connection.bot_may_use_connection():
-            continue
         status = catalog_status(entry, account_rows(entry.id, servers) if entry.multi_account else [], servers)
         if status in (ConnectorCatalogStatus.connected, ConnectorCatalogStatus.needs_reconnect):
             found.append(ServiceConnection(entry.id, entry.name, status is ConnectorCatalogStatus.needs_reconnect))

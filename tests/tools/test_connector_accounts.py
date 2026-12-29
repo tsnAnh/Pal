@@ -18,6 +18,8 @@ from tools.connectors import operation as op
 from tools.connectors.gateway.client import ConnectorClient
 from tools.connectors.tool import manage_connections
 
+pytestmark = pytest.mark.usefixtures("every_app_allowed")
+
 
 @pytest.fixture(autouse=True)
 def _clean_live():

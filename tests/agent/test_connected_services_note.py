@@ -86,3 +86,16 @@ def test_an_unreadable_connection_record_never_stops_the_turn(home):
     (home / setup.DB_NAME).mkdir()
     with patch(f"{__name__}._google"):
         assert [note for _system, note in _turns(home, [None], warm=True)] == [""]
+
+
+def test_a_bot_that_can_ask_the_owner_learns_what_it_may_ask_for(home):
+    db = SessionDB(db_path=home / "state.db")
+    agent = _agent(db)
+    agent.enabled_toolsets = ["secure_form"]
+    sent = []
+    history = None
+    for turn in ("hello", "again"):
+        history = agent.run_conversation(turn, conversation_history=history)["messages"]
+        sent.append(agent.client.chat.completions.create.call_args.kwargs["messages"][-1]["content"])
+    assert "Not connected: " in sent[0] and "(linear)" in sent[0] and "kind permission" in sent[0]
+    assert sent[1] == "again"

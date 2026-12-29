@@ -136,10 +136,15 @@ def test_only_the_owner_can_read_or_change_the_connection(op, home, monkeypatch)
     assert {_reason(_call(method, **params)) for method, params in calls} == {"NOT_OWNER"}
 
 
-def test_a_bot_is_told_1password_is_connected_only_when_it_may_use_it(op, monkeypatch):
-    from tui_gateway.connector_status import service_connections
+def test_connecting_1password_from_a_bots_page_allows_it_for_that_bot_only(op, home, monkeypatch):
+    from tools.connector_access import State, listing
 
+    def state():
+        return {app.slug: found for app, found in listing()}["onepassword"]
+
+    assert state() is State.NOT_CONNECTED
     _ok("connectors.onepassword.connect", token=TOKEN)
-    assert "onepassword" not in {s.slug for s in service_connections()}
-    monkeypatch.setattr(onepassword_connection, "bot_may_use_connection", lambda: True)
-    assert "onepassword" in {s.slug for s in service_connections()}
+    assert _row()["allowed"] is True
+    assert state() is State.NEEDS_PERMISSION and not onepassword_connection.bot_may_use_connection()
+    monkeypatch.setenv("HERMES_HOME", str(home / "profiles" / "work"))
+    assert state() is State.ALLOWED and onepassword_connection.bot_may_use_connection()

@@ -71,6 +71,11 @@ def _current_bound() -> Optional[_BoundCronExecution]:
     return None if is_delegated_child_context() else _CURRENT.get()
 
 
+def enclosing_cron_execution() -> Optional[CronExecution]:
+    bound = _CURRENT.get()
+    return bound.execution if bound is not None else None
+
+
 def current_cron_execution() -> Optional[CronExecution]:
     bound = _current_bound()
     return bound.execution if bound is not None else None

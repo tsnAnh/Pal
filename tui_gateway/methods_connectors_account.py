@@ -15,11 +15,21 @@ def _(rid, _params):
     from tui_gateway.contracts.connectors import ConnectorsCatalogResult
 
     servers = installed_servers()
-    rows = [_catalog_row(entry, servers) for entry in load_pal_connectors()]
+    allowed = _permission_reader()
+    rows = [_catalog_row(entry, servers, allowed) for entry in load_pal_connectors()]
     return _ok(rid, ConnectorsCatalogResult(connectors=rows).model_dump(mode="json"))
 
 
-def _catalog_row(entry, servers):
+def _permission_reader():
+    from tools.connector_access import AccessUnreadable, held, is_gated
+    try:
+        allows = held()
+    except AccessUnreadable:
+        return lambda slug: False if is_gated(slug) else None
+    return lambda slug: allows(slug) if is_gated(slug) else None
+
+
+def _catalog_row(entry, servers, allowed):
     from agent.vault_backends.base import is_installed
     from hermes_cli.pal_connectors import FEATURED_CONNECTOR_IDS, ConnectionMethod
     from tools.connectors.gateway_client_id import UNAVAILABLE_MESSAGE
@@ -40,7 +50,7 @@ def _catalog_row(entry, servers):
         method=entry.method.value, verified=entry.verified, mcp_url=entry.mcp_url, source=entry.source, status=status,
         notes=notes, setup_guide=build_guide(entry), setup_progress=derive_progress(entry),
         featured=entry.id in FEATURED_CONNECTOR_IDS, multi_account=entry.multi_account, accounts=accounts,
-        sign_in=entry.sign_in.value,
+        sign_in=entry.sign_in.value, allowed=allowed(entry.id),
     )
 
 
@@ -236,8 +246,11 @@ def _(rid, params):
 @_profile_scoped
 def _(rid, params):
     from tui_gateway.contracts.connectors import OnePasswordConnectParams
-    return _onepassword_call(OnePasswordConnectParams, lambda onepassword, request: onepassword.connect(request.token))(
+    reply = _onepassword_call(OnePasswordConnectParams, lambda onepassword, request: onepassword.connect(request.token))(
         rid, params)
+    if "result" in reply:
+        _allow_for_this_bot(["onepassword"])
+    return reply
 
 
 @method("connectors.onepassword.disconnect")

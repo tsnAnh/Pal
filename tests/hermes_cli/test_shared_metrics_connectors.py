@@ -214,7 +214,7 @@ def test_the_chain_survives_a_compression_rotation(fake_relay):
     assert chain == {"described_first": "yes", "outcome": "success", "searches_before_bucket": "1"}
 
 
-def test_entries_report_their_own_post_even_under_the_executor_suppression(monkeypatch):
+def test_entries_report_their_own_post_even_under_the_executor_suppression(monkeypatch, every_app_allowed):
     """The sequential executor suppresses the inner post_tool_call for the call it owns; connector
     entries are their own calls and must still report, or each entry's lifecycle never closes."""
     from tools import calls as call_path

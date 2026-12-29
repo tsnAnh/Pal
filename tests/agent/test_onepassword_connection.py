@@ -119,9 +119,9 @@ def op(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def allowed(monkeypatch):
-    """The per-bot permission check, once it is in the gateway, answering yes."""
-    monkeypatch.setattr(onepassword_connection, "bot_may_use_connection", lambda: True)
+def allowed(op):
+    from tools.connector_access import grants, record
+    grants.set_allowed(record.ROOT_BOT, "onepassword", True)
 
 
 def _connect(op: FakeOp, token: str = TOKEN):
@@ -203,6 +203,28 @@ def test_a_bot_without_permission_never_reaches_the_owners_token(op):
     assert _tool("browser_vault_list")["needs_permission"] == [{"backend": "onepassword", "display_name": "1Password"}]
     assert _tool("browser_vault_fill", "op:shop")["error_type"] == "needs_permission"
     assert _save_on_page()["saved_in"] == "Pal vault"
+    assert len(op.calls()) == before
+
+
+def test_the_owner_allows_1password_for_one_bot_and_can_take_it_back(op):
+    from tools.connector_access import grants, record, requests
+
+    _connect(op)
+    refused = _tool("browser_vault_fill", "op:shop")
+    assert refused["error_type"] == "needs_permission" and "The owner has a card in Pal" in refused["error"]
+    (card,) = requests.pending(record.root_home())
+    assert card.connector == "onepassword"
+
+    grants.set_allowed("another-bot", "onepassword", True)
+    assert not _backend(op).is_unlocked()
+    grants.set_allowed(record.ROOT_BOT, "onepassword", True)
+    assert _backend(op).get_meta("op:shop") is not None
+
+    grants.set_allowed(record.ROOT_BOT, "onepassword", False)
+    before = len(op.calls())
+    assert _tool("browser_vault_fill", "op:shop")["error_type"] == "needs_permission"
+    record.record_path().write_text("{")
+    assert _tool("browser_vault_fill", "op:shop")["error_type"] == "needs_permission"
     assert len(op.calls()) == before
 
 

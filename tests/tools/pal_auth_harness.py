@@ -22,6 +22,8 @@ from tests.tools.oauth_server_double import pkce_challenge
 from tests.waiting import wait_until
 from tools.connectors.mcp_oauth_redirect import APP_REDIRECT_URI, GATEWAY_CALLBACK_PATH
 from tools.mcp.schema import mcp_prefixed_tool_name
+from tools.connector_access import grants
+from tools.connector_access.record import ROOT_BOT
 
 ARTIFACT_DIR = Path(__file__).resolve().parents[2] / "test-results" / "pal-auth-e2e"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -230,6 +232,7 @@ class PalEnv:
         monkeypatch.setenv("HERMES_OPTIONAL_MCPS", str(self._manifests))
         self.write_config({"connectors": {"hosted": False}} if not hosted else {})
         self.publish_catalog()
+        grants.set_all_apps(ROOT_BOT, True)
         assert hosted_enabled() is hosted
 
     def write_config(self, sections: dict) -> None:

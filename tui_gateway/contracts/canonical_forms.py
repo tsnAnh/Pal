@@ -14,7 +14,7 @@ from pydantic import ConfigDict, Field
 from .base import Params, Result
 from .registry import canonical_method
 
-FormKind = Literal["secret", "credential", "takeover", "connector"]
+FormKind = Literal["secret", "credential", "takeover", "connector", "permission"]
 
 
 class FormFieldCard(Result):
@@ -24,6 +24,12 @@ class FormFieldCard(Result):
     optional: bool
     help: str | None = None
     placeholder: str | None = None
+
+
+class FormWaitingWork(Result):
+    origin: Literal["chat", "cron", "bot", "messaging"]
+    name: str | None = None
+    since: float
 
 
 class CanonicalPendingForm(Result):
@@ -40,8 +46,12 @@ class CanonicalPendingForm(Result):
     service: str | None = None
     service_name: str | None = None
     fields: list[FormFieldCard]
-    expires_at: float
-    timeout_s: int
+    expires_at: float | None = None
+    timeout_s: int | None = None
+    capabilities: list[str] | None = None
+    connected: bool | None = None
+    created_at: float | None = None
+    waiting: list[FormWaitingWork] | None = None
 
 
 class FormSubmitParams(Params):

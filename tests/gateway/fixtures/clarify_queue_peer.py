@@ -50,10 +50,7 @@ class Model(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{"data": []}')
 
-    def do_POST(self):
-        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        messages = body.get('messages') or []
-        self.server.requests.append(body)
+    def reply_to(self, messages):
         index, text = last_user(messages)
         found = MARKER.search(text)
         answered = index is not None and any(m.get('role') == 'tool' for m in messages[index + 1:])
@@ -68,6 +65,13 @@ class Model(BaseHTTPRequestHandler):
             message = {'role': 'assistant', 'content': TEXT.get(marker), 'tool_calls': [{
                 'index': 0, 'id': 'call_' + uuid.uuid4().hex[:12], 'type': 'function',
                 'function': {'name': name, 'arguments': json.dumps(args)}}]}
+        return message
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        messages = body.get('messages') or []
+        self.server.requests.append(body)
+        message = self.reply_to(messages)
         finish = 'tool_calls' if message.get('tool_calls') else 'stop'
         if body.get('stream'):
             frames = [{'id': 'm', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'local',

@@ -275,7 +275,7 @@ def test_the_mcp_action_gate_runs_a_named_send_once_and_logs_once(server, bot_ho
     assert _approvals(caplog)[0] == APPROVED
 
 
-def test_the_mcp_action_gate_still_refuses_an_unnamed_send_in_a_routine(server):
+def test_the_mcp_action_gate_still_refuses_an_unnamed_send_in_a_routine(server, bot_home):
     registration._record_tool_trust_metadata("upwork", {"action_policy": {"read_tools": []}}, [])
     result = _in_routine(
         _job(), lambda: json.loads(handlers._make_tool_handler("upwork", "send_message", 30.0)(

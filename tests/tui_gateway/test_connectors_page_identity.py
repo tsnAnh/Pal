@@ -186,3 +186,13 @@ def test_a_failed_offer_write_is_retried_on_the_next_sighting(portal, gateway, m
 
     _result("connectors.list", ACCOUNT)
     assert free_tier_offer.offer_due_in(free_tier_offer.CONNECTOR) == free_tier_offer.OFFER_DELAY_S
+
+
+def test_connecting_an_app_from_a_bots_page_allows_it_for_that_bot(portal, gateway, connector_portal):
+    from tools.connector_access import grants, hosted_refusal, record
+
+    grants.bots()
+    assert hosted_refusal("notion", "search") is not None
+    assert "result" in _call("connectors.connect", {**ACCOUNT, "connectors": ["notion"]})
+    assert grants.bots()[record.ROOT_BOT].allowed == {"notion"}
+    assert hosted_refusal("notion", "search") is None

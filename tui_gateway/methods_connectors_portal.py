@@ -449,6 +449,16 @@ def _account_connector_list(rid):
     return _ok(rid, {"available": True, "connectors": _connector_rows(rows)})
 
 
+def _allow_for_this_bot(connectors):
+    from hermes_constants import get_hermes_home
+    from tools.connector_access import AccessUnreadable, owner_connected
+    for connector in connectors:
+        try:
+            owner_connected(get_hermes_home(), connector.lower())
+        except (AccessUnreadable, OSError):
+            logger.warning("Connecting %s could not be recorded as allowed for its bot", connector, exc_info=True)
+
+
 def _account_connector_connect(rid, request):
     from tools.connectors import account
     from tools.connectors.managed import DESKTOP_PAGE
@@ -489,7 +499,12 @@ def _connector_rpc(rid, params, action):
                 return _ok(rid, {"available": False, "connectors": []}) if action == "status" else closed
             if _ACCOUNT_CREATES_GUEST[action] and (setup_error := _account_identity_error(rid)):
                 return setup_error
-            return _account_connector_list(rid) if action == "status" else _account_connector_connect(rid, request)
+            if action == "status":
+                return _account_connector_list(rid)
+            reply = _account_connector_connect(rid, request)
+            if "result" in reply:
+                _allow_for_this_bot(request.connectors)
+            return reply
 
     runtime_token = _current_runtime_session_record.set(session)
     try:

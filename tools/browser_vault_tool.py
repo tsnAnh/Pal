@@ -565,8 +565,10 @@ def browser_vault_unlock(backend_name: str) -> str:
     if backend.is_unlocked():
         return json.dumps({"success": True, "backend": backend.name, "already_unlocked": True})
     if _permission_needed(backend):
+        from tools.connector_access import server_refusal  # health: allow PLC0415 -- the permission stack loads on a vault call, not at tool discovery
         return json.dumps({"success": False, "error_type": "needs_permission",
-                           "error": (f"This bot needs permission to use the owner's {backend.display_name}. Tell the owner; "
+                           "error": server_refusal(backend.name, "sign_in") or (
+                                     f"This bot needs permission to use the owner's {backend.display_name}. Tell the owner; "
                                      "never ask for a master password.")})
     if not can_prompt_here():
         return json.dumps({"success": False, "error_type": "unlock_unavailable",
