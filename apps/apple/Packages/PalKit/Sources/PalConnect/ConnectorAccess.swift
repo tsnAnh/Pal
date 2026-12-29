@@ -164,6 +164,7 @@ public final class ConnectorGrantsModel {
     public private(set) var grants: ConnectorAccessGrants?
     public private(set) var saving: Set<String> = []
     public private(set) var saveFailed = false
+    public private(set) var loadFailed = false
     public var showsAll = false
 
     @ObservationIgnored private let service: ConnectorAccessService
@@ -184,9 +185,14 @@ public final class ConnectorGrantsModel {
 
     public func load() async {
         let seen = writes
-        let found = try? await service.grants(connector: connector)
-        guard seen == writes, saving.isEmpty else { return }
-        grants = found
+        loadFailed = false
+        do {
+            let found = try await service.grants(connector: connector)
+            guard seen == writes, saving.isEmpty else { return }
+            grants = found
+        } catch {
+            loadFailed = true
+        }
     }
 
     public func setAllowed(_ allowed: Bool, bot: String) async -> Bool {

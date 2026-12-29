@@ -115,4 +115,8 @@ extension ConnectAppsModel {
         }
         await reload()
     }
+
+    func setAccess(_ allowed: Bool, bot: String, in grants: ConnectorGrantsModel) async {
+        if await grants.setAllowed(allowed, bot: bot), bot == (profile ?? "default") { await reload() }
+    }
 }

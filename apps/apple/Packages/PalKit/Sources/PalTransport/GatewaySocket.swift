@@ -55,6 +55,8 @@ actor GatewaySocket {
 
     nonisolated var closeReason: GatewayCloseReason? { closure.withLock { $0 } }
 
+    private static let sendFailureGrace = Duration.seconds(2)
+
     nonisolated var isUsable: Bool { closeReason == nil && !sendFailure.withLock { $0 } }
 
     nonisolated var negotiatedRuntime: JSONValue? { negotiated.withLock { $0 } }
@@ -216,6 +218,10 @@ actor GatewaySocket {
     func sendFailed(_ id: Int) {
         sendFailure.withLock { $0 = true }
         fail(id, with: GatewayTransportError.closed(closeReason ?? .lost))
+        Task {
+            try? await Task.sleep(for: Self.sendFailureGrace)
+            abort()
+        }
     }
 
     private func expire(_ id: Int) {

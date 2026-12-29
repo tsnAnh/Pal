@@ -15,9 +15,28 @@ struct ConnectorAccessCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let grants = model.grants { section(grants) }
+            if let grants = model.grants {
+                section(grants)
+            } else if model.loadFailed {
+                loadFailure
+            }
         }
         .task { await model.load() }
+    }
+
+    private var loadFailure: some View {
+        ConnectorDetailsSection(title: String(localized: "Bots that can use it", table: "PermissionAccess"), identifier: "connectorDetailsAccess") {
+            loadFailureLines
+        }
+    }
+
+    @ViewBuilder
+    private var loadFailureLines: some View {
+        ConnectorDetailsFootnote(text: String(localized: "Couldn't load your bots.", table: "PermissionAccess"), identifier: "connectorDetailsAccessLoadFailed")
+        Button(String(localized: "Try Again", table: "PermissionAccess")) { Task { await model.load() } }
+            .glassButtonStyle()
+            .padding(.horizontal, ConnectMetrics.cardRowInset)
+            .accessibilityIdentifier("connectorDetailsAccessRetry")
     }
 
     private func section(_ grants: ConnectorAccessGrants) -> some View {
@@ -35,6 +54,7 @@ struct ConnectorAccessCard: View {
             if !grants.readable {
                 ConnectorDetailsFootnote(text: ConnectorAccessCopy.unreadable, identifier: "connectorDetailsAccessUnreadable")
             }
+            if model.loadFailed { loadFailureLines }
             if model.saveFailed {
                 ConnectorDetailsFootnote(text: ConnectorAccessCopy.saveFailed, identifier: "connectorDetailsAccessFailed")
             }
@@ -73,8 +93,6 @@ struct ConnectorAccessCard: View {
     }
 
     private func set(_ allowed: Bool, bot: String) {
-        Task {
-            if await model.setAllowed(allowed, bot: bot), bot == (parent.profile ?? "default") { await parent.reload() }
-        }
+        Task { await parent.setAccess(allowed, bot: bot, in: model) }
     }
 }

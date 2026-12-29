@@ -197,6 +197,7 @@ struct GatewaySharingTests {
         #expect(await held.lease() == nil)
         _ = try await client.call("profiles.list")
         #expect(fake.connectionCount == 2)
+        #expect(await eventually { fake.liveConnectionCount == 1 })
         await held.close()
         await client.shutdown()
         fake.stop()
