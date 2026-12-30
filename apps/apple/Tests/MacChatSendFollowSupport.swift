@@ -51,6 +51,7 @@ final class SendFollowStage {
     private let wasTracing = ChatOpenMetrics.isOn
 
     init(shape: SendFollowShape, admission: Duration) async throws {
+        _ = MacChatBench.activity
         let root = FileManager.default.temporaryDirectory.appending(path: "send-follow-\(UUID().uuidString)", directoryHint: .isDirectory)
         self.root = root
         let script = TimelineScript(entries: Self.history(shape.history))
