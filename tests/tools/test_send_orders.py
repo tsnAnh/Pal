@@ -355,7 +355,7 @@ def test_a_chat_message_folded_into_the_turn_withdraws_the_order(bot_home, monke
 @pytest.mark.parametrize("kind", ["clarify", "approval"])
 def test_an_answer_to_any_prompt_withdraws_the_order(bot_home, kind):
     live, opened = _live("send it")
-    actor = object()
+    actor = SimpleNamespace(capabilities=frozenset())
     live.subscribers, live.controls = {"app": actor}, SimpleNamespace(respond=lambda *a, **k: {})
 
     async def with_running_generation_async(session_id, generation, apply, **kwargs):

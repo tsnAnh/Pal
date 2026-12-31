@@ -10,7 +10,10 @@ An outbound message matches after ``normalise``, and a call that differs only in
 recipient, the text, the subject nor an attachment redeems too: that call is the one the owner confirmed.
 A tool whose name carries a send word passes both gates, so the first gate's spend leaves a short-lived pass for
 the other gate of that same call. Any other gated call is an ``exact`` grant: the tool name and the canonical JSON
-of the arguments must match to the byte (key order aside), and only their hash is kept.
+of the arguments must match to the byte (key order aside), and only their hash is kept. The hash covers the call
+behind a ``preview_id`` too, so terms previewed again under the same id are not the ones the owner picked.
+A turn no viewer submitted (a background result) redeems only a ``live`` grant (``redeem_live``): the pick came from
+an attached viewer that may approve, in this same turn, for exactly this call.
 Every call is compared under the connection that serves it (``mcp_action_gate.as_connection_call``): the bot calls
 an app by its own name, the MCP gate runs under one account of it, and a grant never moves to another account.
 The digest and one-shot spend are ``tools.tainted_turn_gate.CallGrant``.
@@ -24,11 +27,13 @@ import threading
 import time
 import unicodedata
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from agent.reply_delivery import reply_admission
 from approval import notify_lease
 from tools import mcp_action_gate, tainted_turn_gate
+from tools.mcp_action_gate import preview_behind
 from tools.tainted_turn_gate import CallGrant
 
 logger = logging.getLogger(__name__)
@@ -59,6 +64,7 @@ class _Entry:
     call_id: str
     expires: float
     exact: bool = False
+    live_turn: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -160,14 +166,15 @@ def _log(event: str, tool: str, scope: Scope, **fields: str) -> None:
 def _call_of(tool_name: str, args: Mapping) -> _Call:
     served_tool, served_args = mcp_action_gate.as_connection_call(str(tool_name), args or {})
     tool, flat = normalise(served_tool, served_args)
-    return _Call(tool, flat, _signature(tool, flat), served_tool, served_args)
+    given = {"args": served_args, "previewed": preview_behind(served_tool, served_args)}
+    return _Call(tool, flat, _signature(tool, flat), served_tool, given)
 
 
 def _fits(entry: _Entry, call: _Call) -> bool:
     return entry.grant.fits(call.given_tool, call.given) if entry.exact else entry.grant.fits(call.tool, call.flat)
 
 
-def issue(tool_name: str, args: Mapping, *, exact: bool = False) -> None:
+def issue(tool_name: str, args: Mapping, *, exact: bool = False, live: bool = False) -> None:
     """Grant one call. ``exact`` keeps neither the arguments nor a message signature, only their hash, and matches
     nothing but the same tool name and the same arguments."""
     scope, call_id = _identity()
@@ -179,6 +186,8 @@ def issue(tool_name: str, args: Mapping, *, exact: bool = False) -> None:
     else:
         entry = _Entry(CallGrant(call.tool, call.flat), call.tool, call.flat, call.signature, call_id,
                        now + GRANT_TTL_SECONDS)
+    if live:
+        entry = replace(entry, live_turn=reply_admission.get())
     with _lock:
         kept = [e for e in _entries.get(scope, []) if e.expires + GRANT_TTL_SECONDS > now]
         _entries[scope] = [*kept, entry][-MAX_GRANTS_PER_SESSION:]
@@ -229,22 +238,35 @@ def holds(tool_name: str, args: Mapping) -> bool:
                    for e in _entries.get(scope, []))
 
 
+def redeem_live(tool_name: str, args: Mapping, *, gate: str) -> bool:
+    """``redeem`` for a turn no viewer submitted: only this turn's own live pick, and only the call it showed."""
+    turn = reply_admission.get()
+    return turn is not None and _redeem(tool_name, args, gate, turn)
+
+
 def redeem(tool_name: str, args: Mapping, *, gate: str = DRAFT_GATE) -> bool:
+    return _redeem(tool_name, args, gate, None)
+
+
+def _redeem(tool_name: str, args: Mapping, gate: str, live_turn: Optional[str]) -> bool:
     scope, _ = _identity()
     now = time.monotonic()
     call = _call_of(tool_name, args)
+
+    def usable(entries: list[_Entry]) -> list[_Entry]:
+        return entries if live_turn is None else [e for e in entries if e.live_turn == live_turn and _fits(e, call)]
     with _lock:
         passes = [e for e in _gate_passes.get(scope, []) if e.expires > now]
-        used = _spend(passes, call) if gate == MCP_GATE else None
+        used = _spend(usable(passes), call) if gate == MCP_GATE else None
         if used is not None:
             passes.remove(used)
         live = [e for e in _entries.get(scope, []) if e.expires > now]
         if used is None:
-            used = _spend(live, call)
+            used = _spend(usable(live), call)
             if used is not None:
                 if gate == DRAFT_GATE and not used.exact:
                     passes.append(_Entry(CallGrant(call.tool, used.args), used.tool, used.args, used.signature,
-                                         used.call_id, now + GATE_PASS_TTL_SECONDS))
+                                         used.call_id, now + GATE_PASS_TTL_SECONDS, live_turn=used.live_turn))
                 _entries[scope] = [e for e in _entries.get(scope, []) if e is not used]
         reason = "" if used is not None else _miss_reason(scope, call, now)
         _gate_passes[scope] = passes

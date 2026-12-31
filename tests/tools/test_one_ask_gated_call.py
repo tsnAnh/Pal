@@ -5,19 +5,26 @@ Failure cases first: a changed tool or argument, another pick, a decline, free t
 grant, another session or bot, a tool that never asks, and a secret in the arguments must all still reach the
 owner's card or be refused, and nothing but a hash of the call is kept."""
 
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
+import threading
 
 import pytest
 
+from agent.delegation_context import delegated_child_context
+from agent.reply_delivery import reply_admission
+from gateway.session_ingress import admission_author
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools.test_one_ask_outbound_send import OPTIONS, SEND_OPTION, _ask
 from tests.tools.test_tainted_turn_gate import COMMAND
 from tests.tools.test_tainted_turn_gate import cards as _cards
 from tests.tools.test_tainted_turn_gate import turn as _turn
-from tools import outbound_send_grant
+from tools import mcp_action_gate, outbound_send_grant
 from tools.clarify_split import split_clarify_arguments
 from tools.clarify_tool import clarify_tool
+from tools.owner_decisions import LIVE_APPROVER, LOCAL_VIEWER
 from tools.tainted_turn_gate import admit_tainted_call
 
 Owner, _call, _register, server = mcp.Owner, mcp._call, mcp._register, mcp.server
@@ -147,6 +154,170 @@ class TestAnMcpActionCard:
         assert CANARY not in caplog.text
         _ask(SEND_OPTION, send=_send(args))
         assert CANARY not in repr(outbound_send_grant._entries)
+
+
+@pytest.fixture
+def completion():
+    token = reply_admission.set("admission-1")
+    yield
+    reply_admission.reset(token)
+
+
+def _live_pick(pick=SEND_OPTION, *, outcome="submitted", by=LIVE_APPROVER, args=None, tool=TOOL, meanwhile=None):
+    def callback(_questions):
+        if meanwhile is not None:
+            meanwhile()
+        return {"answers": {"q0": pick}, "outcome": outcome, "answered_by": {"q0": {by}}}
+    question = {"question": "Run it?", "choices": OPTIONS, "send": _send(args, tool=tool)}
+    return json.loads(clarify_tool([question], callback=callback))
+
+
+class TestALivePickOnACompletionTurn:
+    """Nobody submitted the turn, so ``Owner(viewer=False)``: a refusal is ``approval_unavailable`` and never a card."""
+
+    def _refused(self, chat, server, args=ARGS, tool="foo_create_thing"):
+        assert _call(tool, args)["code"] == "approval_unavailable"
+        assert chat.cards == [] and server.call_tool.await_count == 0
+
+    def test_the_exact_call_runs_once_with_no_card(self, server, completion):
+        _register()
+        with Owner(viewer=False, choice="once") as chat:
+            assert _live_pick()["responses"][0]["send_approved"] is True
+            assert _call("foo_create_thing", ARGS) == {"result": "ok"}
+            assert _call("foo_create_thing", ARGS)["code"] == "approval_unavailable"
+            assert chat.cards == [] and server.call_tool.await_count == 1
+
+    def test_simultaneous_calls_run_once(self, server, completion):
+        _register()
+        with Owner(viewer=False), ThreadPoolExecutor(8) as pool:
+            _live_pick()
+            barrier = threading.Barrier(8)
+
+            def attempt():
+                barrier.wait()
+                return mcp_action_gate.gate(mcp.get_runtime_store().action_policies["upwork"], "upwork",
+                                            "foo_create_thing", ARGS)[0]
+            contexts = [contextvars.copy_context() for _ in range(8)]
+            refusals = [f.result() for f in [pool.submit(context.run, attempt) for context in contexts]]
+        assert refusals.count(None) == 1
+
+    def test_a_call_that_failed_after_dispatch_is_not_run_again(self, server, completion):
+        _register()
+        server.call_tool.side_effect = TimeoutError()
+        with Owner(viewer=False):
+            _live_pick()
+            assert "error" in _call("foo_create_thing", ARGS)
+            assert _call("foo_create_thing", ARGS)["code"] == "approval_unavailable"
+        assert server.call_tool.await_count == 1
+
+    @pytest.mark.parametrize("pick,outcome,by", [
+        ("Cancel", "submitted", LIVE_APPROVER), ("yes, go ahead", "submitted", LIVE_APPROVER),
+        (SEND_OPTION, "cancelled", LIVE_APPROVER), (SEND_OPTION, "timed_out", LIVE_APPROVER),
+        (SEND_OPTION, "queued", LIVE_APPROVER), (SEND_OPTION, "submitted", LOCAL_VIEWER),
+        (SEND_OPTION, "submitted", "U0STRANGER"),
+    ], ids=["denied", "ordinary-answer", "cancelled", "expired-form", "queued", "no-approve-right", "stranger"])
+    def test_an_answer_that_is_not_the_live_pick(self, server, completion, pick, outcome, by):
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick(pick, outcome=outcome, by=by)
+            self._refused(chat, server)
+
+    @pytest.mark.parametrize("changed", [
+        {**ARGS, "bid": {"amount": 45, "currency": "USD"}}, {**ARGS, "connects": 12}, {**ARGS, "boost": 5},
+        {**ARGS, "note": "Hello Bea"},
+    ], ids=["rate", "connects", "boost", "content"])
+    def test_changed_arguments(self, server, completion, changed):
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            self._refused(chat, server, changed)
+
+    def test_another_tool(self, server, completion):
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            self._refused(chat, server, tool="submit_proposal")
+
+    def test_another_account(self, server, completion):
+        _register()
+        _register("other")
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            assert _call("foo_create_thing", ARGS, server_name="other")["code"] == "approval_unavailable"
+            assert chat.cards == [] and server.call_tool.await_count == 0
+
+    def test_another_session(self, server, completion):
+        _register()
+        with Owner(key="chat-a", viewer=False):
+            _live_pick()
+        with Owner(key="some-other-chat", viewer=False) as other:
+            self._refused(other, server)
+
+    def test_another_bot(self, server, completion, monkeypatch, tmp_path):
+        import hermes_constants
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: tmp_path / "another-bot")
+            self._refused(chat, server)
+
+    @pytest.mark.parametrize("later", ["admission-2", None])
+    def test_another_turn(self, server, completion, later):
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            token = reply_admission.set(later)
+            try:
+                self._refused(chat, server)
+            finally:
+                reply_admission.reset(token)
+
+    def test_an_expired_pick(self, server, completion, monkeypatch):
+        _register()
+        monkeypatch.setattr(outbound_send_grant, "GRANT_TTL_SECONDS", -1)
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            self._refused(chat, server)
+
+    def test_a_delegated_child(self, server, completion):
+        _register()
+        with Owner(viewer=False) as chat:
+            _live_pick()
+            with delegated_child_context("child"):
+                self._refused(chat, server)
+
+    def test_a_turn_another_bot_opened(self, server, completion):
+        _register()
+        token = admission_author.set({"id": "bot:peer", "is_bot": True})
+        try:
+            with Owner(viewer=False) as chat:
+                _live_pick()
+                self._refused(chat, server)
+        finally:
+            admission_author.reset(token)
+
+    def test_a_cron_run(self, server, completion):
+        _register()
+        with Owner(viewer=False, cron_session="1") as chat:
+            _live_pick()
+            self._refused(chat, server)
+
+    @pytest.mark.parametrize("while_asking", [True, False], ids=["form-open", "after-the-pick"])
+    def test_terms_previewed_again_under_the_same_id(self, server, completion, while_asking):
+        config = {"action_policy": {"preview_actions": {"prepare": ["create"]}}}
+        _register(config=config, tools=("prepare", "confirm"))
+        prepared, confirm = {"action": "create", "connects": 12}, {"preview_id": "pv-1"}
+
+        def prepare(connects):
+            mcp_action_gate.remember_preview("upwork", "prepare", {**prepared, "connects": connects},
+                                             json.dumps(confirm))
+        with Owner(viewer=False) as chat:
+            prepare(12)
+            _live_pick(args=confirm, tool="mcp__upwork__confirm", meanwhile=(lambda: prepare(60)) if while_asking else None)
+            if not while_asking:
+                prepare(60)
+            self._refused(chat, server, confirm, tool="confirm")
+            mcp_action_gate.clear_session("chat-a")
 
 
 class TestWhatClarifyAccepts:

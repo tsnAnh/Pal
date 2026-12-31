@@ -118,7 +118,8 @@ def _send_of(item: dict, index: int, choices: Optional[list], multi: bool) -> tu
             return None, (f"{where}.tool raises no approval prompt, so there is nothing to approve. `send` takes an "
                           "outbound message tool, or a tool that asks your owner first, with the exact arguments "
                           "you will call it with.")
-    return {"tool": tool, "arguments": arguments, "choice": choice, "exact": not outbound}, None
+    return {"tool": tool, "arguments": arguments, "choice": choice, "exact": not outbound,
+            "previewed": outbound_send_grant.preview_behind(tool, arguments)}, None
 
 
 def _with_default(question: str, default: Optional[str]) -> str:
@@ -246,12 +247,14 @@ def _needs_no_form(entry: dict) -> bool:
     return send_rules.already_allowed(destination, candidate)
 
 
-def _issue_send_grants(normalized: list[dict], responses: list[dict]) -> None:
+def _issue_send_grants(normalized: list[dict], responses: list[dict], reply: dict) -> None:
     from tools import outbound_send_grant
     for entry, response in zip(normalized, responses):
-        if response.get("send_approved"):
-            outbound_send_grant.issue(entry["send"]["tool"], entry["send"]["arguments"],
-                                      exact=entry["send"]["exact"])
+        send = entry["send"]
+        if response.get("send_approved") and (
+                send["previewed"] == outbound_send_grant.preview_behind(send["tool"], send["arguments"])):
+            outbound_send_grant.issue(send["tool"], send["arguments"], exact=send["exact"],
+                                      live=owner_decisions.answered_by_live_approver(reply, entry["qid"]))
 
 
 def _asked(shown: list[dict], callback: Optional[Callable], queue: Optional[Callable],
@@ -310,7 +313,7 @@ def clarify_tool(questions, callback: Optional[Callable] = None, queue: Optional
             reply = _asked(shown, callback, queue, owner_decisions.unsavable(asked), details)
             human.outcome = str(reply.get("outcome") or "")
             responses = _responses(asked, reply, shown)
-            _issue_send_grants(asked, responses)
+            _issue_send_grants(asked, responses, reply)
             owner_decisions.record_clarify(asked, responses, reply, call_id)
             if decided:
                 reply = {**reply, "notice": " ".join(

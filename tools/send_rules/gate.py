@@ -114,8 +114,11 @@ def cleared_unattended(tool_name: str, args: Mapping, identity: Optional[Mapping
                        channel: str = "") -> bool:
     """Where no app can answer, the owner's earlier answers still hold: the pick on a clarify form, a saved rule
     and the order in the message that opened this turn, all read through the one ``cleared`` path the attended
-    gates use, and only on a turn the owner's own bot runs. A routine reads its stored rule alone."""
+    gates use, and only on a turn the owner's own bot runs. A routine reads its stored rule alone. Any other call that
+    asks runs only on this turn's own live pick of it (``outbound_send_grant.redeem_live``)."""
     if platform_granted(tool_name, args):
+        return True
+    if _owner_lane() and _owner_can_still_answer() and outbound_send_grant.redeem_live(tool_name, args, gate=gate):
         return True
     destination = stored_rule_destination(tool_name, args, identity)
     if destination is None:

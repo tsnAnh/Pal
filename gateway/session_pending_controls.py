@@ -117,7 +117,7 @@ class PendingControls:
                         'execution_generation': prompt['execution_generation']}, event_type=prompt['kind'] + '.settled')
             return tuple(_remaining(deepcopy(prompt)) for _, prompt in self.pending.values())
 
-    def respond(self, session_id, generation, prompt_id, response, *, kind="approval"):
+    def respond(self, session_id, generation, prompt_id, response, *, kind="approval", approver=False):
         with self.events.lock:
             self.snapshot(session_id, generation)
             entry = self.pending.get(prompt_id)
@@ -140,13 +140,14 @@ class PendingControls:
                 return {'status': 'resolved', 'prompt_id': prompt_id}
             if kind == 'clarify':
                 from approval.clarify_gateway import SKIPPED, note_responder, resolve_gateway_clarify
-                from tools.owner_decisions import LOCAL_VIEWER
+                from tools.owner_decisions import LIVE_APPROVER, LOCAL_VIEWER
                 if (not isinstance(response, dict) or set(response) != {'answer'}
                         or not isinstance(response['answer'], str)):
                     raise AuthorityRefusal('invalid_params')
                 note_responder(prompt_id, LOCAL_VIEWER)
                 # An empty answer is the documented skip; the waiter reads a bare "" as a timeout.
-                resolved = resolve_gateway_clarify(prompt_id, response['answer'] if response['answer'].strip() else SKIPPED)
+                resolved = resolve_gateway_clarify(prompt_id, response['answer'] if response['answer'].strip() else SKIPPED,
+                                                   responder=LIVE_APPROVER if approver else None)
                 self.snapshot(session_id, generation)
                 return {'status': 'resolved' if resolved else 'already_resolved', 'prompt_id': prompt_id}
             if not isinstance(response, dict) or set(response) != {'choice'} or response['choice'] not in prompt['choices']:
