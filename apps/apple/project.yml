@@ -43,6 +43,9 @@ targets:
       - path: ../../scripts/install.sh
         buildPhase: resources
         destinationFilters: [macOS]
+      - path: App/AppIcon.icon/Assets/pal.png
+        buildPhase: resources
+        destinationFilters: [macOS]
     info:
       path: App/Info.plist
       properties:
