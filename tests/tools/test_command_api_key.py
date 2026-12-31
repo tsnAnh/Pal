@@ -415,6 +415,14 @@ def test_a_bot_that_is_not_permitted_is_not_offered_the_field(op):
     assert _offered() == [False, False]
 
 
+def test_an_unreadable_permission_leaves_the_field_out_and_still_builds_tools(auto, monkeypatch):
+    def broken():
+        raise AttributeError("no attribute 'get'")
+
+    monkeypatch.setattr("agent.vault_backends.onepassword_connection.bot_may_use_connection", broken)
+    assert _offered() == [False, False]
+
+
 def test_a_switch_change_leaves_a_running_conversations_tools_alone(op):
     from agent.tool_snapshot import refresh_agent_mcp_tools
     from run_agent import AIAgent

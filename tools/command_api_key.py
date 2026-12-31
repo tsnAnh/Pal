@@ -94,17 +94,15 @@ def _backend():
 
 def command_keys_offered() -> bool:
     """Whether this bot's tools take ``api_key``. The runtime checks in ``_backend`` still decide every call."""
-    from agent.vault_backends.base import VaultSourceError  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery
     from agent.vault_backends.onepassword_connection import bot_may_use_connection, load  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery
 
-    if not bot_may_use_connection():
-        return False
     try:
+        # The stored record first: every tool list runs this, and the permission read opens config.yaml.
         connection = load()
-    except (VaultSourceError, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+        return connection is not None and connection.command_mode in _MODES and bot_may_use_connection()
+    except Exception as exc:  # health: allow BLE001 -- building the tool list must not fail; no field is the default
         logger.warning("The 1Password connection could not be read, so api_key is not offered: %s", type(exc).__name__)
         return False
-    return connection is not None and connection.command_mode in _MODES
 
 
 def with_api_key(schema: dict[str, Any], note: str = "") -> dict[str, Any]:
