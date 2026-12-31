@@ -313,6 +313,55 @@ def test_an_output_hook_never_sees_the_key(auto, monkeypatch, background):
     _assert_hidden(*seen)
 
 
+def test_a_short_vault_value_never_rewrites_a_result(op, tmp_path, monkeypatch):
+    from agent.redact_vault_values import register_vault_redaction_value
+    from tools.code_execution_tool import _execute_code_handler
+
+    register_vault_redaction_value("123")
+    result = _plain("echo pin 123; exit 123")
+    assert result["exit_code"] == 123 and "pin" in result["output"] and "123" not in result["output"]
+    ran = json.loads(_execute_code_handler({"code": "print('pin 123')"}, task_id="key-task"))
+    assert ran["status"] == "success" and "pin" in ran["output"] and "123" not in ran["output"]
+
+    envelope = {"status": "success", "exit_code": 123, "duration_seconds": 0.123, "full_output_path": "/tmp/run-123"}
+    monkeypatch.setattr("tools.code_execution_tool.execute_code", lambda **kwargs: json.dumps(envelope))
+    assert json.loads(_execute_code_handler({"code": "pass"}, task_id="key-task")) == envelope
+
+
+def test_a_lent_key_in_any_text_field_is_masked_and_numbers_stay(auto, monkeypatch):
+    from tools.code_execution_tool import _execute_code_handler
+
+    _run("true")
+    envelope = {"error": f"failed with {KEY}", "nested": [{"note": KEY}], "exit_code": 7, "duration_seconds": 0.5}
+    monkeypatch.setattr("tools.code_execution_tool.execute_code", lambda **kwargs: json.dumps(envelope))
+    text = _execute_code_handler({"code": "pass"}, task_id="key-task")
+    _assert_hidden(text)
+    assert json.loads(text)["exit_code"] == 7 and json.loads(text)["duration_seconds"] == 0.5
+
+
+@pytest.mark.parametrize("pty", [False, True])
+def test_the_end_of_a_background_stream_reaches_live_output_and_watchers(op, monkeypatch, pty):
+    from agent.redact_vault_values import register_vault_redaction_value
+    from terminal_backends.process_registry import process_registry
+    from tools.process_manage_tool import _handle_process
+
+    from tools.terminal_tool import _handle_terminal
+
+    register_vault_redaction_value("s3cret-value")
+    live = []
+    monkeypatch.setattr(process_registry, "on_output", lambda session, chunk: live.append(chunk))
+    while not process_registry.completion_queue.empty():
+        process_registry.completion_queue.get_nowait()
+    started = json.loads(_handle_terminal({"command": "sleep 1; printf 'all tests'", "background": True, "pty": pty,
+                                           "notify": ["tests"]}, task_id="key-task"))
+    _handle_process({"action": "wait", "session_id": started["session_id"], "timeout": 30}, task_id="key-task")
+    events = []
+    while not process_registry.completion_queue.empty():
+        events.append(process_registry.completion_queue.get_nowait())
+    assert "".join(live).endswith("all tests")
+    assert [e["pattern"] for e in events if e.get("type") == "watch_match"] == ["tests"]
+
+
 def test_only_the_bots_own_server_gets_a_key(auto, monkeypatch):
     monkeypatch.setenv("TERMINAL_ENV", "docker")
     assert "own server" in _run("true")["error"] and "own server" in _code("pass")["error"]

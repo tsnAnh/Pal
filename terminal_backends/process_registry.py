@@ -333,14 +333,6 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             lines.pop(0)
         return "\n".join(lines)
 
-    def _emit_output(self, session: ProcessSession, chunk: str) -> None:
-        """Forward a chunk to the live-output sink; called from reader threads, never raises."""
-        sink = self.on_output
-        if sink is None or not chunk or session.sandbox_key:  # the UI sinks are local surfaces with no scope
-            return
-        with suppress(Exception):
-            sink(session, chunk)
-
     def _check_watch_patterns(self, session: ProcessSession, new_text: str) -> None:
         """Scan a freshly-read chunk for watch patterns and queue notifications.
         Per-session rate limiting (see WATCH_* constants): one match per cooldown
@@ -997,7 +989,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                     with session._lock:
                         if session.exited:
                             return
-                        session._append_locked(delta)
+                        delta = session._append_locked(delta)
                     self._check_watch_patterns(session, delta)
                     self._emit_output(session, delta)
 
@@ -1076,6 +1068,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
     def _finish_exited(self, session: ProcessSession, exit_code, reason: str = "exited", source: str = "") -> bool:
         """Mark an observed exit and finish; returns whether this call recorded the result. Under the
         session lock (like kill_process's commit) so the check-and-write is atomic against other finishers."""
+        self._release_held_output(session)
         with session._lock:
             recorded = session.mark_exited(exit_code, reason, source)
         self._move_to_finished(session)
@@ -1424,6 +1417,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             # snapshot (and wait() marks it consumed), so give the reader a moment to publish.
             if session._completion_event.wait(_READER_FINAL_DRAIN_WAIT_SECONDS):
                 return
+            self._release_held_output(session)
             with session._lock:
                 session.mark_exited(rc)
             logger.info(
@@ -1449,6 +1443,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                         fcntl.fcntl(fd, fcntl.F_SETFL, flags)
             except Exception as e:
                 logger.debug("Non-blocking drain failed for %s: %s", session.id, e)
+        self._release_held_output(session)
         with session._lock:
             session.mark_exited(rc)
         logger.info("Reconciled session %s: direct child exited with code %s but reader was still blocked "
@@ -1670,7 +1665,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             # closes the delayed-notification race without losing the transcript.
             with session._lock:
                 session.attach_lifetime_failure_locked()
-                session._append_locked("", final=True)
+                tail = session._append_locked("", final=True)
                 output = _completion_output(session)
                 if consume_output:
                     self._completion_consumed.add(session.id)
@@ -1678,6 +1673,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                 session.exit_code = -15  # SIGTERM
                 session.completion_reason = "killed"
                 session.termination_source = source
+            self._emit_output(session, tail)
             # The reader thread can finalise the session while the signal path
             # blocks in the SIGKILL grace window: its ``save_completed_result``
             # then persists this kill as a plain ``exited``. Re-write the receipt

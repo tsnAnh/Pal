@@ -133,3 +133,24 @@ class ProcessOutputLogMixin:
             self._finish_exited(session, -1, reason="lost", source="backend_lost")
         else:
             self._finish_exited(session, code)
+
+    def _emit_output(self, session, chunk: str) -> None:
+        """Forward a chunk to the live-output sink; called from reader threads, never raises."""
+        sink = self.on_output
+        if sink is None or not chunk or session.sandbox_key:  # the UI sinks are local surfaces with no scope
+            return
+        with suppress(Exception):
+            sink(session, chunk)
+
+    def _release_held_output(self, session) -> None:
+        """Send watchers and live sinks the tail the scrubber held for a value that never completed."""
+        with session._lock:
+            if not (tail := session._append_locked("", final=True)):
+                return
+            start = max(0, len(session.output_buffer) - len(tail))
+            line_start = session.output_buffer.rfind("\n", 0, start) + 1
+            seen = session.output_buffer[line_start:start]
+        patterns = session.watch_patterns or ()
+        # The hold may have split the last line: rescan it whole unless its first part already matched.
+        self._check_watch_patterns(session, tail if any(p in seen for p in patterns) else seen + tail)
+        self._emit_output(session, tail)

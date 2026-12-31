@@ -43,7 +43,7 @@ from agent.deadline import run_bounded_sync
 from agent.delegation_context import is_delegated_child_context
 from terminal_backends import child_secret
 from tools.command_api_key import API_KEY_SCHEMA, ApiKeyRefused, parse_request, read_key
-from agent.redact_vault_values import redact_registered_vault_values
+from agent.redact_vault_values import redact_command_keys_in_result
 from tools.context import acting_for_tid
 from tools.registry import tool_error
 from tools.user_device.routes import machine_shell_chain
@@ -1907,7 +1907,7 @@ def _handle_terminal(args, **kw):
             )
     if heartbeat:
         notify_on_complete = True  # the heartbeat rides the completion delivery path
-    return redact_registered_vault_values(terminal_tool(  # a lent key can also show in a field, such as cwd
+    return redact_command_keys_in_result(terminal_tool(  # a lent key can also show in a field, such as cwd
         command=args.get("command"),
         background=args.get("background", False),
         timeout=args.get("timeout"),

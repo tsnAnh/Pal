@@ -26,7 +26,7 @@ from collections.abc import Set as AbstractSet
 from typing import Any, Dict, List, Optional, Tuple
 
 from terminal_backends.credential_files import to_agent_visible_cache_path
-from agent.redact_vault_values import redact_registered_vault_values
+from agent.redact_vault_values import redact_command_keys_in_result
 from terminal_backends import child_secret
 from tools.command_api_key import API_KEY_SCHEMA, ApiKeyRefused, parse_request, read_key
 from tools.context import propagate_context_to_thread
@@ -977,7 +977,7 @@ def _execute_code_handler(args: dict, **kwargs) -> str:
     if code is not None and not isinstance(code, str):
         return tool_error(f"execute_code received a {type(code).__name__} in 'code', but it "
                           "requires Python source as a string. Retry as execute_code(code=\"...\").")
-    return redact_registered_vault_values(execute_code(code=code or "", task_id=kwargs.get("task_id"),
+    return redact_command_keys_in_result(execute_code(code=code or "", task_id=kwargs.get("task_id"),
                         enabled_tools=kwargs.get("enabled_tools"), reset=bool(args.get("reset", False)),
                         session_id=kwargs.get("session_id"), turn_id=kwargs.get("turn_id"),
                         conversation_id=kwargs.get("conversation_id"), api_key=args.get("api_key")))

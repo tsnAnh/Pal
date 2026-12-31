@@ -5,6 +5,7 @@ Re-exported by ``agent.redact``; moved out of it unchanged.
 
 from __future__ import annotations
 
+import json
 import threading
 
 # ---------------------------------------------------------------------------
@@ -77,3 +78,26 @@ def redact_registered_vault_values(text: str) -> str:
         if value in text:
             text = text.replace(value, REDACTED_VAULT_VALUE)
     return text
+
+
+def redact_command_keys_in_result(result: str) -> str:
+    """Mask lent command keys in a JSON tool result's string values. Vault fill values stay out: a CVC or
+    expiry month is short enough to rewrite ids and paths, and output is masked as it is captured."""
+    with _VAULT_REDACTION_LOCK:
+        keys = sorted(_COMMAND_KEY_VALUES.get(vault_scope(), {}), key=len, reverse=True)
+    if not keys:
+        return result
+
+    def mask(node):
+        if isinstance(node, dict):
+            return {name: mask(child) for name, child in node.items()}
+        if isinstance(node, list):
+            return [mask(child) for child in node]
+        if isinstance(node, str):
+            for key in keys:
+                node = node.replace(key, REDACTED_VAULT_VALUE)
+        return node
+
+    parsed = json.loads(result)
+    masked = mask(parsed)
+    return result if masked == parsed else json.dumps(masked, ensure_ascii=False)
