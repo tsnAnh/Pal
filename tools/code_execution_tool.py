@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from terminal_backends.credential_files import to_agent_visible_cache_path
 from agent.redact_vault_values import redact_command_keys_in_result
 from terminal_backends import child_secret
-from tools.command_api_key import API_KEY_SCHEMA, ApiKeyRefused, parse_request, read_key
+from tools.command_api_key import ApiKeyRefused, parse_request, read_key, with_api_key
 from tools.context import propagate_context_to_thread
 from tools.registry import registry, tool_error
 
@@ -953,8 +953,6 @@ def build_execute_code_schema(enabled_sandbox_tools: AbstractSet[str] | None = N
                          "description": "Python code to execute; print your final result to stdout."},
                 "reset": {"type": "boolean", "description": (
                     "Discard the kernel's persistent state and start fresh before running this code.")},
-                "api_key": {**API_KEY_SCHEMA, "description": API_KEY_SCHEMA["description"] + (
-                    " The script runs in a fresh kernel: earlier variables are not there and nothing is kept.")},
             },
             "required": ["code"],
         },
@@ -963,6 +961,10 @@ def build_execute_code_schema(enabled_sandbox_tools: AbstractSet[str] | None = N
 
 # Registration-time schema (all sandbox tools, configured mode); model_tools.py rebuilds per-session.
 EXECUTE_CODE_SCHEMA = build_execute_code_schema()
+
+
+def with_key_field(schema: dict) -> dict:
+    return with_api_key(schema, " The script runs in a fresh kernel: earlier variables are not there and nothing is kept.")
 
 
 def _execute_code_handler(args: dict, **kwargs) -> str:
@@ -985,6 +987,7 @@ def _execute_code_handler(args: dict, **kwargs) -> str:
 
 registry.register(
     name="execute_code", toolset="code_execution", schema=EXECUTE_CODE_SCHEMA,
+    dynamic_schema_overrides=lambda: {"parameters": with_key_field(EXECUTE_CODE_SCHEMA)["parameters"]},
     handler=_execute_code_handler, check_fn=check_sandbox_requirements, emoji="🐍",
     max_result_size_chars=100_000,
     compat_args=("command",), self_checked_args=("code",),  # the handler redirects shell mix-ups to terminal

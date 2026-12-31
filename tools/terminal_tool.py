@@ -42,7 +42,7 @@ def _redact_terminal_error_text(value: Any) -> str:
 from agent.deadline import run_bounded_sync
 from agent.delegation_context import is_delegated_child_context
 from terminal_backends import child_secret
-from tools.command_api_key import API_KEY_SCHEMA, ApiKeyRefused, parse_request, read_key
+from tools.command_api_key import ApiKeyRefused, parse_request, read_key, with_api_key
 from agent.redact_vault_values import redact_command_keys_in_result
 from tools.context import acting_for_tid
 from tools.registry import tool_error
@@ -1837,7 +1837,6 @@ TERMINAL_SCHEMA = {
                 "default": False,
                 "description": "With background=true: survive session end, /new, compression and other cleanup (not host exit). Only for jobs the user explicitly wants to outlive the conversation."
             },
-            "api_key": API_KEY_SCHEMA
             # Legacy aliases (unadvertised, still accepted): notify_on_complete
             # (bool) and watch_patterns (list). notify=true|[...] maps onto
             # them in the dispatch wrapper; explicit notify wins on conflict.
@@ -1953,6 +1952,7 @@ registry.register(
     name="terminal",
     toolset="terminal",
     schema=TERMINAL_SCHEMA,
+    dynamic_schema_overrides=lambda: {"parameters": with_api_key(TERMINAL_SCHEMA)["parameters"]},
     handler=_handle_terminal,
     check_fn=check_terminal_requirements,
     emoji="💻",

@@ -378,10 +378,58 @@ def test_the_bot_finds_handles_only_while_it_may_use_them(op):
     _assert_hidden(listed)
 
 
-def test_both_tools_say_the_server_limit_and_that_the_command_can_send_the_key(op):
-    from tools.code_execution_tool import build_execute_code_schema
-    from tools.terminal_tool import TERMINAL_SCHEMA
+def _served() -> dict:
+    from tools.schemas import get_tool_definitions
 
-    for schema in (TERMINAL_SCHEMA, build_execute_code_schema()):
-        text = schema["parameters"]["properties"]["api_key"]["description"]
+    defs = get_tool_definitions(enabled_toolsets=["terminal", "code_execution"], quiet_mode=True)
+    return {d["function"]["name"]: d["function"] for d in defs if d["function"]["name"] in ("terminal", "execute_code")}
+
+
+def _offered() -> list[bool]:
+    served = _served()
+    assert len(served) == 2
+    return ["api_key" in served[name]["parameters"]["properties"] for name in ("terminal", "execute_code")]
+
+
+@pytest.mark.parametrize("mode", ["auto", "ask"])
+def test_a_permitted_bot_is_offered_the_field_without_an_unknown_argument_note(op, mode):
+    from tools.arg_validation import check_tool_args
+    from tools.registry import registry
+
+    onepassword_connection.change_modes(command_mode=mode)
+    served = _served()
+    for name in ("terminal", "execute_code"):
+        text = served[name]["parameters"]["properties"]["api_key"]["description"]
         assert "own server only" in text and "could send it" in text
+        args = {"command" if name == "terminal" else "code": "x", "api_key": {"item": "op:stripe", "env": "API_KEY"}}
+        assert check_tool_args(registry.get_entry(name), args)[:2] == (None, [])
+
+
+def test_a_bot_that_is_not_permitted_is_not_offered_the_field(op):
+    from tools.connector_access import grants, record
+
+    assert _offered() == [False, False]
+    onepassword_connection.change_modes(command_mode="auto")
+    assert _offered() == [True, True]
+    grants.set_allowed(record.ROOT_BOT, "onepassword", False)
+    assert _offered() == [False, False]
+
+
+def test_a_switch_change_leaves_a_running_conversations_tools_alone(op):
+    from agent.tool_snapshot import refresh_agent_mcp_tools
+    from run_agent import AIAgent
+
+    def agent():
+        return AIAgent(api_key="test-key", base_url="http://127.0.0.1:1/v1", model="test/model", quiet_mode=True,
+                       enabled_toolsets=["terminal", "code_execution"], skip_context_files=True, skip_memory=True)
+
+    def fields(running):
+        return ["api_key" in t["function"]["parameters"]["properties"] for t in running.tools
+                if t["function"]["name"] in ("terminal", "execute_code")]
+
+    running = agent()
+    assert fields(running) == [False, False]
+    onepassword_connection.change_modes(command_mode="auto")
+    refresh_agent_mcp_tools(running, preserve_prefix=True)
+    assert fields(running) == [False, False]
+    assert fields(agent()) == [True, True]

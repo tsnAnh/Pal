@@ -92,6 +92,29 @@ def _backend():
     return OnePasswordLoginBackend(section if isinstance(section, dict) else {}, ConnectionSignIn(connection))
 
 
+def command_keys_offered() -> bool:
+    """Whether this bot's tools take ``api_key``. The runtime checks in ``_backend`` still decide every call."""
+    from agent.vault_backends.base import VaultSourceError  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery
+    from agent.vault_backends.onepassword_connection import bot_may_use_connection, load  # health: allow PLC0415 -- the vault store costs ~30 ms at tool discovery
+
+    if not bot_may_use_connection():
+        return False
+    try:
+        connection = load()
+    except (VaultSourceError, OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("The 1Password connection could not be read, so api_key is not offered: %s", type(exc).__name__)
+        return False
+    return connection is not None and connection.command_mode in _MODES
+
+
+def with_api_key(schema: dict[str, Any], note: str = "") -> dict[str, Any]:
+    if not command_keys_offered():
+        return schema
+    field = {**API_KEY_SCHEMA, "description": API_KEY_SCHEMA["description"] + note}
+    parameters = schema["parameters"]
+    return {**schema, "parameters": {**parameters, "properties": {**parameters["properties"], "api_key": field}}}
+
+
 def listed_api_keys() -> list[dict[str, str]]:
     try:
         backend = _backend()
