@@ -7,7 +7,6 @@ reachable port, so "started" is a socket that accepts and "stopped" is one that 
 import asyncio
 import os
 import socket
-import sys
 import threading
 import types
 from pathlib import Path
@@ -102,10 +101,21 @@ def test_a_platform_configured_by_the_launch_environment_survives_a_reconcile(tm
         stop(proc, expect=None)
 
 
-_SLOW_MCP_SERVER = """\
-import socket, sys
-with socket.create_connection(("127.0.0.1", int(sys.argv[1]))) as hold:
-    hold.recv(1)  # discovery waits on this server until the test closes the connection
+_HELD_START_PLUGIN = """\
+import asyncio, socket
+
+def register(ctx):
+    from gateway.run import GatewayRunner
+    start = GatewayRunner.start
+
+    def wait_for_the_test():
+        with socket.create_connection(("127.0.0.1", {gate})) as hold:
+            hold.recv(1)
+
+    async def held_start(self):
+        await asyncio.to_thread(wait_for_the_test)
+        return await start(self)
+    GatewayRunner.start = held_start
 """
 
 
@@ -116,22 +126,22 @@ with socket.create_connection(("127.0.0.1", int(sys.argv[1]))) as hold:
     ("WEBHOOK_ENABLED=true\nWEBHOOK_PORT={old}\n", "WEBHOOK_ENABLED=true\nWEBHOOK_PORT={port}\n"),
 ], ids=["platform enabled", "port of a running platform moved"])
 def test_an_edit_while_the_gateway_boots_is_applied_once_it_runs(tmp_path, before, after):
-    """The start reads its config, then still discovers MCP tools (up to the servers' connect timeout)
-    before the runner starts. A ``.env`` edit in that window is in no adapter boot built: the watcher's
+    """The start reads its config, then claims the host and opens its stores before the runner starts, held
+    here for as long as the test needs. A ``.env`` edit in that window is in no adapter boot built: the watcher's
     baseline, and the build print of what boot built, have to be the files as that read saw them, or
     the edit reads as already applied."""
-    user, root, mcp = tmp_path / "user", tmp_path / "state", tmp_path / "mcp"
+    user, root = tmp_path / "user", tmp_path / "state"
     user.mkdir()
     root.mkdir(mode=0o700)
-    mcp.mkdir()
-    (mcp / "server.py").write_text(_SLOW_MCP_SERVER, encoding="utf-8")
     gate = socket.create_server(("127.0.0.1", 0))
     gate.settimeout(60)
     (root / "config.yaml").write_text(
-        "gateway:\n  multiplex_profiles: false\n"
-        f"mcp_servers:\n  slow:\n    command: {sys.executable}\n"
-        f"    args: [{str(mcp / 'server.py')!r}, '{gate.getsockname()[1]}']\n"
-        "    connect_timeout: 60\n", encoding="utf-8")
+        "gateway:\n  multiplex_profiles: false\nplugins:\n  enabled: [heldstart]\n", encoding="utf-8")
+    plugin = root / "plugins" / "heldstart"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.yaml").write_text("name: heldstart\n", encoding="utf-8")
+    (plugin / "__init__.py").write_text(_HELD_START_PLUGIN.replace("{gate}", str(gate.getsockname()[1])),
+                                        encoding="utf-8")
     old, port = _free_port(), _free_port()
     (root / ".env").write_text(before.format(old=old), encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
@@ -141,7 +151,7 @@ def test_an_edit_while_the_gateway_boots_is_applied_once_it_runs(tmp_path, befor
     booting = threading.Thread(target=lambda: mux.update(started=start_daemon(mux)), daemon=True)
     booting.start()
     try:
-        held, _peer = gate.accept()  # MCP discovery is running: boot has read its config
+        held, _peer = gate.accept()  # the runner is about to start: boot has read its config
         (root / ".env").write_text(after.format(port=port), encoding="utf-8")
         held.close()
         booting.join(timeout=120)
