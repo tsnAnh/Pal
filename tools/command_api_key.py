@@ -31,6 +31,8 @@ API_KEY_SCHEMA: dict[str, Any] = {
 
 _MODES = ("auto", "ask")
 _MIN_KEY_CHARS = 8  # a shorter one cannot be masked without blanking ordinary output
+_MAX_ASKED_CHARS = 600
+_MAX_ASKED_LINES = 12
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _STEERING_PREFIXES = ("LD_", "DYLD_", "PYTHON", "HERMES_", "__HERMES", "OP_", "BASH_FUNC_", "GIT_CONFIG")
 _STEERING_NAMES = frozenset({"HOME", "IFS", "SHELLOPTS", "BASHOPTS", "PS4", "UID", "EUID", "PPID", "BASHPID"})
@@ -99,12 +101,18 @@ def listed_api_keys() -> list[dict[str, str]]:
 
 
 def _allowed_by_owner(title: str, env: str, command: str) -> None:
-    from agent.redact import redact_sensitive_text  # health: allow PLC0415 -- as the terminal tool: not loaded with this module
+    from agent.redact import redact_approval_display  # health: allow PLC0415 -- as the terminal tool: not loaded with this module
     from approval.prompt import request_elicitation_consent  # health: allow PLC0415 -- tests patch it at its source
 
-    shown = redact_sensitive_text(command, force=True)[:600]
+    question = f"Use '{title}' from 1Password as {env} in: {command}"
+    # Masking can swallow whole commands (``TOKEN=x;curl ...``) and a long one gets cut: the owner would approve blind.
+    if (len(command) > _MAX_ASKED_CHARS or command.count("\n") >= _MAX_ASKED_LINES
+            or redact_approval_display(question, force=True) != question):
+        raise ApiKeyRefused(
+            f"The owner approves each use of this key and must be able to read the command in full. Keep it under "
+            f"{_MAX_ASKED_CHARS} characters and {_MAX_ASKED_LINES} lines, with no written-out secrets or hidden characters.")
     answer = request_elicitation_consent(
-        f"Use '{title}' from 1Password as {env} in: {shown}",
+        question,
         "The command holds the real key and could send it out. The key never enters the conversation.",
         surface="vault-key", title="Use this API key?", question="Run it with this key?")
     if answer != "accept":
