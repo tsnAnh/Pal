@@ -4,13 +4,16 @@ from types import SimpleNamespace
 import pytest
 
 import hermes_cli.config as hc
+from agent.reply_delivery import reply_admission
 from tests.tools import test_bot_mode_drafts as drafts
 from tests.tools import test_mcp_action_gate as mcp
 from tests.tools.test_one_ask_outbound_send import OPTIONS, SEND_OPTION, _ask, _send
 from tools import mcp_action_gate, outbound_send_grant
 from tools.bot_mode_drafts import review_outbound
 from tools.clarify_split import split_clarify_arguments
+from tools.clarify_tool import clarify_tool
 from tools.mcp.models import get_runtime_store
+from tools.owner_decisions import LIVE_APPROVER
 
 Owner, server = mcp.Owner, mcp.server
 bot_home, owner_app, SESSION = drafts.bot_home, drafts.owner_app, drafts.SESSION
@@ -85,6 +88,38 @@ class TestThePickIsTheOnlyAsk:
             assert review_outbound(wire(MESSAGE), MESSAGE_ARGS) == (None, None)
             assert _call(MESSAGE, MESSAGE_ARGS) == {"result": "ok"}
             assert chat.cards == [] and session.call_tool.await_count == 1
+
+
+@pytest.fixture
+def completion():
+    token = reply_admission.set("admission-1")
+    yield
+    reply_admission.reset(token)
+
+
+def _live_pick(tool, args):
+    question = {"question": "Submit?", "choices": OPTIONS, "send": _send(args, tool=wire(tool))}
+    reply = {"answers": {"q0": SEND_OPTION}, "outcome": "submitted", "answered_by": {"q0": {LIVE_APPROVER}}}
+    return json.loads(clarify_tool([question], callback=lambda _questions: reply))
+
+
+class TestALivePickOnACompletionTurn:
+    def test_a_previewed_proposal_is_submitted_once_through_the_account_that_serves_it(self, connect, completion):
+        session = connect("default")
+        _previewed(session)
+        with Owner(key=SESSION, viewer=False) as chat:
+            assert "error" not in _call(PROPOSALS, CREATE_ARGS)
+            assert _live_pick(CONFIRM, CONFIRM_ARGS)["responses"][0]["send_approved"] is True
+            assert "error" not in _call(CONFIRM, CONFIRM_ARGS)
+            assert _call(CONFIRM, CONFIRM_ARGS)["code"] == "approval_unavailable"
+            assert chat.cards == [] and session.call_tool.await_count == 2
+
+    def test_a_pick_for_one_account_runs_nothing_on_another(self, connect, completion):
+        session = connect("work", "home")
+        with Owner(key=SESSION, viewer=False) as chat:
+            _live_pick(CONFIRM, {**CONFIRM_ARGS, "connector_alias": "work"})
+            assert _call(CONFIRM, {**CONFIRM_ARGS, "connector_alias": "home"})["code"] == "approval_unavailable"
+            assert chat.cards == [] and session.call_tool.await_count == 0
 
 
 class TestAPickStaysWithItsAccount:

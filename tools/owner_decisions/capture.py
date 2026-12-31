@@ -26,6 +26,7 @@ from tools.owner_decisions.store import DecisionStore
 logger = logging.getLogger(__name__)
 
 LOCAL_VIEWER = "local-viewer"
+LIVE_APPROVER = "live-approver"
 _LOCAL_PLATFORMS = frozenset({"local", "cli", "tui", "desktop", "gui", "ios", "acp"})
 _HEADER = re.compile(r"^[\s#*_-]*owner decisions?[\s*_]*:[\s*_]*(?P<rest>.*?)[\s*_]*$", re.IGNORECASE)
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?P<item>.+)$")
@@ -56,7 +57,7 @@ def on_owner_surface() -> bool:
 
 def is_owner_actor(actor: str) -> bool:
     platform = get_session_env("HERMES_SESSION_PLATFORM")
-    if actor == LOCAL_VIEWER or platform in _LOCAL_PLATFORMS:
+    if actor in (LOCAL_VIEWER, LIVE_APPROVER) or platform in _LOCAL_PLATFORMS:
         return True
     contact = owner_contact(platform, get_session_env("HERMES_SESSION_SCOPE_ID"))
     return contact is not None and bool(actor) and actor == contact.user_id
@@ -75,6 +76,12 @@ def answered_by_owner(reply: Mapping, qid: str) -> bool:
     """A surface that names who answered must name the owner; one that names nobody is a local viewer."""
     answered_by = reply.get("answered_by")
     return answered_by is None or owner_answered(answered_by.get(qid, ()))
+
+
+def answered_by_live_approver(reply: Mapping, qid: str) -> bool:
+    """The answer came through the gateway from an attached viewer that may approve; a surface that names nobody
+    proves no such viewer."""
+    return LIVE_APPROVER in (reply.get("answered_by") or {}).get(qid, ())
 
 
 def _unquoted_lines(text: str) -> list[str]:

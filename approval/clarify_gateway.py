@@ -132,18 +132,21 @@ def labelled_answer(choices: Optional[list], multi_select: bool, text: str) -> s
     return json.dumps(labels, ensure_ascii=False)
 
 
-def resolve_gateway_clarify(clarify_id: str, response: str) -> bool:
-    """Unblock the waiter on ``clarify_id``; False if already resolved/expired/unknown."""
+def resolve_gateway_clarify(clarify_id: str, response: str, *, responder: Optional[str] = None) -> bool:
+    """Unblock the waiter on ``clarify_id``; False if already resolved/expired/unknown. ``responder`` is recorded
+    only when this call is the one that answered."""
     return _settle(clarify_id, lambda entry: (labelled_answer(entry.choices, entry.multi_select, str(response))
-                                              if response is not None else ""))
+                                              if response is not None else ""), responder)
 
 
-def _settle(clarify_id: str, answer: Callable[[_ClarifyEntry], str]) -> bool:
+def _settle(clarify_id: str, answer: Callable[[_ClarifyEntry], str], responder: Optional[str] = None) -> bool:
     with _lock:
         entry = _entries.get(clarify_id)
         if entry is None or entry.event.is_set():
             return False
         entry.response = answer(entry)
+        if responder is not None:
+            entry.responders.add(responder)
         entry.event.set()
         return True
 

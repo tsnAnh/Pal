@@ -44,7 +44,7 @@ def test_first_match_lists_the_prompts_its_window_and_bookends_miss(tmp_path):
 
         # `before` bounds the session's start: a continuation that started later stays out.
         db.lineage.publish_compression_child("s", CompressionChild("later", "cli"), [NewMessage.from_live(OK)], require_compression_lease=False)
-        seed_messages(db, "later", _user("Use 7070 from now on."), OK)
+        seed_messages(db, "later", _user("Use port-seven from now on."), OK)
         raw_holder(db)._execute_write(lambda conn: conn.execute("UPDATE sessions SET started_at = CASE id WHEN 's' THEN 1767225600 ELSE 1769904000 END"))
         bounded = top(before="2026-01-15")
-        assert listed(bounded) and "7070" not in json.dumps(bounded)
+        assert listed(bounded) and "port-seven" not in json.dumps(bounded)
