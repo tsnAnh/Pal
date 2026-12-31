@@ -215,6 +215,12 @@ def _previewed(server_name: str, args: Mapping) -> Optional[dict]:
         return _previews.get(_preview_scope(server_name), {}).get(preview_id)
 
 
+def preview_behind(prefixed: str, args: Mapping) -> Optional[dict]:
+    """The remembered call whose preview this call executes: the terms an approval of it covers."""
+    call = connection_call(prefixed, args)
+    return _previewed(call.server, call.args) if call else None
+
+
 def _safe_text(value: Any, limit: int = _FIELD_VALUE_MAX_CHARS) -> str:
     from agent.redact import redact_sensitive_text
     from tools.bot_mode_drafts import plain_lines

@@ -101,14 +101,21 @@ def test_a_platform_configured_by_the_launch_environment_survives_a_reconcile(tm
         stop(proc, expect=None)
 
 
-_BOOT_GATE_HOOK = """\
-import socket
-with socket.create_connection(("127.0.0.1", {gate_port})) as hold:
-    hold.recv(1)
+_HELD_START_PLUGIN = """\
+import asyncio, socket
 
+def register(ctx):
+    from gateway.run import GatewayRunner
+    start = GatewayRunner.start
 
-def handle(event_type, context):
-    pass
+    def wait_for_the_test():
+        with socket.create_connection(("127.0.0.1", {gate})) as hold:
+            hold.recv(1)
+
+    async def held_start(self):
+        await asyncio.to_thread(wait_for_the_test)
+        return await start(self)
+    GatewayRunner.start = held_start
 """
 
 
@@ -119,19 +126,22 @@ def handle(event_type, context):
     ("WEBHOOK_ENABLED=true\nWEBHOOK_PORT={old}\n", "WEBHOOK_ENABLED=true\nWEBHOOK_PORT={port}\n"),
 ], ids=["platform enabled", "port of a running platform moved"])
 def test_an_edit_while_the_gateway_boots_is_applied_once_it_runs(tmp_path, before, after):
-    """The start reads its config, then loads the gateway hooks before it builds any adapter. A ``.env``
-    edit in that window is in no adapter boot built: the watcher's baseline, and the build print of what
-    boot built, have to be the files as that read saw them, or the edit reads as already applied."""
+    """The start reads its config, then claims the host and opens its stores before the runner starts, held
+    here for as long as the test needs. A ``.env`` edit in that window is in no adapter boot built: the watcher's
+    baseline, and the build print of what boot built, have to be the files as that read saw them, or
+    the edit reads as already applied."""
     user, root = tmp_path / "user", tmp_path / "state"
     user.mkdir()
     root.mkdir(mode=0o700)
-    hook = root / "hooks" / "boot-gate"
-    hook.mkdir(parents=True)
     gate = socket.create_server(("127.0.0.1", 0))
     gate.settimeout(60)
-    (hook / "HOOK.yaml").write_text("events: [gateway:startup]\n", encoding="utf-8")
-    (hook / "handler.py").write_text(_BOOT_GATE_HOOK.format(gate_port=gate.getsockname()[1]), encoding="utf-8")
-    (root / "config.yaml").write_text("gateway:\n  multiplex_profiles: false\n", encoding="utf-8")
+    (root / "config.yaml").write_text(
+        "gateway:\n  multiplex_profiles: false\nplugins:\n  enabled: [heldstart]\n", encoding="utf-8")
+    plugin = root / "plugins" / "heldstart"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.yaml").write_text("name: heldstart\n", encoding="utf-8")
+    (plugin / "__init__.py").write_text(_HELD_START_PLUGIN.replace("{gate}", str(gate.getsockname()[1])),
+                                        encoding="utf-8")
     old, port = _free_port(), _free_port()
     (root / ".env").write_text(before.format(old=old), encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
@@ -141,7 +151,7 @@ def test_an_edit_while_the_gateway_boots_is_applied_once_it_runs(tmp_path, befor
     booting = threading.Thread(target=lambda: mux.update(started=start_daemon(mux)), daemon=True)
     booting.start()
     try:
-        held, _peer = gate.accept()
+        held, _peer = gate.accept()  # the runner is about to start: boot has read its config
         (root / ".env").write_text(after.format(port=port), encoding="utf-8")
         held.close()
         booting.join(timeout=120)

@@ -1593,7 +1593,8 @@ class SessionAuthority:
             turn_order.void(live)
             if queued:
                 return clarify_queue.answer(self, ref.session_id, prompt_id, response)
-            return live.controls.respond(ref.session_id, generation, prompt_id, response, kind=kind)
+            return live.controls.respond(ref.session_id, generation, prompt_id, response, kind=kind,
+                                         approver="session:approve" in actor.capabilities)
 
         if queued:
             with live.event_stream.lock:
