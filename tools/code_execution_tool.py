@@ -26,6 +26,9 @@ from collections.abc import Set as AbstractSet
 from typing import Any, Dict, List, Optional, Tuple
 
 from terminal_backends.credential_files import to_agent_visible_cache_path
+from agent.redact_vault_values import redact_registered_vault_values
+from terminal_backends import child_secret
+from tools.command_api_key import API_KEY_SCHEMA, ApiKeyRefused, parse_request, read_key
 from tools.context import propagate_context_to_thread
 from tools.registry import registry, tool_error
 
@@ -740,12 +743,14 @@ def execute_code(
     session_id: Optional[str] = None,
     turn_id: Optional[str] = None,
     conversation_id: Optional[str] = None,
+    api_key: object = None,
 ) -> str:
     """Run Python in the session's persistent kernel (local) or on the remote terminal backend,
     with RPC access to a subset of Hermes tools; returns the JSON result string. "Sandbox" means
     the security envelope (env scrubbing, tool whitelist + call budget, output redaction), not an
     isolation jail: default `project` mode runs in the session's cwd with the project venv.
-    ``enabled_tools`` ∩ SANDBOX_ALLOWED_TOOLS; ``reset`` kills the existing kernel first."""
+    ``enabled_tools`` ∩ SANDBOX_ALLOWED_TOOLS; ``reset`` kills the existing kernel first.
+    A cell lent an ``api_key`` runs in a kernel of its own that ends with it, so nothing keeps the value."""
     # Fail closed under a terminal-policy refusal scope: the routed profile's terminal
     # policy is unresolved, so refuse rather than inherit the launch process's ambient policy.
     try:
@@ -784,6 +789,10 @@ def execute_code(
     from tools.terminal_tool import _get_env_config, _docker_has_host_access
     _env_config = _get_env_config()
     env_type = _env_config["env_type"]
+    try:
+        key_request = parse_request(api_key, env_type)
+    except ApiKeyRefused as refusal:
+        return tool_error(str(refusal))
     # Arbitrary Python never passes through terminal()/DANGEROUS_PATTERNS, so guard the whole
     # script before either dispatch path spawns it — in this (tool-executor) thread, which holds
     # the session context. A Docker sandbox with host bind mounts gets no container fast-path.
@@ -807,16 +816,20 @@ def execute_code(
     _cfg = _load_config()
     _mode = _get_execution_mode()
     _child_cwd, _missing_cwd = _child_cwd_ladder(_mode, "", task_id=task_id or "")
-    with owner_create_grant(code, is_code=True):
-        cell = execute_in_session_kernel(
-            code, task_id=task_id or "", mode=_mode, child_python=_resolve_child_python(_mode, _child_cwd),
-            child_cwd=_child_cwd, missing_cwd=_missing_cwd,
-            sandbox_tools=frozenset(_sandbox_tools_for(enabled_tools)),
-            timeout=_cfg.get("timeout", DEFAULT_TIMEOUT),
-            max_tool_calls=_cfg.get("max_tool_calls", DEFAULT_MAX_TOOL_CALLS),
-            reset=bool(reset), is_interrupted=_is_interrupted,
-            session_id=session_id, turn_id=turn_id, conversation_id=conversation_id,
-        )
+    try:
+        with child_secret.giving(read_key(key_request, code)), owner_create_grant(code, is_code=True):
+            cell = execute_in_session_kernel(
+                code, task_id=task_id or "", mode=_mode, child_python=_resolve_child_python(_mode, _child_cwd),
+                child_cwd=_child_cwd, missing_cwd=_missing_cwd,
+                sandbox_tools=frozenset(_sandbox_tools_for(enabled_tools)),
+                timeout=_cfg.get("timeout", DEFAULT_TIMEOUT),
+                max_tool_calls=_cfg.get("max_tool_calls", DEFAULT_MAX_TOOL_CALLS),
+                reset=bool(reset), is_interrupted=_is_interrupted,
+                session_id=session_id, turn_id=turn_id, conversation_id=conversation_id,
+                one_shot=key_request is not None,
+            )
+    except ApiKeyRefused as refusal:
+        return tool_error(str(refusal))
     return record_execution_backend("code", "local", cell)
 
 
@@ -940,6 +953,8 @@ def build_execute_code_schema(enabled_sandbox_tools: AbstractSet[str] | None = N
                          "description": "Python code to execute; print your final result to stdout."},
                 "reset": {"type": "boolean", "description": (
                     "Discard the kernel's persistent state and start fresh before running this code.")},
+                "api_key": {**API_KEY_SCHEMA, "description": API_KEY_SCHEMA["description"] + (
+                    " The script runs in a fresh kernel: earlier variables are not there and nothing is kept.")},
             },
             "required": ["code"],
         },
@@ -962,10 +977,10 @@ def _execute_code_handler(args: dict, **kwargs) -> str:
     if code is not None and not isinstance(code, str):
         return tool_error(f"execute_code received a {type(code).__name__} in 'code', but it "
                           "requires Python source as a string. Retry as execute_code(code=\"...\").")
-    return execute_code(code=code or "", task_id=kwargs.get("task_id"),
+    return redact_registered_vault_values(execute_code(code=code or "", task_id=kwargs.get("task_id"),
                         enabled_tools=kwargs.get("enabled_tools"), reset=bool(args.get("reset", False)),
                         session_id=kwargs.get("session_id"), turn_id=kwargs.get("turn_id"),
-                        conversation_id=kwargs.get("conversation_id"))
+                        conversation_id=kwargs.get("conversation_id"), api_key=args.get("api_key")))
 
 
 registry.register(

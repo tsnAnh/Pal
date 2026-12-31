@@ -29,7 +29,7 @@ logger = logging.getLogger("tools.code_execution_tool")
 MAX_RPC_REQUEST_BYTES = 64 * 1024 * 1024
 
 # Terminal parameters that must not be used from ephemeral sandbox scripts.
-_TERMINAL_BLOCKED_PARAMS = {"background", "pty", "notify", "notify_on_complete", "watch_patterns", "heartbeat", "persist_on_release"}
+_TERMINAL_BLOCKED_PARAMS = {"background", "pty", "notify", "notify_on_complete", "watch_patterns", "heartbeat", "persist_on_release", "api_key"}
 
 
 def dispatch_sandbox_call(tool_name: str, tool_args: dict, task_id: str, **identity) -> str:

@@ -85,8 +85,8 @@ def _skills(slug: str) -> list[ConnectorDetailsSkill]:
 
 
 def details(slug: str) -> ConnectorDetailsResult:
-    if slug == onepassword.SLUG:
-        return onepassword.details()
+    if slug in onepassword.SLUGS:
+        return onepassword.details(slug)
     connector = _connector(slug)
     tools = connector.tools()
     rows = sorted((ConnectorDetailsTool(name=name, title=humanize(name, slug), description=description,
@@ -105,9 +105,9 @@ def _invalid(message: str) -> DetailsRpcError:
 def set_mode(slug: str, group: str, mode: str) -> ConnectorDetailsPolicySetResult:
     from hermes_cli.mcp_accounts import update_template
 
-    if slug == onepassword.SLUG:
+    if slug in onepassword.SLUGS:
         try:
-            return ConnectorDetailsPolicySetResult(ok=True, policy=onepassword.set_mode(group, mode))
+            return ConnectorDetailsPolicySetResult(ok=True, policy=onepassword.set_mode(group, mode, slug))
         except onepassword.OnePasswordRpcError as exc:
             raise DetailsRpcError(exc.code, exc.reason, exc.message) from None
     connector = _connector(slug)

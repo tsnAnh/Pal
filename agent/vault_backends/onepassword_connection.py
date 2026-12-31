@@ -43,6 +43,7 @@ class Connection:
     save_vault: str | None = None  # None: the token can only read
     fill_mode: str = "auto"
     save_mode: str = "auto"
+    command_mode: str = "off"
     rejected: bool = False
 
 
@@ -50,6 +51,7 @@ class ConnectionSignIn(SignIn):
     def __init__(self, connection: Connection):
         self._connection = connection
         self.fill_mode, self.save_mode = connection.fill_mode, connection.save_mode
+        self.command_mode = connection.command_mode
         self.save_vault = connection.save_vault
 
     def blocked(self) -> VaultSourceError | None:
@@ -116,7 +118,10 @@ def load() -> Connection | None:
 
 
 def save(connection: Connection) -> None:
-    secret = {"api_key": json.dumps(asdict(connection))}
+    record = asdict(connection)
+    if connection.command_mode == "off":  # a gateway rolled back to before this field can still load the record
+        del record["command_mode"]
+    secret = {"api_key": json.dumps(record)}
     register_vault_redaction_value(connection.token)
     with _guard:
         store, item_id = _stored()

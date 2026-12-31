@@ -42,6 +42,7 @@ from hermes_cli.profile_admin_guard import CREATE_GRANT_ENV
 from agent.delegation_context import current_delegation_id, is_delegated_child_context
 from agent.redaction.cut import CONTEXT_CHARS, seal
 from hermes_cli._subprocess_compat import agent_job_prefix
+from terminal_backends import child_secret
 from tools.code_execution_rpc import RpcLog, dispatch_sandbox_call, in_flight_fields, tool_errors_since
 from tools.context import prompt_callback_accessors
 from tools.results import truncation_notice
@@ -388,6 +389,7 @@ class CellAuthority:
         self.turn_id = turn_id
         self.conversation_id = conversation_id
         self.ctx = contextvars.copy_context()
+        self.ctx.run(child_secret.withhold)  # the script's own tool calls never get the key
         self.active = True
         # ((getter, setter), captured value) per thread-local prompt callback (approval, sudo, vault unlock…)
         self._callbacks: list = []
@@ -882,7 +884,9 @@ def _spawn(kernel: SessionKernel, *, child_python: str, child_cwd: str,
                                  tmpdir=kernel.tmpdir, child_python=child_python)
     child_env["HERMES_KERNEL_SENTINEL"] = kernel.sentinel
     # Full clipped stdout spills to the kernel's tmpdir so the agent can read_file the middle.
-    child_env["HERMES_KERNEL_SPILL_DIR"] = kernel.tmpdir
+    # The runner spills stdout unmasked, so a kernel holding a key saves none itself.
+    child_env["HERMES_KERNEL_SPILL_DIR"] = "" if child_secret.named_env() else kernel.tmpdir
+    child_env.update(child_secret.named_env())
     # Generated client reconnects after the RPC server's 300s idle timeout between cells.
     child_env["HERMES_RPC_PERSISTENT"] = "1"
     # Owner death: Windows inherits a SYNCHRONIZE handle to this process for the runner's watchdog.
@@ -1229,10 +1233,11 @@ def execute_in_session_kernel(
     code: str, *, task_id: str, mode: str, child_python: str, child_cwd: str,
     sandbox_tools: frozenset, timeout: int, max_tool_calls: int, reset: bool, is_interrupted,
     session_id: str | None = None, turn_id: str | None = None, conversation_id: str | None = None,
-    missing_cwd: str = "",
+    missing_cwd: str = "", one_shot: bool = False,
 ) -> str:
     """Run one cell in the (owner, mode, python, tools) session kernel. The owner is the
-    session key (``_resolve_owner``), not the per-turn task id, so state survives across turns."""
+    session key (``_resolve_owner``), not the per-turn task id, so state survives across turns.
+    ``one_shot`` spawns a kernel of the cell's own and ends it with the cell (a lent API key)."""
     # One physical directory for spawn and every cell: a lexical abspath would collapse ``..``
     # after a symlink, which the OS does not.
     child_cwd = os.path.realpath(child_cwd) if child_cwd else ""
@@ -1242,8 +1247,11 @@ def execute_in_session_kernel(
     if not os.path.isabs(child_python):
         child_python = os.path.join(child_cwd or os.getcwd(), child_python)
     key = (_resolve_owner(task_id) or "", mode, child_python, tuple(sorted(sandbox_tools)))
+    if one_shot:
+        key, reset = (*key, uuid.uuid4().hex), False
     exec_start = time.monotonic()
-    kernel, state_reset = _acquire_kernel(key, reset, pinned=is_delegated_child_context())
+    # Pinned: a one-shot kernel must not count against the cap and evict a session's kernel.
+    kernel, state_reset = _acquire_kernel(key, reset, pinned=one_shot or is_delegated_child_context())
     try:
         return _run_cell(kernel, key, code, task_id=task_id, child_python=child_python, child_cwd=child_cwd,
                          sandbox_tools=sandbox_tools, timeout=timeout, max_tool_calls=max_tool_calls,
@@ -1252,6 +1260,8 @@ def execute_in_session_kernel(
                          missing_cwd=missing_cwd)
     finally:
         with _REGISTRY.lock:
+            if one_shot:
+                _KERNELS.pop(key, None)
             kernel.attached -= 1
             kernel.last_used = time.monotonic()
             # Dropped from the registry (reset/dead/reaped) while cells were still attached:

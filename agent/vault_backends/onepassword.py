@@ -32,6 +32,7 @@ _TIMEOUT = 30.0
 LISTING_TTL_S = 300.0
 PROBE_TITLE = "Pal connection check (safe to delete)"
 _MAX_PROBED_VAULTS = 5
+_API_KEY_CATEGORY = "API Credential"
 
 _SESSION_WORDS = ("session", "sign in", "not signed in")
 _PROBLEMS = (  # first match wins
@@ -95,6 +96,7 @@ class OnePasswordLoginBackend(LoginBackend):
         self.cfg = cfg or {}
         self.sign_in = sign_in or sign_in_for(self.cfg)
         self.fill_mode, self.save_mode = self.sign_in.fill_mode, self.sign_in.save_mode
+        self.command_mode = self.sign_in.command_mode
 
     def blocked(self) -> Optional[VaultSourceError]:
         return self.sign_in.blocked()
@@ -151,15 +153,18 @@ class OnePasswordLoginBackend(LoginBackend):
     def _listing(self, *, refresh: bool = False) -> _Listing:
         if (blocked := self.blocked()) is not None:
             raise blocked
+        return self._listed("Login", self._meta, refresh=refresh)
+
+    def _listed(self, category: str, meta_of, *, refresh: bool) -> _Listing:
         from hermes_constants import get_hermes_home
 
-        identity = [str(get_hermes_home()), sorted(self._credentials().items())]
+        identity = [str(get_hermes_home()), category, sorted(self._credentials().items())]
         key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         if not refresh and (known := _recall(key)) is not None:
             return known
-        raw = json.loads(self._run("item", "list", "--categories", "Login", "--format", "json") or "[]")
+        raw = json.loads(self._run("item", "list", "--categories", category, "--format", "json") or "[]")
         items = [i for i in raw if isinstance(i, dict) and i.get("id")] if isinstance(raw, list) else []
-        listing = _Listing(tuple(meta for i in items if (meta := self._meta(i)) is not None),
+        listing = _Listing(tuple(meta for i in items if (meta := meta_of(i)) is not None),
                            {str(i["id"]): str((i.get("vault") or {}).get("id") or "") for i in items})
         with _listings_guard:
             _listings[key] = (time.monotonic(), listing)
@@ -212,6 +217,28 @@ class OnePasswordLoginBackend(LoginBackend):
         except Exception:
             return None
         return code if code.isdigit() else None
+
+    # ── API keys for commands (``tools.command_api_key`` asks the owner's permission first) ──
+    def list_api_keys(self, *, refresh: bool = False) -> list[VaultItemMeta]:
+        return list(self._listed(_API_KEY_CATEGORY, self._api_key_meta, refresh=refresh).metas)
+
+    def _api_key_meta(self, item: dict) -> VaultItemMeta:
+        return VaultItemMeta(id=f"{self.prefix}{item['id']}", kind="api_key", label=str(item.get("title") or "API key"),
+                             origin="", created_at=str(item.get("created_at") or ""))
+
+    def resolve_api_key(self, handle: str) -> str:
+        item_id = handle.removeprefix(self.prefix)
+        vaults = self._listed(_API_KEY_CATEGORY, self._api_key_meta, refresh=False).item_vaults
+        if item_id not in vaults:
+            raise VaultSourceError("item_not_found", "That 1Password API Credential is no longer there.")
+        selector = [item_id, "--vault", vaults[item_id]] if vaults[item_id] else [item_id]
+        item = json.loads(self._run("item", "get", *selector, "--format", "json", "--reveal"))
+        if item.get("category") != "API_CREDENTIAL":
+            raise VaultSourceError("not_api_credential", "That 1Password item is not an API Credential.")
+        value = next((f.get("value") for f in item.get("fields") or [] if f.get("id") == "credential"), None)
+        if not isinstance(value, str) or not value:
+            raise VaultSourceError("no_credential", "That API Credential has an empty credential field.")
+        return value
 
     def save_login(self, label: str, secret: dict[str, str], origin: str) -> VaultItemMeta:
         """Create the login in the connection's save vault. The values travel on stdin only."""
@@ -288,7 +315,8 @@ def connect(token: str, cfg: Optional[dict] = None) -> Connection:
     save_vault = backend.writable_vault(vaults)
     previous = load()
     connection = Connection(token, vaults, save_vault, **(
-        {"fill_mode": previous.fill_mode, "save_mode": previous.save_mode} if previous else {}))
+        {"fill_mode": previous.fill_mode, "save_mode": previous.save_mode,
+         "command_mode": previous.command_mode} if previous else {}))
     save(connection)
     forget_listings()
     return connection

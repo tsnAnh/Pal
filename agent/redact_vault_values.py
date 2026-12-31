@@ -21,6 +21,8 @@ _VAULT_REDACTION_MAX_PER_PROFILE = 64
 REDACTED_VAULT_VALUE = "«redacted-vault-secret»"
 _VAULT_REDACTION_VALUES: dict = {}  # profile home → ordered {value: None}
 _VAULT_REDACTION_LOCK = threading.Lock()
+# API keys lent to commands: never evicted or cleared, since a background process can print one much later.
+_COMMAND_KEY_VALUES: dict = {}
 
 
 def vault_scope() -> str:
@@ -48,6 +50,11 @@ def register_vault_redaction_value(value) -> None:
             del bucket[next(iter(bucket))]
 
 
+def register_command_key_value(value: str) -> None:
+    with _VAULT_REDACTION_LOCK:
+        _COMMAND_KEY_VALUES.setdefault(vault_scope(), {})[value] = None
+
+
 def clear_vault_redaction_values() -> None:
     """Drop the current profile's registered values (profile teardown / explicit lock)."""
     with _VAULT_REDACTION_LOCK:
@@ -58,13 +65,13 @@ def vault_values(scope: str) -> tuple[str, ...]:
     """The vault values registered for the profile home *scope*, longest first (a substring never
     shadows its superstring)."""
     with _VAULT_REDACTION_LOCK:
-        bucket = _VAULT_REDACTION_VALUES.get(scope)
-        return tuple(sorted(bucket, key=len, reverse=True)) if bucket else ()
+        values = {**_VAULT_REDACTION_VALUES.get(scope, {}), **_COMMAND_KEY_VALUES.get(scope, {})}
+    return tuple(sorted(values, key=len, reverse=True))
 
 
 def redact_registered_vault_values(text: str) -> str:
     """Exact-substring scrub of every vault secret value registered for the current profile."""
-    if not _VAULT_REDACTION_VALUES or not isinstance(text, str) or not text:
+    if not (_VAULT_REDACTION_VALUES or _COMMAND_KEY_VALUES) or not isinstance(text, str) or not text:
         return text
     for value in vault_values(vault_scope()):
         if value in text:

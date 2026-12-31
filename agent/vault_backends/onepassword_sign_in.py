@@ -19,6 +19,7 @@ _UNLOCK_TIMEOUT = 30.0
 class SignIn(ABC):
     fill_mode: str = "auto"
     save_mode: str = "off"
+    command_mode: str = "off"  # API keys in commands: only the owner's connection turns it on
     save_vault: str | None = None  # vault id a new login is created in; None: nowhere
 
     def blocked(self) -> VaultSourceError | None:

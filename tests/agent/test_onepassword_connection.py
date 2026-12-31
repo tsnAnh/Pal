@@ -54,11 +54,18 @@ verb = argv[:2]
 if verb == ["vault", "list"]:
     print(json.dumps([{"id": v, "name": v.title(), "items": n} for v, n in state["vaults"].items()])); sys.exit(0)
 vault = value("--vault")
+def category(item):
+    return item.get("category", "LOGIN")
 if verb == ["item", "list"]:
-    print(json.dumps(state["items"])); sys.exit(0)
+    wanted = value("--categories").upper().replace(" ", "_")
+    print(json.dumps([{k: v for k, v in i.items() if k != "fields"} for i in state["items"] if category(i) == wanted]))
+    sys.exit(0)
 if verb == ["item", "get"]:
-    if not any(i["id"] == argv[2] and i["vault"]["id"] == vault for i in state["items"]):
+    found = [i for i in state["items"] if i["id"] == argv[2] and i["vault"]["id"] == vault]
+    if not found:
         fail('"%s" isn\'t an item in the "%s" vault' % (argv[2], vault))
+    if value("--format") == "json":
+        print(json.dumps({**found[0], "category": state.get("get_category") or category(found[0])})); sys.exit(0)
     print("123456" if "--otp" in argv else state["password"]); sys.exit(0)
 if verb == ["item", "create"]:
     if vault in state["read_only"]:
