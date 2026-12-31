@@ -3,6 +3,24 @@
   "name": "execute_code",
   "parameters": {
     "properties": {
+      "api_key": {
+        "description": "Give this one command a 1Password API Credential as an environment variable. You never see the key and it is hidden in output. Works on the bot's own server only. The command holds the real key and could send it out. The script runs in a fresh kernel: earlier variables are not there and nothing is kept.",
+        "properties": {
+          "env": {
+            "description": "Variable name the command reads.",
+            "type": "string"
+          },
+          "item": {
+            "description": "Item handle from the api_keys list of the saved logins.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "env"
+        ],
+        "type": "object"
+      },
       "code": {
         "description": "Python code to execute; print your final result to stdout.",
         "type": "string"

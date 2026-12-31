@@ -3,6 +3,24 @@
   "name": "terminal",
   "parameters": {
     "properties": {
+      "api_key": {
+        "description": "Give this one command a 1Password API Credential as an environment variable. You never see the key and it is hidden in output. Works on the bot's own server only. The command holds the real key and could send it out.",
+        "properties": {
+          "env": {
+            "description": "Variable name the command reads.",
+            "type": "string"
+          },
+          "item": {
+            "description": "Item handle from the api_keys list of the saved logins.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "env"
+        ],
+        "type": "object"
+      },
       "background": {
         "default": false,
         "description": "Only for commands that must keep running after this call returns; returns a session_id.",
