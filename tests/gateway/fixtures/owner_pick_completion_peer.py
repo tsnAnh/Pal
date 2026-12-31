@@ -1,4 +1,5 @@
-"""Real gateway, agent loop, clarify tool, viewer socket and stdio MCP server; only the model is scripted."""
+"""Real gateway, Bot Chat, background delegation, completion watcher, agent loop, clarify tool, viewer socket and stdio
+MCP server; only the model and the delegated work are scripted."""
 import asyncio
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -42,6 +43,8 @@ SCRIPTS = {
     "AFTER": [(CONFIRM, confirm("PICKED"))],
     "TYPED": [(PREVIEW, terms("TYPED")), ask("TYPED"), (CONFIRM, confirm("TYPED"))],
     "VIEWONLY": [(PREVIEW, terms("VIEWONLY")), ask("VIEWONLY"), (CONFIRM, confirm("VIEWONLY"))],
+    "LATER": [(CONFIRM, confirm("PICKED"))],
+    "LATERVIEWONLY": [(CONFIRM, confirm("VIEWONLY"))],
     "LOST": [(PREVIEW, terms("LOST")), ask("LOST"), (CONFIRM, confirm("LOST")), (CONFIRM, confirm("LOST"))],
 }
 
@@ -99,10 +102,10 @@ async def probe(model):
     from gateway.run import GatewayRunner
     from gateway.run_api import start_gateway_api, stop_gateway_api
     from gateway.session_authority import initialize_session_authority
+    from agent.subagents.background import dispatch_async_delegation
+    from gateway.session_bot import _create_bot_chat
     from gateway.session_contract import SessionActor
-    from gateway.session_local import create_local_session
     from hermes_cli import web_server
-    from tests.gateway.test_session_end_delegations import _deliver
     from tools.connector_access import grants, record
     from tools.mcp.manager import discover_mcp_tools
 
@@ -112,7 +115,9 @@ async def probe(model):
     authority = await initialize_session_authority(runner, profile_id="default", instance_id="owner-pick")
     creator = SessionActor("test-owner", "default", frozenset({"session:create", "session:submit", "session:read"}),
                            "fixture")
-    ref = create_local_session(authority, creator, {"request_id": "chat", "source": "cli"})
+    ref = await _create_bot_chat(authority, creator)
+    runner._running = True
+    watcher = asyncio.create_task(runner._async_delegation_watcher(interval=.1))
     live = authority.sessions[ref.session_id]
     api = await start_gateway_api(runner)
     url = api.api_origin.replace("http:", "ws:") + "/api/ws?token=" + web_server._SESSION_TOKEN
@@ -121,8 +126,17 @@ async def probe(model):
     def rows():
         return authority.persistence.admissions.list(session_id=ref.session_id, pending_only=False)
 
-    def settled():
-        return all(row.status == "terminal" for row in rows())
+    async def settled(count, case):
+        await async_wait_until(lambda: len(rows()) == count and all(row.status == "terminal" for row in rows()),
+                               timeout=60, what=f"{case} settled")
+
+    def finish_background_work(case):
+        entry = runner.session_store.lookup_by_session_key(live.route)
+        handle = dispatch_async_delegation(
+            goal="prepare a made-up proposal", context=None, toolsets=None, role="leaf", model=None,
+            session_key=live.route, parent_session_id=entry.session_id,
+            runner=lambda: {"status": "completed", "summary": f"RESULT_{case}."})
+        assert handle["status"] == "dispatched", handle
 
     async with websockets.connect(url) as ws:
         async def rpc(method, **params):
@@ -142,20 +156,31 @@ async def probe(model):
 
         async def complete(case, answer=None, racing=1):
             prompts.clear()
-            await _deliver(runner, authority, ref, ("async_delegation", f"{case}.", ""))
+            before = len(rows())
+            finish_background_work(case)
             if answer is not None:
                 shown = await card()
                 replies = [await rpc("clarify.respond", **shown, answer=answer) for _ in range(racing)]
                 assert [r.get("result", {}).get("status") for r in replies].count("resolved") == 1, replies
-            await async_wait_until(settled, timeout=60, what=f"{case} settled")
+            await settled(before + 1, case)
             assert (await rpc("session.resume"))["result"]["prompts"] == []
+
+        async def typed_later(case):
+            before = len(rows())
+            assert "result" in await rpc("prompt.submit", input_id=case, text=f"RESULT_{case}.")
+            shown = await card()
+            assert prompts[-1] == "approval", prompts
+            await rpc("approval.respond", **shown, choice="deny")
+            await settled(before + 1, case)
+            assert "action_denied" in model.results[case][0], model.results[case]
 
         await rpc("session.resume")
         await complete("EXACT", SUBMIT, racing=2)
         assert len(confirmed("EXACT")) == 1, model.results["EXACT"]
         assert "submitted" in model.results["EXACT"][2] and "approval_unavailable" in model.results["EXACT"][3]
         assert prompts == ["clarify"]
-        assert len(rows()) == 1 and rows()[0].payload.get("local_automation_v1")
+        [admission] = rows()
+        assert json.loads(admission.payload["local_automation_v1"]["identity"])[0] == "async_delegation"
 
         for case, answer in (("CANCEL", "Cancel"), ("ARGS", SUBMIT), ("TERMS", SUBMIT)):
             await complete(case, answer)
@@ -166,28 +191,37 @@ async def probe(model):
         await complete("AFTER")
         assert confirmed("PICKED") == [] and "approval_unavailable" in model.results["AFTER"][0]
 
-        await _deliver(runner, authority, ref, ("async_delegation", "TYPED.", ""))
+        await typed_later("LATER")
+        assert confirmed("PICKED") == []
+
+        before = len(rows())
+        finish_background_work("TYPED")
         shown = await card()
         assert "result" in await rpc("prompt.submit", input_id="typed", text=SUBMIT)
         assert [row.status for row in rows()][-1] == "queued"
         await rpc("clarify.respond", **shown, answer="Cancel")
-        await async_wait_until(settled, timeout=60, what="TYPED settled")
+        await settled(before + 2, "TYPED")
         assert confirmed("TYPED") == [], model.results["TYPED"]
 
         [viewer] = [actor for actor in live.subscribers.values() if "session:approve" in actor.capabilities]
         respond_only = SessionActor(viewer.subject, viewer.profile_id, viewer.capabilities - {"session:approve"},
                                     viewer.transport_id)
-        await _deliver(runner, authority, ref, ("async_delegation", "VIEWONLY.", ""))
+        before = len(rows())
+        finish_background_work("VIEWONLY")
         shown = await card()
         live.subscribers["respond-only"] = respond_only
         await authority.respond(respond_only, ref, shown["execution_generation"], shown["prompt_id"],
                                 {"answer": SUBMIT}, kind="clarify")
-        await async_wait_until(settled, timeout=60, what="VIEWONLY settled")
+        await settled(before + 1, "VIEWONLY")
         del live.subscribers["respond-only"]
         assert confirmed("VIEWONLY") == [], model.results["VIEWONLY"]
+        await typed_later("LATERVIEWONLY")
+        assert confirmed("VIEWONLY") == []
 
         await complete("LOST", SUBMIT)
         assert len(confirmed("LOST")) == 1, model.results["LOST"]
+    runner._running = False
+    await watcher
     await stop_gateway_api(api)
     (HOME / "passed").write_text("one live pick, one call")
 

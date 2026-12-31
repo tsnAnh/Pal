@@ -31,6 +31,7 @@ Owner, _call, _register, server = mcp.Owner, mcp._call, mcp._register, mcp.serve
 
 TOOL = "mcp__upwork__foo_create_thing"
 ARGS = {"job_id": "~0123", "bid": {"amount": 40, "currency": "USD"}, "note": "Hello Ana"}
+MESSAGE_ARGS = {"action": "send", "params": {"message": "Hi Edmund", "room_id": "r1"}}
 CANARY = mcp.CANARY
 
 
@@ -271,6 +272,21 @@ class TestALivePickOnACompletionTurn:
                 self._refused(chat, server)
             finally:
                 reply_admission.reset(token)
+
+    @pytest.mark.parametrize("by", [LIVE_APPROVER, LOCAL_VIEWER], ids=["live-pick", "respond-only-viewer"])
+    @pytest.mark.parametrize("tool,args", [("foo_create_thing", ARGS), ("send_message", MESSAGE_ARGS)],
+                             ids=["prepared-call", "plain-message"])
+    def test_an_unspent_pick_asks_again_on_the_turn_the_owner_types_next(self, server, completion, tool, args, by):
+        _register()
+        with Owner(viewer=False):
+            assert _live_pick(by=by, args=args, tool=f"mcp__upwork__{tool}")["responses"][0]["send_approved"] is True
+        token = reply_admission.set("admission-2")
+        try:
+            with Owner(viewer=True, choice="deny") as chat:
+                assert _call(tool, args)["code"] == "action_denied"
+        finally:
+            reply_admission.reset(token)
+        assert len(chat.cards) == 1 and server.call_tool.await_count == 0
 
     def test_an_expired_pick(self, server, completion, monkeypatch):
         _register()
