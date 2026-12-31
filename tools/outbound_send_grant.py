@@ -4,8 +4,9 @@ A clarify question may carry ``send`` (the exact call the bot will make and the 
 owner submits that option on the form that showed the call, ``tools.clarify_tool`` issues a grant here; the gates
 that would ask a second time (``tools.bot_mode_drafts``, ``tools.mcp_action_gate``, ``tools.tainted_turn_gate``)
 redeem it when the real call has the same tool and the same arguments. The model cannot issue one: only the
-clarify callback's reply does. A grant belongs to the session and bot that asked, not to a turn, so it survives
-the turn that carries the owner's answer; it expires and is spent by the first redeem.
+clarify callback's reply does. A grant from a turn a person opened belongs to the session and bot that asked, not to
+the turn, so it survives the turn that carries the owner's answer; one from any other turn (a background result) ends
+with that turn (``_bound_turn``). Every grant expires and is spent by the first redeem.
 An outbound message matches after ``normalise``, and a call that differs only in fields that name neither the
 recipient, the text, the subject nor an attachment redeems too: that call is the one the owner confirmed.
 A tool whose name carries a send word passes both gates, so the first gate's spend leaves a short-lived pass for
@@ -32,6 +33,7 @@ from typing import Any, Optional
 
 from agent.reply_delivery import reply_admission
 from approval import notify_lease
+from gateway.session_context import current_turn_event
 from tools import mcp_action_gate, tainted_turn_gate
 from tools.mcp_action_gate import preview_behind
 from tools.tainted_turn_gate import CallGrant
@@ -65,6 +67,7 @@ class _Entry:
     expires: float
     exact: bool = False
     live_turn: Optional[str] = None
+    bound_turn: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +161,17 @@ def _identity() -> tuple[Scope, str]:
     return (notify_lease.scope(get_current_session_key()), str(get_hermes_home())), get_current_tool_call_id()
 
 
+def _bound_turn() -> Optional[str]:
+    from gateway.session_ingress import viewer_turn  # health: allow PLC0415 -- the whole gateway admission path, loaded only once a pick is granted
+    event = current_turn_event()
+    typed = viewer_turn.get() is not None or (event is not None and not event.internal)
+    return None if typed else reply_admission.get()
+
+
+def _of_this_turn(entry: _Entry) -> bool:
+    return entry.bound_turn is None or entry.bound_turn == reply_admission.get()
+
+
 def _log(event: str, tool: str, scope: Scope, **fields: str) -> None:
     extras = "".join(f" {name}={value}" for name, value in fields.items() if value)
     logger.warning("send_grant %s tool=%s session=%s%s", event, tool, _fingerprint(scope[0]), extras)
@@ -186,8 +200,7 @@ def issue(tool_name: str, args: Mapping, *, exact: bool = False, live: bool = Fa
     else:
         entry = _Entry(CallGrant(call.tool, call.flat), call.tool, call.flat, call.signature, call_id,
                        now + GRANT_TTL_SECONDS)
-    if live:
-        entry = replace(entry, live_turn=reply_admission.get())
+    entry = replace(entry, bound_turn=_bound_turn(), live_turn=reply_admission.get() if live else None)
     with _lock:
         kept = [e for e in _entries.get(scope, []) if e.expires + GRANT_TTL_SECONDS > now]
         _entries[scope] = [*kept, entry][-MAX_GRANTS_PER_SESSION:]
@@ -199,7 +212,7 @@ def answered_on_draft_card(tool_name: str, args: Mapping) -> None:
     now = time.monotonic()
     call = _call_of(tool_name, args)
     entry = _Entry(CallGrant(call.tool, call.flat), call.tool, call.flat, call.signature, call_id,
-                   now + GATE_PASS_TTL_SECONDS)
+                   now + GATE_PASS_TTL_SECONDS, bound_turn=_bound_turn())
     with _lock:
         live = [e for e in _gate_passes.get(scope, []) if e.expires > now]
         _gate_passes[scope] = [*live, entry][-MAX_GRANTS_PER_SESSION:]
@@ -234,7 +247,7 @@ def holds(tool_name: str, args: Mapping) -> bool:
     now = time.monotonic()
     call = _call_of(tool_name, args)
     with _lock:
-        return any(e.expires > now and (_fits(e, call) or (call.signature is not None and e.signature == call.signature))
+        return any(e.expires > now and _of_this_turn(e) and (_fits(e, call) or (call.signature is not None and e.signature == call.signature))
                    for e in _entries.get(scope, []))
 
 
@@ -254,7 +267,8 @@ def _redeem(tool_name: str, args: Mapping, gate: str, live_turn: Optional[str]) 
     call = _call_of(tool_name, args)
 
     def usable(entries: list[_Entry]) -> list[_Entry]:
-        return entries if live_turn is None else [e for e in entries if e.live_turn == live_turn and _fits(e, call)]
+        mine = [e for e in entries if _of_this_turn(e)]
+        return mine if live_turn is None else [e for e in mine if e.live_turn == live_turn and _fits(e, call)]
     with _lock:
         passes = [e for e in _gate_passes.get(scope, []) if e.expires > now]
         used = _spend(usable(passes), call) if gate == MCP_GATE else None
@@ -266,7 +280,8 @@ def _redeem(tool_name: str, args: Mapping, gate: str, live_turn: Optional[str]) 
             if used is not None:
                 if gate == DRAFT_GATE and not used.exact:
                     passes.append(_Entry(CallGrant(call.tool, used.args), used.tool, used.args, used.signature,
-                                         used.call_id, now + GATE_PASS_TTL_SECONDS, live_turn=used.live_turn))
+                                         used.call_id, now + GATE_PASS_TTL_SECONDS, live_turn=used.live_turn,
+                                         bound_turn=used.bound_turn))
                 _entries[scope] = [e for e in _entries.get(scope, []) if e is not used]
         reason = "" if used is not None else _miss_reason(scope, call, now)
         _gate_passes[scope] = passes
