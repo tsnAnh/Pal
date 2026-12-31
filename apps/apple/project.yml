@@ -163,6 +163,14 @@ targets:
       - package: SwiftMath
         product: SwiftMath
       - target: NotificationService
+    postCompileScripts:
+      - name: Copy the menu bar artwork
+        script: |
+          if [ "$PLATFORM_NAME" = macosx ]; then cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"; fi
+        inputFiles:
+          - $(SRCROOT)/App/AppIcon.icon/Assets/pal.png
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/pal.png
   NotificationService:
     type: app-extension
     supportedDestinations: [iOS, macOS]
