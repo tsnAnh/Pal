@@ -36,10 +36,25 @@ struct ConnectorDetailsScreen: View {
             .onChange(of: model.current.state) { _, _ in Task { await model.refresh() } }
             .onChange(of: model.signIn?.phase) { _, phase in model.signInPhaseChanged(phase) }
             .onDisappear { Task { await model.endSignIn() } }
-            .modifier(ConnectorDetailsChrome(back: back))
+            .modifier(ConnectorDetailsChrome(title: setupTitle, back: back))
+            .disconnectConfirmation(model.parent)
     }
 
+    private var setupTitle: String? {
+        guard case .setup? = model.onePassword?.phase else { return nil }
+        return String(localized: "Connect 1Password", table: "OnePassword")
+    }
+
+    @ViewBuilder
     private var content: some View {
+        if let onePassword = model.onePassword {
+            OnePasswordScreen(details: model, model: onePassword)
+        } else {
+            catalogContent
+        }
+    }
+
+    private var catalogContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -188,6 +203,7 @@ struct ConnectorDetailsScreen: View {
 }
 
 private struct ConnectorDetailsChrome: ViewModifier {
+    let title: String?
     let back: () -> Void
 
     func body(content: Content) -> some View {
@@ -197,7 +213,7 @@ private struct ConnectorDetailsChrome: ViewModifier {
             .accessibilityIdentifier("connectorDetails")
             .padding(.top, MacMetrics.topBarHeight)
             .overlay(alignment: .top) {
-                ConnectMacTitleBar(title: String(localized: "Apps"), trailing: { EmptyView() })
+                ConnectMacTitleBar(title: title ?? String(localized: "Apps"), trailing: { EmptyView() })
             }
             .overlay(alignment: .topLeading) {
                 SheetGlassButton(leading: .back, clear: true, accessibilityIdentifier: "connectorDetailsBack", action: back)
@@ -206,7 +222,7 @@ private struct ConnectorDetailsChrome: ViewModifier {
             }
             .preference(key: MacPanelCloseKey.self, value: MacPanelCloseOverride(hidden: true))
         #else
-        SheetChrome(leading: .back, accessibilityIdentifier: "connectorDetails", onLeading: back) { content }
+        SheetChrome(title: title, leading: .back, accessibilityIdentifier: "connectorDetails", onLeading: back) { content }
         #endif
     }
 }

@@ -78,16 +78,7 @@ private struct ConnectAppsPresentations: ViewModifier {
                     actions: [MacDialogAction(String(localized: "OK"), role: .cancel)]
                 )
             }
-            .macAlert(item: $model.disconnectTarget) { target in
-                MacDialogContent(
-                    String(localized: "Disconnect \(target.name)?"),
-                    message: String(localized: "\(model.botName) loses access to this app until you connect it again."),
-                    actions: [
-                        MacDialogAction(String(localized: "Disconnect"), role: .destructive) { Task { await model.disconnect(target) } },
-                        MacDialogAction(String(localized: "Cancel"), role: .cancel),
-                    ]
-                )
-            }
+            .disconnectConfirmation(model, presents: model.openDetailsRoute == nil)
             .macSheet(isPresented: $model.showsSkills, size: .wide) {
                 SkillsCatalogSheet(model: model.makeSkillsModel(), botName: model.botName) { model.showsSkills = false }
             }
@@ -108,6 +99,62 @@ private struct ConnectAppsPresentations: ViewModifier {
                     Task { await model.connect(prompt.app, credentials: values, account: prompt.account) }
                 }
             }
+    }
+}
+
+private struct DisconnectConfirmation: ViewModifier {
+    let model: ConnectAppsModel
+    let presents: Bool
+
+    private var target: Binding<ConnectDisconnectTarget?> {
+        Binding(get: { presents ? model.disconnectTarget : nil }, set: { if presents { model.disconnectTarget = $0 } })
+    }
+
+    private func dialog(_ target: ConnectDisconnectTarget) -> MacDialogContent {
+        let copy = DisconnectCopy(target, botName: model.botName)
+        return MacDialogContent(
+            copy.title,
+            message: copy.message,
+            actions: [
+                MacDialogAction(copy.confirm, role: .destructive) { Task { await model.disconnect(target) } },
+                MacDialogAction(copy.cancel, role: .cancel),
+            ]
+        )
+    }
+
+    func body(content: Content) -> some View {
+        content.macAlert(item: target) { dialog($0) }
+    }
+}
+
+extension View {
+    func disconnectConfirmation(_ model: ConnectAppsModel, presents: Bool = true) -> some View {
+        modifier(DisconnectConfirmation(model: model, presents: presents))
+    }
+}
+
+struct DisconnectCopy {
+    let title: String
+    let message: String
+    let confirm: String
+    let cancel: String
+
+    init(_ target: ConnectDisconnectTarget, botName: String) {
+        switch target {
+        case .app(let app) where app.isOnePassword:
+            title = String(localized: "Disconnect 1Password?", table: "OnePassword")
+            message = String(localized: """
+                Pal deletes the token and every bot loses access. Delete the service account in 1Password too, so \
+                the token stops working everywhere.
+                """, table: "OnePassword")
+            confirm = String(localized: "Disconnect", table: "OnePassword")
+            cancel = String(localized: "Cancel", table: "OnePassword")
+        case .app(let app):
+            title = String(localized: "Disconnect \(app.name)?")
+            message = String(localized: "\(botName) loses access to this app until you connect it again.")
+            confirm = String(localized: "Disconnect")
+            cancel = String(localized: "Cancel")
+        }
     }
 }
 

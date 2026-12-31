@@ -74,7 +74,7 @@ struct ConnectorAccessAppsTests {
 
     @Test func anAppTheBotMayNotUseIsListedUnderAddAppsAlone() async throws {
         let model = try await page(AppsGateway())
-        #expect(model.workbench.unpermitted.map(\.app.id) == ["connector:notion"])
+        #expect(model.workbench.addable.map(\.app.id) == ["connector:notion"])
         #expect(!model.workbench.sections.flatMap(\.entries).contains { $0.app.id == "connector:notion" })
         #expect(model.workbench.desk.isEmpty)
     }
@@ -85,14 +85,14 @@ struct ConnectorAccessAppsTests {
         await model.allow(try app(model))
         #expect(gateway.writes == [["connector": "notion", "bot": .string(bot), "allowed": true]])
         #expect(model.workbench.desk.map(\.app.id) == ["connector:notion"])
-        #expect(model.workbench.unpermitted.isEmpty)
+        #expect(model.workbench.addable.isEmpty)
     }
 
     @Test(arguments: ["gateway", "device"])
     func aRefusedAllowSaysSoAndKeepsTheAppUnderAddApps(signIn: String) async throws {
         let model = try await page(AppsGateway(refuses: true, signIn: signIn))
         await model.allow(try app(model))
-        let row = try #require(model.workbench.unpermitted.first?.row)
+        let row = try #require(model.workbench.addable.first?.row)
         let said = signIn == "device" ? row.note : model.notice?.message
         #expect(said == "Couldn't allow Notion. Try again.")
         #expect(model.workbench.desk.isEmpty)

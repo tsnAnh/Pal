@@ -29,6 +29,7 @@ final class ConnectorDetailsModel {
 
     let appID: String
     let parent: ConnectAppsModel
+    let onePassword: OnePasswordModel?
     private(set) var snapshot: ConnectApp
     private(set) var load: Load = .loading
     private(set) var policyBusy: Set<ConnectorToolGroup> = []
@@ -43,6 +44,7 @@ final class ConnectorDetailsModel {
         appID = app.id
         snapshot = app
         self.parent = parent
+        onePassword = app.isOnePassword ? OnePasswordModel(service: parent.service) { [weak parent] in await parent?.reload() } : nil
     }
 
     var app: ConnectApp? {
@@ -98,6 +100,11 @@ final class ConnectorDetailsModel {
     }
 
     func refresh() async {
+        if let onePassword {
+            if let live = app { snapshot = live }
+            await onePassword.load()
+            return
+        }
         guard let slug else {
             load = .ready(nil)
             return

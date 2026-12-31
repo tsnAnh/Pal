@@ -39,7 +39,10 @@ struct AppsAppRows: View {
                 if wholeRow {
                     ConnectOpenMark(state: entry.row.state)
                 } else {
-                    ConnectCapsule(state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action") {
+                    ConnectCapsule(
+                        state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", title: entry.app.capsuleTitle,
+                        isProminent: entry.app.isOnePassword
+                    ) {
                         model.performRowAction(entry.app, state: entry.row.state)
                     }
                 }

@@ -110,7 +110,7 @@ public enum ConnectorInformation {
         case .oauthClient: String(localized: "Your own OAuth client")
         case .none: String(localized: "No sign-in needed")
         case .botApp, .botTokenStdio: String(localized: "Bot token")
-        case .native, .unsupported: nil
+        case .native, .serviceAccount, .unsupported: nil
         }
     }
 }
@@ -120,7 +120,7 @@ extension ConnectApp {
         guard case .catalog(let entry) = source else { return false }
         switch entry.method {
         case .botApp, .botTokenStdio, .native, .unsupported: return false
-        case .mcpOAuth, .none, .apiKey, .oauthClient: return true
+        case .mcpOAuth, .none, .apiKey, .oauthClient, .serviceAccount: return true
         }
     }
 

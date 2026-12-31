@@ -93,18 +93,28 @@ struct ConnectorInkButton: View {
     let title: String
     let identifier: String
     var isBusy = false
+    var fills = false
+    var keepsInkWhileBusy = false
     let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var spinnerScheme: ColorScheme {
+        guard keepsInkWhileBusy else { return colorScheme }
+        return colorScheme == .dark ? .light : .dark
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if isBusy { ProgressView().controlSize(.small) }
+                if isBusy { ProgressView().controlSize(.small).environment(\.colorScheme, spinnerScheme) }
                 Text(title)
             }
-            .frame(maxWidth: ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
+            .frame(maxWidth: fills ? .infinity : ConnectMetrics.inkButtonWidth, minHeight: ConnectMetrics.inkButtonHeight)
         }
         .glassButtonStyle(prominent: true)
-        .disabled(isBusy)
+        .disabled(isBusy && !keepsInkWhileBusy)
+        .allowsHitTesting(!isBusy)
         .accessibilityIdentifier(identifier)
     }
 }

@@ -15,7 +15,10 @@ struct AppsCard: View {
             HStack(alignment: .top, spacing: 8) {
                 ConnectorLogoTile(app: entry.app, size: AppsMetrics.cardLogo, radius: AppsMetrics.cardLogo * 0.22)
                 Spacer(minLength: 0)
-                ConnectCapsule(state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", perform: perform)
+                ConnectCapsule(
+                    state: entry.row.state, identifier: "connectApp-\(entry.app.id)-action", title: entry.app.capsuleTitle,
+                    isProminent: entry.app.isOnePassword, perform: perform
+                )
             }
             Text(entry.row.name)
                 .font(AppsMetrics.cardNameFont)
