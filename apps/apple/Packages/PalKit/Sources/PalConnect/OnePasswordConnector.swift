@@ -26,14 +26,27 @@ public struct OnePasswordStatus: Decodable, Sendable, Equatable {
 
 public enum OnePasswordAction: String, CaseIterable, Sendable {
     case signIn = "read"
+    case commands
     case saving = "write"
 
     public var title: String {
         switch self {
         case .signIn: String(localized: "Web sign-in, 2-step codes", table: "OnePassword")
+        case .commands: String(localized: "API keys in commands", table: "OnePassword")
         case .saving: String(localized: "Saving new accounts", table: "OnePassword")
         }
     }
+
+    public var help: String? {
+        guard self == .commands else { return nil }
+        return String(localized: """
+            Pal hides the key in the command’s results. The command holds the real key and could send it out.
+            """, table: "OnePassword")
+    }
+
+    fileprivate var slug: String { self == .commands ? "onepassword_commands" : "onepassword" }
+
+    fileprivate var group: String { self == .commands ? "read" : rawValue }
 }
 
 public enum OnePasswordMode: String, CaseIterable, Sendable {
@@ -53,19 +66,21 @@ public enum OnePasswordMode: String, CaseIterable, Sendable {
 public struct OnePasswordModes: Sendable, Equatable {
     public var signIn: OnePasswordMode
     public var saving: OnePasswordMode
+    public var commands: OnePasswordMode?
 
-    public subscript(action: OnePasswordAction) -> OnePasswordMode {
-        get {
-            switch action {
-            case .signIn: signIn
-            case .saving: saving
-            }
+    public subscript(action: OnePasswordAction) -> OnePasswordMode? {
+        switch action {
+        case .signIn: signIn
+        case .commands: commands
+        case .saving: saving
         }
-        set {
-            switch action {
-            case .signIn: signIn = newValue
-            case .saving: saving = newValue
-            }
+    }
+
+    fileprivate mutating func set(_ mode: OnePasswordMode, for action: OnePasswordAction) {
+        switch action {
+        case .signIn: signIn = mode
+        case .commands: commands = mode
+        case .saving: saving = mode
         }
     }
 }
@@ -132,14 +147,38 @@ extension ConnectAppsService {
     }
 
     public func onePasswordModes() async throws -> OnePasswordModes {
-        try decodedModes(await onePasswordCall("connectors.details", ["slug": .string(OnePasswordModel.slug)]))
+        let reply = try await onePasswordCall("connectors.details", ["slug": .string(OnePasswordModel.slug)])
+        var modes = try decodedModes(reply)
+        modes.commands = try await onePasswordCommandsMode()
+        return modes
     }
 
-    public func setOnePasswordMode(_ mode: OnePasswordMode, for action: OnePasswordAction) async throws -> OnePasswordModes {
-        try decodedModes(await onePasswordCall(
+    public func setOnePasswordMode(
+        _ mode: OnePasswordMode, for action: OnePasswordAction, keeping modes: OnePasswordModes
+    ) async throws -> OnePasswordModes {
+        let reply = try await onePasswordCall(
             "connectors.details.policy.set",
-            ["slug": .string(OnePasswordModel.slug), "group": .string(action.rawValue), "mode": .string(mode.rawValue)]
-        ))
+            ["slug": .string(action.slug), "group": .string(action.group), "mode": .string(mode.rawValue)]
+        )
+        if action == .commands {
+            guard let commands = decodedMode(reply, "read") else { throw OnePasswordFailure.failed(nil) }
+            var updated = modes
+            updated.commands = commands
+            return updated
+        }
+        var updated = try decodedModes(reply)
+        updated.commands = modes.commands
+        return updated
+    }
+
+    private func onePasswordCommandsMode() async throws -> OnePasswordMode? {
+        let method = "connectors.details"
+        do {
+            return decodedMode(try await rawCall(method, ["slug": .string(OnePasswordAction.commands.slug)]), "read")
+        } catch let error as GatewayTransportError {
+            if case .rpc(let rpc) = error, rpc.data?["reason"]?.stringValue == "CONNECTOR_NOT_FOUND" { return nil }
+            throw OnePasswordFailure(error, method: method)
+        }
     }
 
     private func onePasswordCall(_ method: String, _ params: [String: JSONValue] = [:]) async throws -> JSONValue {
@@ -154,11 +193,14 @@ extension ConnectAppsService {
         do { return try reply.decoded(as: OnePasswordStatus.self) } catch { throw OnePasswordFailure.failed(nil) }
     }
 
+    private func decodedMode(_ reply: JSONValue, _ group: String) -> OnePasswordMode? {
+        reply["policy"]?[group]?.stringValue.flatMap(OnePasswordMode.init(rawValue:))
+    }
+
     private func decodedModes(_ reply: JSONValue) throws -> OnePasswordModes {
-        let policy = reply["policy"]
-        guard let signIn = policy?["read"]?.stringValue.flatMap(OnePasswordMode.init(rawValue:)),
-              let saving = policy?["write"]?.stringValue.flatMap(OnePasswordMode.init(rawValue:))
-        else { throw OnePasswordFailure.failed(nil) }
+        guard let signIn = decodedMode(reply, "read"), let saving = decodedMode(reply, "write") else {
+            throw OnePasswordFailure.failed(nil)
+        }
         return OnePasswordModes(signIn: signIn, saving: saving)
     }
 }
@@ -261,18 +303,19 @@ public final class OnePasswordModel {
     }
 
     public func setMode(_ mode: OnePasswordMode, for action: OnePasswordAction) async {
-        guard case .connected(var connected) = phase, !isSaving, connected.modes[action] != mode else { return }
-        let previous = connected
+        guard case .connected(var connected) = phase, !isSaving, let held = connected.modes[action], held != mode else { return }
+        var previous = connected
         isSaving = true
         defer { isSaving = false }
         writes += 1
         saveFailed = false
-        connected.modes[action] = mode
+        connected.modes.set(mode, for: action)
         phase = .connected(connected)
         do {
-            connected.modes = try await service.setOnePasswordMode(mode, for: action)
+            connected.modes = try await service.setOnePasswordMode(mode, for: action, keeping: previous.modes)
             phase = .connected(connected)
         } catch {
+            if let modes = try? await service.onePasswordModes() { previous.modes = modes }
             phase = .connected(previous)
             saveFailed = true
         }

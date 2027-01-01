@@ -30,8 +30,10 @@ struct OnePasswordConnectedContent: View {
         ConnectorDetailsSection(title: String(localized: "What it can do", table: "OnePassword"), identifier: "onePasswordActions") {
             ConnectorDetailsCard {
                 ForEach(OnePasswordAction.allCases, id: \.self) { action in
-                    if action != OnePasswordAction.allCases.first { ConnectorDetailsDivider() }
-                    actionRow(action, mode: connected.modes[action])
+                    if let mode = connected.modes[action] {
+                        if action != OnePasswordAction.allCases.first { ConnectorDetailsDivider() }
+                        actionRow(action, mode: mode)
+                    }
                 }
             }
         }
@@ -66,10 +68,18 @@ struct OnePasswordConnectedContent: View {
 
     private func actionRow(_ action: OnePasswordAction, mode: OnePasswordMode) -> some View {
         HStack(spacing: 10) {
-            Text(action.title)
-                .font(.body)
-                .foregroundStyle(PalTokens.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(action.title)
+                    .font(.body)
+                    .foregroundStyle(PalTokens.textPrimary)
+                if let help = action.help {
+                    Text(help)
+                        .font(ConnectRowMetrics.subtitleFont)
+                        .foregroundStyle(PalTokens.textSecondary)
+                        .accessibilityIdentifier("onePasswordHelp-\(action.rawValue)")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Menu {
                 ForEach(OnePasswordMode.allCases, id: \.self) { option in
