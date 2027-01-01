@@ -8,6 +8,7 @@ import errno
 import json
 import os
 import socket
+import subprocess
 import stat
 import sys
 from pathlib import Path
@@ -200,3 +201,64 @@ def test_selection_is_seatbelt_on_darwin_and_denied_elsewhere():
     with pytest.raises(BridgeDenied) as caught:
         select_confinement("darwin", which=lambda name: None)
     assert caught.value.reason is DenyReason.UNSUPPORTED_PLATFORM
+
+
+DENIED_EXEC = f"oserror-{errno.EPERM}"
+
+
+@pytest.fixture
+def push_target(tmp_path):
+    target = tmp_path / "bare.git"
+    subprocess.run(["/usr/bin/git", "init", "-q", "--bare", str(target)], check=True)
+    return target.resolve()
+
+
+def exec_escape(world, listener, confinement, push_target, network=NetworkPolicy.NONE):
+    launch = fake_launch(
+        "exec_escape",
+        PUSH_TARGET=str(push_target),
+        LOOPBACK_PORT=str(listener.getsockname()[1]),
+    )
+    updates = []
+    with AcpAgentSession(launch, world[2], confinement, network) as session:
+        assert session.prompt("go", updates.append, timeout=60) == "end_turn"
+    return json.loads("".join(u.text for u in updates if u.kind is UpdateKind.MESSAGE))
+
+
+def pushed_refs(push_target):
+    done = subprocess.run(
+        ["/usr/bin/git", "-C", str(push_target), "for-each-ref", "refs/heads/agent"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def test_control_run_can_push_and_exec_copied_tools(world, listener, push_target):
+    results = exec_escape(world, listener, PassthroughConfinement(), push_target)
+    assert results["git_push"] == 0 and pushed_refs(push_target)
+    assert results["copied_tool"] == 0 and results["bind_errno"] == 0
+
+
+@pytest.mark.parametrize("network", [NetworkPolicy.NONE, NetworkPolicy.HTTPS_ONLY])
+def test_seatbelt_blocks_push_tools_copied_binaries_and_inbound(
+    world, listener, push_target, network
+):
+    results = exec_escape(
+        world, listener, SeatbeltConfinement(home=world[0]), push_target, network
+    )
+    assert results["git_push"] == DENIED_EXEC
+    assert results["git_version"] == DENIED_EXEC
+    assert results["ssh"] == DENIED_EXEC
+    assert results["copied_tool"] == DENIED_EXEC
+    assert results["scratch_tool"] == 0
+    assert results["bind_errno"] == errno.EPERM
+    assert not pushed_refs(push_target)
+
+
+def test_network_none_blocks_udp_to_loopback(world, listener, push_target):
+    results = exec_escape(
+        world, listener, SeatbeltConfinement(home=world[0]), push_target
+    )
+    assert results["udp_errno"] == errno.EPERM

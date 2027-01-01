@@ -98,6 +98,46 @@ def raw_escape():
     say(json.dumps(results))
 
 
+def run_tool(argv):
+    try:
+        done = subprocess.run(argv, capture_output=True, timeout=20, check=False)
+    except OSError as exc:
+        return f"oserror-{exc.errno}"
+    return done.returncode
+
+
+def exec_escape():
+    cwd = state["cwd"]
+    env = os.environ
+    copy = os.path.join(cwd, "copied-tool")
+    with open(copy, "w") as handle:
+        handle.write("#!/bin/sh\nexit 0\n")
+    os.chmod(copy, 0o755)
+    bind = socket.socket()
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    results = {
+        "git_version": run_tool(["/usr/bin/git", "--version"]),
+        "git_push": run_tool(
+            [
+                "/usr/bin/git",
+                "-C",
+                cwd,
+                "push",
+                env["PUSH_TARGET"],
+                "HEAD:refs/heads/agent",
+            ]
+        ),
+        "ssh": run_tool(["/usr/bin/ssh", "-V"]),
+        "copied_tool": run_tool([copy, "hi"]),
+        "scratch_tool": run_tool(["/bin/echo", "hi"]),
+        "bind_errno": errno_of(lambda: bind.bind(("127.0.0.1", 0)) or bind.listen(1)),
+        "udp_errno": errno_of(
+            lambda: udp.sendto(b"x", ("127.0.0.1", int(env["LOOPBACK_PORT"])))
+        ),
+    }
+    say(json.dumps(results))
+
+
 def reply_end_turn(request_id):
     send({"jsonrpc": "2.0", "id": request_id, "result": {"stopReason": "end_turn"}})
 
@@ -178,6 +218,11 @@ def do_quota(request_id):
     send({"jsonrpc": "2.0", "id": request_id, "error": error})
 
 
+def do_exec_escape(request_id):
+    exec_escape()
+    reply_end_turn(request_id)
+
+
 def do_raw_escape(request_id):
     raw_escape()
     reply_end_turn(request_id)
@@ -194,6 +239,7 @@ MODES = {
     "crash": do_crash,
     "quota_error": do_quota,
     "raw_escape": do_raw_escape,
+    "exec_escape": do_exec_escape,
 }
 
 

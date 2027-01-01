@@ -52,6 +52,7 @@ _EXTRA_HOME = '(deny file-read-data (subpath (param "HOME")))\n'
 
 _GIT_READ_ONLY = """(deny file-write* (regex (string-append "^" (regex-quote (param "WORKSPACE")) "/(.*/)?\\\\.git(/|$)")))
 """
+_NO_PUSH_TOOLS = '(deny process-exec* (regex #"/(git|git-[^/]*|gh|hub|ssh|ssh-[^/]*|scp|sftp|rsync)$"))\n'
 _WRITE_DEVICES = '(literal "/dev/null") (literal "/dev/dtracehelper")'
 _NETWORK = {
     NetworkPolicy.NONE: "(deny network*)\n",
@@ -119,6 +120,8 @@ def _profile(
         + f"(allow file-write* {writes} {_WRITE_DEVICES})\n"
         + '(deny file-write* (subpath (string-append (param "WORKSPACE") "/.git")))\n'
         + _GIT_READ_ONLY
+        + _NO_PUSH_TOOLS
+        + f"(deny process-exec* {writes})\n"
         + _NETWORK[network]
     )
 
