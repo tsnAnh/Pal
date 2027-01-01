@@ -26,6 +26,7 @@ from agent.terminal_env_provider import HostLaunch
 from agent.turn_lineage import mark_turn_child_env
 from hermes_constants import get_hermes_home_override, get_process_hermes_home
 from hermes_constants_scratch import subtree_touched_since, written_since
+from terminal_backends import child_secret
 from terminal_backends.environment import BaseEnvironment, _SHELL_ENV_NAME_RE
 from terminal_backends.environment_output import _pipe_stdin
 from hermes_cli._subprocess_compat import agent_job_prefix, windows_hide_flags
@@ -1650,7 +1651,7 @@ class LocalEnvironment(HostEnvShell):
     def _run_bash(self, cmd_string: str, *, login: bool = False, timeout: int = 120,
                   stdin_data: str | None = None) -> subprocess.Popen:
         bash = _find_bash()
-        run_env = _make_run_env(self.env)
+        run_env = {**_make_run_env(self.env), **child_secret.child_env()}
         handoff = getattr(self, "_secret_handoff", None)  # absent on bare test doubles (__new__)
         session_id = getattr(self, "_session_id", "")
         token = _secret_fd_token(session_id)

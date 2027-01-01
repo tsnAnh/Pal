@@ -168,12 +168,13 @@ def _tool_defs_cache_key(
     except (FileNotFoundError, OSError, ImportError):
         cfg_fp = None
     from terminal_backends.hosted_scope import hosted_scope
+    from tools.command_api_key import command_keys_offered  # health: allow PLC0415 -- as the other lazy inputs of this key
     return (
         registry.current_scope_key(), frozenset(enabled_toolsets) if enabled_toolsets is not None else None,
         frozenset(disabled_toolsets) if disabled_toolsets else None, registry._generation, cfg_fp,
         bool(os.environ.get("HERMES_KANBAN_TASK")), bool(skip_tool_search_assembly),
         _is_delegated_child_context(), _is_dispatcher_owned_worker(), profile_scope, check_fn_cache_epoch(),
-        hosted_scope() is not None,
+        hosted_scope() is not None, command_keys_offered(),
     )
 
 
@@ -185,8 +186,8 @@ def _rewrite_execute_code(td: dict[str, Any], available: set) -> Optional[dict[s
     """List only sandbox tools that are actually available."""
     # Without this, the model sees "web_search is available in execute_code" even when the API key isn't
     # configured or the toolset is disabled (#560-discord).
-    from tools.code_execution_tool import SANDBOX_ALLOWED_TOOLS, build_execute_code_schema, _get_execution_mode
-    return _fn_def(build_execute_code_schema(SANDBOX_ALLOWED_TOOLS & available, mode=_get_execution_mode()))
+    from tools.code_execution_tool import SANDBOX_ALLOWED_TOOLS, build_execute_code_schema, with_key_field, _get_execution_mode  # health: allow PLC0415 -- as on main: not loaded with this module
+    return _fn_def(with_key_field(build_execute_code_schema(SANDBOX_ALLOWED_TOOLS & available, mode=_get_execution_mode())))
 
 
 def _discord_rewriter(schema_fn_name: str):

@@ -17,6 +17,9 @@ from tui_gateway.contracts.connectors import (
 SLUG = store.SLUG
 MANAGE_URL = "https://start.1password.com/developer-tools/active"
 MODES = ("auto", "ask", "off")
+# "API keys in commands" is addressed as its own slug, so an app that writes only read and write never touches it.
+COMMANDS_SLUG = "onepassword_commands"
+SLUGS = (SLUG, COMMANDS_SLUG)
 MISSING_CLI = ("Your Pal server needs the 1Password command line tool (op) first. Install it on the server, then paste the "
                "token again.")
 READ_ONLY = ("This token can only read, so new accounts are saved in the Pal vault. To save them in 1Password, create a "
@@ -31,7 +34,7 @@ _REASONS = {
     "rate_limited": (5034, ConnectorErrorReason.rate_limited),
     "missing_cli": (4090, ConnectorErrorReason.needs_setup),
 }
-_FIELDS = {GROUP_READ: "fill_mode", GROUP_WRITE: "save_mode"}
+_FIELDS = {SLUG: {GROUP_READ: "fill_mode", GROUP_WRITE: "save_mode"}, COMMANDS_SLUG: {GROUP_READ: "command_mode"}}
 
 
 class OnePasswordRpcError(Exception):
@@ -87,13 +90,22 @@ def disconnect() -> OnePasswordDisconnectResult:
     return OnePasswordDisconnectResult(removed=removed, message=DISCONNECTED, manage_url=MANAGE_URL)
 
 
-def policy(connection: store.Connection | None) -> ConnectorDetailsPolicy:
+def policy(connection: store.Connection | None, slug: str = SLUG) -> ConnectorDetailsPolicy:
     if connection is None:
         return ConnectorDetailsPolicy()
+    if slug == COMMANDS_SLUG:
+        return ConnectorDetailsPolicy(read=connection.command_mode if connection.command_mode in MODES else "off")
     return ConnectorDetailsPolicy(read=connection.fill_mode, write=connection.save_mode)
 
 
-def details() -> ConnectorDetailsResult:
+def details(slug: str = SLUG) -> ConnectorDetailsResult:
+    if slug == COMMANDS_SLUG:
+        return ConnectorDetailsResult(
+            slug=slug, grouped=True, tools_known=True, skills=[], policy=policy(store.load(), slug), tools=[
+                ConnectorDetailsTool(
+                    name="use_api_key", title="API keys in commands", group=GROUP_READ,
+                    description="Pal hides the key in what comes back. The command holds the real key and could "
+                                "send it out.")])
     return ConnectorDetailsResult(slug=SLUG, grouped=True, tools_known=True, skills=[], policy=policy(store.load()), tools=[
         ConnectorDetailsTool(name="sign_in", title="Web sign-in and codes", group=GROUP_READ,
                              description="Sign in on a login's saved website and fill its 2-step code."),
@@ -102,11 +114,12 @@ def details() -> ConnectorDetailsResult:
     ])
 
 
-def set_mode(group: str, mode: str) -> ConnectorDetailsPolicy:
+def set_mode(group: str, mode: str, slug: str = SLUG) -> ConnectorDetailsPolicy:
     _require_owner()
-    if group not in _FIELDS or mode not in MODES:
+    fields = _FIELDS[slug]
+    if group not in fields or mode not in MODES:
         raise OnePasswordRpcError(4000, ConnectorErrorReason.invalid_policy, "That setting is not available for this group.")
-    changed = store.change_modes(**{_FIELDS[group]: mode})
+    changed = store.change_modes(**{fields[group]: mode})
     if changed is None:
         raise OnePasswordRpcError(4041, ConnectorErrorReason.connection_not_found, "Connect this app first.")
-    return policy(changed)
+    return policy(changed, slug)

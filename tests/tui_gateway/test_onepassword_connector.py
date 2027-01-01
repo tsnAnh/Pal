@@ -148,3 +148,36 @@ def test_connecting_1password_from_a_bots_page_allows_it_for_that_bot_only(op, h
     assert state() is State.NEEDS_PERMISSION and not onepassword_connection.bot_may_use_connection()
     monkeypatch.setenv("HERMES_HOME", str(home / "profiles" / "work"))
     assert state() is State.ALLOWED and onepassword_connection.bot_may_use_connection()
+
+
+def test_api_keys_in_commands_is_its_own_action_off_until_chosen(op):
+    command = "onepassword_commands"
+    before = _call("connectors.details.policy.set", slug=command, group="read", mode="auto")
+    assert _reason(before) == "CONNECTION_NOT_FOUND"
+    _ok("connectors.onepassword.connect", token=TOKEN)
+    shown = _ok("connectors.details", slug=command)
+    assert shown["policy"] == {"read": "off"} and shown["slug"] == command
+    [tool] = shown["tools"]
+    assert (tool["title"], tool["group"]) == ("API keys in commands", "read")
+    assert "could send it" in tool["description"]
+    for group in ("read", "write"):
+        _ok("connectors.details.policy.set", slug="onepassword", group=group, mode="auto")
+    assert _ok("connectors.details", slug=command)["policy"] == {"read": "off"}
+    for mode in ("ask", "auto"):
+        assert _ok("connectors.details.policy.set", slug=command, group="read", mode=mode)["policy"] == {"read": mode}
+    for group in ("read", "write"):
+        _ok("connectors.details.policy.set", slug="onepassword", group=group, mode="off")
+    _ok("connectors.onepassword.connect", token=TOKEN)
+    assert _ok("connectors.details", slug=command)["policy"] == {"read": "auto"}
+    assert _ok("connectors.details", slug="onepassword")["policy"] == {"read": "off", "write": "off"}
+    for group, mode in (("write", "auto"), ("read", "on"), ("tool", "off")):
+        refused = _call("connectors.details.policy.set", slug=command, group=group, mode=mode)
+        assert _reason(refused) == "INVALID_POLICY"
+    assert command not in [r["slug"] for r in _ok("connectors.catalog")["connectors"]]
+
+
+def test_only_the_owner_turns_on_api_keys_in_commands(op, home, monkeypatch):
+    _ok("connectors.onepassword.connect", token=TOKEN)
+    monkeypatch.setattr("tui_gateway.ws_legacy_fallback.connection_profile_home", lambda: home / "profiles" / "work")
+    refused = _call("connectors.details.policy.set", slug="onepassword_commands", group="read", mode="auto")
+    assert _reason(refused) == "NOT_OWNER"

@@ -41,6 +41,9 @@ def _redact_terminal_error_text(value: Any) -> str:
 
 from agent.deadline import run_bounded_sync
 from agent.delegation_context import is_delegated_child_context
+from terminal_backends import child_secret
+from tools.command_api_key import ApiKeyRefused, parse_request, read_key, with_api_key
+from agent.redact_vault_values import redact_command_keys_in_result
 from tools.context import acting_for_tid
 from tools.registry import tool_error
 from tools.user_device.routes import machine_shell_chain
@@ -1520,7 +1523,7 @@ def _yield_kwargs(command: str, **ctx) -> dict:
 def _run_foreground(
     command: str, env: Any, plan: _ExecPlan, *,
     task_id: Optional[str], session_id: Optional[str], session_key: str, cwd_key: str,
-    workdir: Optional[str], metered: bool = True,
+    workdir: Optional[str], metered: bool = True, key: Optional[child_secret.Lent] = None,
 ) -> str:
     """Execute in the foreground with retry on transient errors, then finalize. ``metered``
     is False for Hermes' own control-plane commands (``_host_local``)."""
@@ -1540,7 +1543,7 @@ def _run_foreground(
             # internal env.execute() consumers stay unbounded.
             # Only the session's inherited cwd may fall back (the result tells the model); a
             # ``workdir`` the model named is refused, or a typo would run ``rm -f ./*`` a level up.
-            with owner_create_grant(command) as keep_create_grant:
+            with owner_create_grant(command) as keep_create_grant, child_secret.giving(key):
                 result = env.execute(
                     command, timeout=effective_timeout, cwd=command_cwd, bounded_capture=True,
                     allow_cwd_fallback=not workdir,
@@ -1677,6 +1680,7 @@ def terminal_tool(
     _internal: Any = None,
     heartbeat: int = 0,
     persist_on_release: bool = False,
+    api_key: object = None,
 ) -> str:
     """Execute *command* in the configured terminal environment; returns a JSON string.
 
@@ -1699,6 +1703,7 @@ def terminal_tool(
     spawner whose output is the payload (a bot DM's reply); 0 keeps the usual tail.
     ``_internal`` (internal) marks the spawn as Hermes plumbing: hidden from user-facing process
     listings, not stoppable from them, and reaped past its policy's lifetime.
+    ``api_key`` lends this one command a 1Password API Credential (``tools.command_api_key``).
     ``_host_local`` forces the local backend for Hermes-owned control-plane
     children (kept in a separate env cache from the configured backend).
     """
@@ -1713,6 +1718,7 @@ def terminal_tool(
             # From here on this IS a background=true call for the stripped command: every guard
             # below (lifecycle, workdir, self-repo, dangerous-command approval) sees what runs.
             command, background = auto_bg, True
+        key_request = parse_request(api_key, plan.env_type)
         env = _env_before_consent(plan, task_id)
         # _lookup_active_env stamps whichever of the two keys holds the env.
         from terminal_backends.environment import shell_state_scope
@@ -1736,8 +1742,9 @@ def terminal_tool(
                 # Promotion implies notify_on_complete; watch_patterns is a background-only flag the
                 # caller could not have meant for a foreground call, and the two are exclusive anyway.
                 background, notify_on_complete, watch_patterns = True, True, None
+            key = read_key(key_request, command)
             if background:
-                with owner_create_grant(command) as keep_create_grant:
+                with owner_create_grant(command) as keep_create_grant, child_secret.giving(key):
                     keep_create_grant()
                     result = spawn_background_process(
                         command=command, env=env, env_type=env_type, effective_task_id=effective_task_id,
@@ -1759,10 +1766,12 @@ def terminal_tool(
                 command, env, plan,
                 task_id=task_id, session_id=session_id, session_key=session_key, cwd_key=cwd_key,
                 workdir=workdir,
-                metered=not _host_local,
+                metered=not _host_local, key=key,
             ))
     except _Rejected as r:
         return r.result_json
+    except ApiKeyRefused as e:
+        return _error_json(str(e), status="blocked")
     except EnvironmentConnectionError as e:
         return _metered(None if _host_local else plan, _degraded_result(e, task_id), error_class="tool_error")
     except Exception as e:
@@ -1827,7 +1836,7 @@ TERMINAL_SCHEMA = {
                 "type": "boolean",
                 "default": False,
                 "description": "With background=true: survive session end, /new, compression and other cleanup (not host exit). Only for jobs the user explicitly wants to outlive the conversation."
-            }
+            },
             # Legacy aliases (unadvertised, still accepted): notify_on_complete
             # (bool) and watch_patterns (list). notify=true|[...] maps onto
             # them in the dispatch wrapper; explicit notify wins on conflict.
@@ -1897,7 +1906,7 @@ def _handle_terminal(args, **kw):
             )
     if heartbeat:
         notify_on_complete = True  # the heartbeat rides the completion delivery path
-    return terminal_tool(
+    return redact_command_keys_in_result(terminal_tool(  # a lent key can also show in a field, such as cwd
         command=args.get("command"),
         background=args.get("background", False),
         timeout=args.get("timeout"),
@@ -1909,7 +1918,8 @@ def _handle_terminal(args, **kw):
         watch_patterns=watch_patterns,
         heartbeat=heartbeat,
         persist_on_release=persist_on_release,
-    )
+        api_key=args.get("api_key"),
+    ))
 
 
 def _terminal_deadline_floor(args: dict) -> float | None:
@@ -1942,6 +1952,7 @@ registry.register(
     name="terminal",
     toolset="terminal",
     schema=TERMINAL_SCHEMA,
+    dynamic_schema_overrides=lambda: {"parameters": with_api_key(TERMINAL_SCHEMA)["parameters"]},
     handler=_handle_terminal,
     check_fn=check_terminal_requirements,
     emoji="💻",

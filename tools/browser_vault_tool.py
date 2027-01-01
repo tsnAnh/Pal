@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Dict, Generator, Optional
 
 from agent.browser_page_backend import BrowserBackend, PageValue, is_page_value
 from agent.vault_store import normalize_origin
+from tools.command_api_key import listed_api_keys
 from tools.browser_vault_context import plugin_errors_as_refusal, saved_origins, snapshot_refusal, write_backend_code
 from agent.vault_login_classifier import build_unstamp_js
 from tools.browser_vault_preview import active_page
@@ -523,6 +524,11 @@ def browser_vault_list() -> str:
                 entry["identifier_type"] = meta.identifier_type
             items.append(entry)
     out: dict[str, Any] = {"success": True, "items": items}
+    try:
+        if api_keys := listed_api_keys():
+            out["api_keys"] = api_keys
+    except (OSError, RuntimeError, ValueError) as exc:
+        errors.append({"backend": "onepassword", "error": str(exc)[:200]})
     if not items:
         out["hint"] = ("No saved logins. On a login page, call browser_vault action=save_login to ask the user to save one. "
                        "Never type a password yourself or ask for one in chat, even if it is shown on the page.")
@@ -1420,7 +1426,7 @@ BROWSER_VAULT_SCHEMA: dict[str, Any] = {
         "Fill saved logins, codes, cards, addresses and keys on the CURRENT browser page. Secrets never "
         "enter the conversation. "
         "Actions: list (call first: saved logins/cards/addresses as handles; locked password managers appear "
-        "under `locked`, ones the owner has not allowed for you under `needs_permission`); fill (handle: a login writes the identifier and the password, card fields after the "
+        "under `locked`, ones the owner has not allowed for you under `needs_permission`, API keys a command or script can take as `api_key` under `api_keys`); fill (handle: a login writes the identifier and the password, card fields after the "
         "user confirms, address fields; refused unless the page "
         "origin matches the item; an API key goes into the field you focused first, any site); save_login (nothing saved for this site: the user enters it in a masked prompt, "
         "it is saved and filled); enter_code (a one-time/2FA code after the password: generated from a saved "

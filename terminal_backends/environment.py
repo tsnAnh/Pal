@@ -25,6 +25,7 @@ from typing import Any, Callable, Iterable
 
 from agent.terminal_env_provider import ShellPolicy
 from hermes_constants import get_hermes_home
+from terminal_backends import child_secret
 from terminal_backends.teardown_scope import finalizer_must_hand_off, owner_scope, start_finalizer_worker
 from tools.context import is_interrupted, is_thread_interrupted, take_yield
 from tools.yield_contract import Adopter
@@ -482,11 +483,13 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         ``cwd_fallback`` lets the ``cd`` walk up from a missing *cwd* (see ``execute``)."""
         own, *seed_paths = self._shell_state_paths()
         seeds = [self._quote_shell_path(p) for p in seed_paths]
+        prelude = child_secret.export_line()
         return _wrap_command_script(
             command,
             passthrough_names=self._snapshot_excluded_passthrough_names(),
             snapshot_ready=self._snapshot_ready,
-            persist_env=self._persist_env,
+            persist_env=self._persist_env and not prelude,  # nothing a keyed command exports is kept
+            prelude=prelude,
             pipe_marker=self._pipe_marker,
             seed_snaps=seeds,
             cwd_fallback_marker=self._cwd_fallback_marker if cwd_fallback else "",

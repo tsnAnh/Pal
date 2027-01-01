@@ -37,6 +37,7 @@ from agent.completion_notices.rendering import (
     is_child_process_notification, should_surface_notification, surfaced_notification)
 from terminal_backends.process_registry_checkpoint import ProcessCheckpointMixin
 from terminal_backends.process_registry_env_scope import ProcessEnvScopeMixin
+from terminal_backends import child_secret
 from terminal_backends.process_registry_output_log import ProcessOutputLogMixin, open_output_log, record_exit_command, worker_output_log
 from terminal_backends.process_registry_ownership import ProcessOwnershipMixin
 from terminal_backends.process_registry_termination import ProcessTerminationMixin
@@ -209,22 +210,19 @@ class ProcessSession:
         if not self.owner_task_id:
             self.owner_task_id = self.task_id
 
-    def append_output(self, text: str) -> None:
-        """Append to the rolling output buffer under the session lock, keeping the tail."""
+    def append_output(self, text: str) -> str:
+        """Append to the rolling buffer's tail under the session lock; returns the masked text added, the
+        only form watchers and live sinks may see."""
         with self._lock:
-            self._append_locked(text)
+            return self._append_locked(text)
 
-    def append_output_if_running(self, text: str) -> bool:
-        """Append unless the session has exited. Decided under the lock a kill holds while it
-        snapshots the output and sets ``exited``, so a chunk is either in the kill's receipt or
-        dropped, never added after it."""
+    def append_output_if_running(self, text: str) -> Optional[str]:
+        """Append unless the session has exited (then None), decided under the lock a kill holds while it
+        snapshots and sets ``exited``: a chunk is in the kill's receipt or dropped, never added after."""
         with self._lock:
-            if self.exited:
-                return False
-            self._append_locked(text)
-        return True
+            return None if self.exited else self._append_locked(text)
 
-    def _append_locked(self, text: str, *, final: bool = False) -> None:
+    def _append_locked(self, text: str, *, final: bool = False) -> str:
         text = self._scrubber.feed(text) + (self._scrubber.flush() if final else "")  # final: stream ended
         self.output_buffer += text
         self.total_output_chars += len(text)
@@ -232,6 +230,7 @@ class ProcessSession:
             cut = len(self.output_buffer) - self.max_output_chars
             self.output_dropped = (self.output_dropped + self.output_buffer[:cut])[-CONTEXT_CHARS - LONG_RUN_CHARS:]
             self.output_buffer = self.output_buffer[cut:]
+        return text
 
     def attach_lifetime_failure_locked(self) -> None:
         if self._lifetime_kill_active and self.lifetime_expiry_output and not self.exited:
@@ -333,14 +332,6 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         while lines and any(noise in lines[0] for noise in ProcessRegistry._SHELL_NOISE_SUBSTRINGS):
             lines.pop(0)
         return "\n".join(lines)
-
-    def _emit_output(self, session: ProcessSession, chunk: str) -> None:
-        """Forward a chunk to the live-output sink; called from reader threads, never raises."""
-        sink = self.on_output
-        if sink is None or not chunk or session.sandbox_key:  # the UI sinks are local surfaces with no scope
-            return
-        with suppress(Exception):
-            sink(session, chunk)
 
     def _check_watch_patterns(self, session: ProcessSession, new_text: str) -> None:
         """Scan a freshly-read chunk for watch patterns and queue notifications.
@@ -682,7 +673,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         """Sanitized child env from the served profile's base, as foreground commands; PYTHONUNBUFFERED."""
         from agent.session_client_env import toolchain_environ
         return (_terminal_env(_sanitize_subprocess_env(toolchain_environ(routed_terminal_base()), env_vars))
-                | {"PYTHONUNBUFFERED": "1"})
+                | {"PYTHONUNBUFFERED": "1"} | child_secret.child_env())
 
     def _track_started(self, session: ProcessSession, reader_target, reader_name: str, extra_args=()) -> None:
         """Register before the reader can publish completion, even for an exited child."""
@@ -746,6 +737,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         pty_scope_attempted = False
         # A worker's pipe or PTY dies with the worker (the child's next write is SIGPIPE): write to a log.
         log = worker_output_log(session.id)
+        safe_command = child_secret.for_background(safe_command, output_file=log)
         if use_pty and log is None:
             try:
                 return self._spawn_local_pty(session, safe_command, env_vars)
@@ -997,7 +989,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                     with session._lock:
                         if session.exited:
                             return
-                        session._append_locked(delta)
+                        delta = session._append_locked(delta)
                     self._check_watch_patterns(session, delta)
                     self._emit_output(session, delta)
 
@@ -1067,8 +1059,8 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
         """Buffer a freshly-read chunk, then scan watch patterns and stream it live.
         ``unless_exited`` drops the chunk once the session has exited (atomically with a kill)."""
         if not unless_exited:
-            session.append_output(text)
-        elif not session.append_output_if_running(text):
+            text = session.append_output(text)
+        elif (text := session.append_output_if_running(text)) is None:
             return
         self._check_watch_patterns(session, text)
         self._emit_output(session, text)
@@ -1076,6 +1068,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
     def _finish_exited(self, session: ProcessSession, exit_code, reason: str = "exited", source: str = "") -> bool:
         """Mark an observed exit and finish; returns whether this call recorded the result. Under the
         session lock (like kill_process's commit) so the check-and-write is atomic against other finishers."""
+        self._release_held_output(session)
         with session._lock:
             recorded = session.mark_exited(exit_code, reason, source)
         self._move_to_finished(session)
@@ -1424,6 +1417,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             # snapshot (and wait() marks it consumed), so give the reader a moment to publish.
             if session._completion_event.wait(_READER_FINAL_DRAIN_WAIT_SECONDS):
                 return
+            self._release_held_output(session)
             with session._lock:
                 session.mark_exited(rc)
             logger.info(
@@ -1449,6 +1443,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                         fcntl.fcntl(fd, fcntl.F_SETFL, flags)
             except Exception as e:
                 logger.debug("Non-blocking drain failed for %s: %s", session.id, e)
+        self._release_held_output(session)
         with session._lock:
             session.mark_exited(rc)
         logger.info("Reconciled session %s: direct child exited with code %s but reader was still blocked "
@@ -1670,7 +1665,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             # closes the delayed-notification race without losing the transcript.
             with session._lock:
                 session.attach_lifetime_failure_locked()
-                session._append_locked("", final=True)
+                tail = session._append_locked("", final=True)
                 output = _completion_output(session)
                 if consume_output:
                     self._completion_consumed.add(session.id)
@@ -1678,6 +1673,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
                 session.exit_code = -15  # SIGTERM
                 session.completion_reason = "killed"
                 session.termination_source = source
+            self._emit_output(session, tail)
             # The reader thread can finalise the session while the signal path
             # blocks in the SIGKILL grace window: its ``save_completed_result``
             # then persists this kill as a plain ``exited``. Re-write the receipt
