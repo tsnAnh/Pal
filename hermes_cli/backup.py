@@ -26,6 +26,7 @@ from agent.provider_media import GENERATED_SUBDIR
 from hermes_cli.archive_safe import archive_parts_or_empty, normalize_archive_parts
 from hermes_cli.backup_atomic import _atomic_output_path, publish_private_tree
 from hermes_cli.backup_integrity import verify_sqlite_integrity
+from hermes_cli.backup_space import archive_space, snapshot_space
 from hermes_cli.backup_sqlite import _safe_copy_db
 from hermes_cli.backup_staging import print_backup_residue, prune_backup_staging, staged_backup_file, sweep_backup_folders, warn_legacy_backup_file
 from hermes_cli.config_backend import drop_other_access, require_file_tooling, supports_file_tooling
@@ -35,6 +36,7 @@ from hermes_cli.home_data_layout import (
     BRIDGE_LOG_PARTS, HOST_MANAGED_ROOT_DIRS, PM_RUNTIME_ROOT_DIRS, PROVIDER_PLUGIN_SNAPSHOT_PARTS, SECRET_CACHE_FILES,
     external_lands_on_proxy_token, is_proxy_token_path, profile_root_entry)
 from hermes_cli.sizefmt import format_bytes as _format_size
+from storage.ledger import StorageRefused
 
 from hermes_cli.backup_restore import (
     SAVED_TOOL_RESULTS, ExternalPlan, ResultRestore, external_restore_roots, result_home,
@@ -1137,13 +1139,8 @@ def create_quick_snapshot(
 ) -> Optional[str]:
     """Create one atomic quick snapshot while holding the shared backup slot."""
     home = hermes_home or get_hermes_home()
-    with _backup_operation_lock(home):
-        return _create_quick_snapshot_locked(
-            label=label,
-            hermes_home=home,
-            keep=keep,
-            max_file_size=max_file_size,
-        )
+    with _backup_operation_lock(home), snapshot_space(home, _QUICK_STATE_FILES, max_file_size):
+        return _create_quick_snapshot_locked(label=label, hermes_home=home, keep=keep, max_file_size=max_file_size)
 
 
 def _create_quick_snapshot_locked(
@@ -1919,7 +1916,7 @@ def _write_full_zip_backup(out_path: Path, hermes_root: Path, extra: list[tuple[
     try:
         with _backup_operation_lock(hermes_root):
             return _write_full_zip_backup_locked(out_path, hermes_root, list(extra))
-    except BackupInProgressError as exc:
+    except (BackupInProgressError, StorageRefused) as exc:
         logger.warning("Full-zip backup skipped: %s", exc)
         return None
 
@@ -1936,7 +1933,11 @@ def _write_full_zip_backup_locked(out_path: Path, hermes_root: Path, extra: list
         return None
     logger.info("automatic backup phase=scan status=complete duration_ms=%.1f files=%d",
                 (time.monotonic() - scan_started) * 1000, len(files_to_add))
+    with archive_space(out_path, hermes_root, files_to_add):
+        return _archive_full_zip_backup(out_path, files_to_add)
 
+
+def _archive_full_zip_backup(out_path: Path, files_to_add: list[tuple[Path, Path]]) -> Optional[Path]:
     def _db_failure(rel_path: Path) -> None:
         logger.warning("Full-zip backup aborted: SQLite snapshot failed for %s", rel_path)
         raise _SQLiteSnapshotError(str(rel_path))

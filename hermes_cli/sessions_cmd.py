@@ -19,6 +19,8 @@ from hermes_cli.sessions_cmd_browse import _relative_time, _session_browse_picke
 from persistence.core.errors import PersistenceError, PermanentStoreError, AuthorityRefusal, SessionWriteGuarded
 from persistence.housekeeping.maintenance import PruneCriteria
 from session_retention import prune_with_cleanup
+from storage.ledger import reserve
+from storage.measure import compaction_bytes
 
 
 def get_hermes_home():
@@ -1072,7 +1074,8 @@ def _cmd_optimize(args, *, persistence=None):
     before_mb = _size_mb(db_path)
     print("Optimizing session store (FTS merge + VACUUM)…")
     try:
-        n = admin.vacuum()  # merges FTS5 segments then VACUUMs; returns indexes merged
+        with reserve("compact chats", compaction_bytes(db_path), temporary=True):
+            n = admin.vacuum()  # merges FTS5 segments then VACUUMs; returns indexes merged
     except Exception as e:
         print(f"Error: optimization failed: {e}")
         return 1

@@ -23,6 +23,11 @@ def survives_full_disk(entry):
             print(f"Warning: {reserve_release_notice()}", file=sys.stderr)
         try:
             return entry()
+        except RuntimeError as exc:
+            from storage.ledger import StorageRefused
+            if not isinstance(exc, StorageRefused):
+                raise
+            sys.exit(f"Error: {exc.command_line_text}")
         except OSError as exc:
             if exc.errno not in NO_SPACE_ERRNOS:
                 raise

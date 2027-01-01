@@ -4,29 +4,22 @@ import shutil
 from pathlib import Path
 from typing import Optional
 
+from hermes_constants import get_default_hermes_root, get_hermes_home
+from storage.levels import Level, next_level
+from storage.paths import existing
+from storage.policy import load_policy
+
 _MIB = 1024 * 1024
-LOW_FREE_MB = 2048
-CRITICAL_FREE_MB = 512
-LOW_USED_PCT = 90
-CRITICAL_USED_PCT = 97
-LEVELS = ("normal", "low", "critical")
-
-
-def level_for(free_mb: int, used_pct: int) -> str:
-    if free_mb < CRITICAL_FREE_MB or used_pct >= CRITICAL_USED_PCT:
-        return "critical"
-    if free_mb < LOW_FREE_MB or used_pct >= LOW_USED_PCT:
-        return "low"
-    return "normal"
+_SHOWN = {Level.NORMAL: "normal", Level.LOW: "low", Level.HIGH: "low", Level.CRITICAL: "critical"}
 
 
 def disk_status(path: Optional[Path] = None) -> Optional[dict[str, object]]:
-    from hermes_constants import get_hermes_home
-
     try:
-        usage = shutil.disk_usage(path or get_hermes_home())
+        target = existing(path or get_hermes_home())
+        usage = shutil.disk_usage(target)
+        floor = load_policy(get_default_hermes_root()).floor_bytes
     except OSError:
         return None
-    free_mb, total_mb = usage.free // _MIB, usage.total // _MIB
     used_pct = round(100 * usage.used / usage.total) if usage.total else 0
-    return {"level": level_for(free_mb, used_pct), "free_mb": free_mb, "total_mb": total_mb, "used_pct": used_pct}
+    return {"level": _SHOWN[next_level(Level.NORMAL, usage.free, floor)], "free_mb": usage.free // _MIB,
+            "total_mb": usage.total // _MIB, "used_pct": used_pct}

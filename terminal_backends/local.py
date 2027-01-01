@@ -55,6 +55,7 @@ from hermes_cli.profile_env import is_global_env, is_process_home, load_env_file
 from agent.secret_scope import UnscopedSecretError
 from hermes_constants import apply_scratch_tmp_env
 from pm.lookup import one_store_lookup
+from storage.commands import WriteWatch
 
 
 _IS_WINDOWS = platform.system() == "Windows"
@@ -1727,6 +1728,9 @@ class LocalEnvironment(HostEnvShell):
         if stdin_data is not None:
             _pipe_stdin(proc, stdin_data)
         return proc
+
+    def _write_watch(self, proc) -> WriteWatch | None:
+        return WriteWatch(proc.pid)
 
     def _wait_for_process(self, proc, *args, **kwargs) -> dict:
         """Base wait, then hand the command's group back from the owner-death supervisor: once the

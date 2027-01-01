@@ -332,7 +332,7 @@ def _reap_stale_open_empty(store, store_home, sessions_dir: Optional[Path], medi
     return len(reaped)
 
 
-def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, min_vacuum_interval_days: int, min_vacuum_freelist_ratio: float) -> None:
+def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, store_home, min_vacuum_interval_days: int, min_vacuum_freelist_ratio: float) -> None:
     """VACUUM only if the time throttle passed AND the freelist ratio passed: it holds an exclusive lock for a full rewrite."""
     since_vacuum = _seconds_since(now, store.state_meta.get("last_vacuum"))
     if since_vacuum is not None and since_vacuum < min_vacuum_interval_days * 86400:
@@ -352,7 +352,11 @@ def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, min
             # VACUUM rewrites every page with ~zero CPU: renew the lease here so
             # a multi-minute rewrite on a large store never outlives the clamp.
             report_startup_progress(900.0, phase="state_db_auto_vacuum")
-            admin.vacuum()
+            from storage.ledger import reserve  # health: allow PLC0415 -- neutral modules import services at run time only
+            from storage.measure import compaction_bytes  # health: allow PLC0415 -- neutral modules import services at run time only
+            needed = compaction_bytes(Path(store_home) / "state.db")
+            with reserve("compact chats", needed, home=Path(store_home), temporary=True):
+                admin.vacuum()
             result["vacuumed"] = True
             store.state_meta.set("last_vacuum", str(now))
         except Exception as exc:  # health: allow BLE001 -- a failed VACUUM leaves the prune result standing
@@ -416,7 +420,7 @@ def run_auto_prune_and_vacuum(
         result["reaped_open_empty"] = reaped = sum(count.reaped for count in counts)
         result["closed"] = sum(count.closed for count in counts)
         if admin is not None and vacuum and pruned + reaped > 0:
-            _vacuum_after_prune(store, admin, result, now, min_vacuum_interval_days=min_vacuum_interval_days,
+            _vacuum_after_prune(store, admin, result, now, store_home=store_home, min_vacuum_interval_days=min_vacuum_interval_days,
                                 min_vacuum_freelist_ratio=min_vacuum_freelist_ratio)
         # Throttle completed passes, including empty ones, but not a deferred batch or cleanup.
         for p, count in zip(due, counts):

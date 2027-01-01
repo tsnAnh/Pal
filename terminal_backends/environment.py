@@ -43,6 +43,7 @@ from terminal_backends.environment_processes import LongLivedProcessMixin
 from terminal_backends.environment_wait import _WaitTrace
 from terminal_backends.sudo import SUDO_DIAGNOSTIC_CUES, SUDO_DIAGNOSTIC_RE
 from terminal_backends.sudo_askpass import fill_timeout_token, sudo_askpass_supported_once
+from storage.commands import STOPPED_TEXT, WriteWatch
 from utils import atomic_json_write, env_var_enabled, file_signature, read_json_or_empty
 
 logger = logging.getLogger(__name__)
@@ -553,6 +554,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         deadline = _now + timeout
         _activity_state = {"last_touch": _now, "start": _now}
         trace = _WaitTrace(proc, timeout, enabled=_DEBUG_INTERRUPT, logger=logger)
+        write_watch = self._write_watch(proc)
         trace.enter()
 
         def _kill_and_join():
@@ -598,6 +600,9 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
                         rendered = rendered.lstrip()
                     # The flag tells Hermes' own deadline apart from a command's own ``exit 124``.
                     return {**self._finalize_wait_result(output, rendered, 124), "hermes_timed_out": True}
+                if write_watch is not None and write_watch.must_stop():
+                    _kill_and_join()
+                    return self._finalize_wait_result(output, output.render(suffix=f"\n{STOPPED_TEXT}"), 1)
                 touch_activity_if_due(_activity_state, "terminal command running")
                 trace.heartbeat()
                 time.sleep(_poll_sleep)
@@ -634,6 +639,9 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         return result
 
     _finalize_wait_result = staticmethod(_finalize_wait_result)
+
+    def _write_watch(self, _proc: ProcessHandle) -> WriteWatch | None:
+        return None
 
     def _kill_process(self, proc: ProcessHandle):
         """Terminate a process. Subclasses may override for process-group kill."""

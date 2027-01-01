@@ -38,6 +38,7 @@ from terminal_backends.docker_mount_guard import cwd_bind_refusal, host_cwd_moun
 from terminal_backends.docker_ownership import (
     hand_back_sandbox_files, reclaim_sandbox_files, strip_sandbox_privileges)
 from terminal_backends.path_utils import sanitize_task_id_for_path
+from storage.ledger import StorageRefused, reserve
 from terminal_backends.remote_common import (
     bash_argv, client_env_with, exec_group_kill_script, launch_remote_kill, load_hermes_env_vars, prepend_unset,
     record_exec_group, resolve_passthrough_env, run_capture)
@@ -52,6 +53,7 @@ _DOCKER_SEARCH_PATHS = [
 
 _docker_executable: Optional[str] = None  # resolved once, cached
 _ENV_VAR_NAME_RE = _SHELL_ENV_NAME_RE
+_IMAGE_PULL_BYTES = 4 << 30
 _ENVIRONMENT_LABEL_KEY = "hermes-environment"
 # Stamped at create time on per-workspace persistent containers (task key ``<base>:ws:<digest>``)
 # with the digest as its value. The orphan reaper reads it to spare a container the idle reaper
@@ -1090,9 +1092,10 @@ class DockerEnvironment(BaseEnvironment):
                                 timeout=30)
             if probe.returncode == 0:
                 return True
-            pull = run_capture([self._docker_exe, "pull", self._image], timeout=900)
+            with reserve("container image", _IMAGE_PULL_BYTES, shared=True):
+                pull = run_capture([self._docker_exe, "pull", self._image], timeout=900)
             return pull.returncode == 0
-        except (subprocess.SubprocessError, OSError) as e:
+        except (subprocess.SubprocessError, OSError, StorageRefused) as e:
             logger.warning("Docker: could not pull %s: %s", self._image, e)
             return False
 
