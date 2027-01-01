@@ -566,6 +566,20 @@
       "kind": "chrome",
       "why": "iPhone new-group and rename alerts; Mac uses MacGroupName",
       "count": 1
+    },
+    {
+      "file": "App/Settings/StorageParts.swift",
+      "type": "StorageHero",
+      "kind": "chrome",
+      "why": "Mac puts the Clean Up button under the free space; iPhone has the same button in the bottom bar of StorageScreen",
+      "count": 1
+    },
+    {
+      "file": "App/Settings/StorageScreen.swift",
+      "type": "StorageScreen",
+      "kind": "chrome",
+      "why": "iPhone pushes a bot's storage page on the navigation stack; the Mac settings window swaps it in place with a back button",
+      "count": 1
     }
   ],
   "pairs": [
@@ -748,6 +762,10 @@
     {
       "mac": "MacTimeZoneGroup",
       "iphone": "TimeZoneScreen"
+    },
+    {
+      "mac": "MacSectionPage",
+      "iphone": "SettingsPage"
     }
   ],
   "platformOnly": [

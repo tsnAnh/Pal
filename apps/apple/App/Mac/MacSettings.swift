@@ -137,12 +137,17 @@ struct MacSettingsOpener: ViewModifier {
 struct MacSectionPage<Accessory: View, Content: View>: View {
     let title: String
     let identifier: String
+    let back: (() -> Void)?
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
-    init(title: String, identifier: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
+    init(
+        title: String, identifier: String, back: (() -> Void)? = nil,
+        @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content
+    ) {
         self.title = title
         self.identifier = identifier
+        self.back = back
         self.accessory = accessory()
         self.content = content()
     }
@@ -154,6 +159,12 @@ struct MacSectionPage<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
+                if let back {
+                    Button(action: back) { PalIcon("chevron.backward").font(.body.weight(.medium)) }
+                        .glassButtonStyle()
+                        .accessibilityLabel(Text("Back"))
+                        .accessibilityIdentifier("macSettingsBack")
+                }
                 Text(title)
                     .font(.ramp(iOS: .headline, mac: .title3, weight: .semibold))
                     .foregroundStyle(PalTokens.textPrimary)
