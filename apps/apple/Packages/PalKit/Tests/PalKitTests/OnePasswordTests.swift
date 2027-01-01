@@ -21,6 +21,55 @@ private func policyReply(_ read: String, _ write: String) -> JSONValue {
     ["policy": ["read": .string(read), "write": .string(write)]]
 }
 
+private final class Policies: Sendable {
+    struct State {
+        var read = "auto"
+        var write = "auto"
+        var commands: String? = "off"
+        var knowsCommands = true
+        var readFails = false
+        var writeReply = WriteReply.applied
+    }
+
+    enum WriteReply { case applied, refused, lost }
+
+    let state: Mutex<State>
+
+    init(_ state: State = State()) {
+        self.state = Mutex(state)
+    }
+
+    func rpc() -> CustomRPC {
+        CustomRPC([
+            "connectors.onepassword.status": { _ in statusReply() },
+            "connectors.details": { [self] params in
+                try state.withLock { state in
+                    guard params["slug"] == "onepassword_commands" else { return policyReply(state.read, state.write) }
+                    if !state.knowsCommands { throw refusal("CONNECTOR_NOT_FOUND") }
+                    if state.readFails { throw refusal("SOMETHING_NEW") }
+                    return ["policy": state.commands.map { ["read": .string($0)] } ?? [:]]
+                }
+            },
+            "connectors.details.policy.set": { [self] params in
+                try state.withLock { state in
+                    if state.writeReply == .refused { throw refusal("INVALID_POLICY") }
+                    let mode = params["mode"]?.stringValue ?? ""
+                    let commands = params["slug"] == "onepassword_commands"
+                    if commands {
+                        state.commands = mode
+                    } else if params["group"] == "read" {
+                        state.read = mode
+                    } else {
+                        state.write = mode
+                    }
+                    if state.writeReply == .lost { throw refusal("SOMETHING_NEW") }
+                    return commands ? ["policy": ["read": .string(mode)]] : policyReply(state.read, state.write)
+                }
+            },
+        ])
+    }
+}
+
 private func refusal(_ reason: String) -> GatewayTransportError {
     .rpc(RPCError(code: 4000, message: "refused", data: ["reason": .string(reason)]))
 }
@@ -108,7 +157,7 @@ struct OnePasswordTests {
         let done = try connected(model.phase)
         #expect(done.status.vaults.map(\.name) == ["Family", "Pal"])
         #expect(done.status.items == 3)
-        #expect(done.modes == OnePasswordModes(signIn: .automatic, saving: .automatic))
+        #expect(done.modes.signIn == .automatic && done.modes.saving == .automatic)
         #expect(reloads.count == 1)
         #expect(!"\(model.phase)".contains(goodToken))
         #expect(rpc.params("connectors.onepassword.connect").last == ["token": .string(goodToken), "profile": "work"])
@@ -167,6 +216,65 @@ struct OnePasswordTests {
         await model.setMode(.off, for: .signIn)
         #expect(try connected(model.phase).modes.signIn == .ask)
         #expect(model.saveFailed)
+    }
+
+    @Test func commandKeysStartOffBetweenSignInAndSaving() async throws {
+        let model = onePasswordModel(Policies().rpc())
+        await model.load()
+        #expect(try connected(model.phase).modes.commands == .off)
+        #expect(OnePasswordAction.allCases == [.signIn, .commands, .saving])
+    }
+
+    @Test(arguments: [(false, String?.none), (true, String?.none), (true, "sometimes")])
+    func aGatewayThatDoesNotOfferCommandKeysIsNeverShownOrSentAChange(knows: Bool, value: String?) async throws {
+        let rpc = Policies(.init(commands: value, knowsCommands: knows)).rpc()
+        let model = onePasswordModel(rpc)
+        await model.load()
+        let modes = try connected(model.phase).modes
+        #expect(modes.commands == nil && modes.signIn == .automatic && modes.saving == .automatic)
+        await model.setMode(.automatic, for: .commands)
+        #expect(rpc.params("connectors.details.policy.set").isEmpty)
+    }
+
+    @Test func eachPermissionChangesAlone() async throws {
+        let server = Policies()
+        let rpc = server.rpc()
+        let model = onePasswordModel(rpc)
+        await model.load()
+        await model.setMode(.off, for: .signIn)
+        await model.setMode(.ask, for: .saving)
+        #expect(try connected(model.phase).modes.commands == .off)
+        #expect(server.state.withLock { $0.commands } == "off")
+        #expect(!rpc.params("connectors.details.policy.set").contains { $0["slug"] == "onepassword_commands" })
+        await model.setMode(.ask, for: .commands)
+        let modes = try connected(model.phase).modes
+        #expect(modes.signIn == .off && modes.saving == .ask && modes.commands == .ask)
+        #expect(server.state.withLock { $0.read == "off" && $0.write == "ask" })
+        #expect(
+            rpc.params("connectors.details.policy.set").last
+                == ["slug": "onepassword_commands", "group": "read", "mode": "ask", "profile": "work"]
+        )
+    }
+
+    @Test(arguments: [(false, OnePasswordMode.off), (true, OnePasswordMode.automatic)])
+    func aFailedCommandKeyChangeShowsWhatTheGatewayHolds(applied: Bool, held: OnePasswordMode) async throws {
+        let model = onePasswordModel(Policies(.init(writeReply: applied ? .lost : .refused)).rpc())
+        await model.load()
+        await model.setMode(.automatic, for: .commands)
+        #expect(try connected(model.phase).modes.commands == held)
+        #expect(model.saveFailed)
+    }
+
+    @Test func aFailedCommandKeyReadAssumesNothing() async throws {
+        let server = Policies(.init(readFails: true))
+        let model = onePasswordModel(server.rpc())
+        await model.load()
+        guard case .failed = model.phase else { throw ConnectAppsError.failed }
+        server.state.withLock { $0.readFails = false; $0.commands = "ask" }
+        await model.load()
+        server.state.withLock { $0.readFails = true }
+        await model.load()
+        #expect(try connected(model.phase).modes.commands == .ask)
     }
 
     @Test func disconnectingRemovesTheOnePasswordConnection() async throws {

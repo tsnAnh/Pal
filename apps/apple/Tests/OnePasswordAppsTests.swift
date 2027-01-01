@@ -51,6 +51,11 @@ struct OnePasswordAppsTests {
     @Test(arguments: [
         ("Connect", "Nối"), ("Connect 1Password", "Nối 1Password"), ("Web sign-in and API keys", "Đăng nhập web và dùng API key"),
         ("Check and connect", "Kiểm và nối"), ("What it can do", "Được làm gì"), ("Disconnect", "Ngắt kết nối"),
+        ("API keys in commands", "API key trong lệnh"),
+        (
+            "Pal hides the key in the command’s results. The command holds the real key and could send it out.",
+            "Pal che key trong kết quả lệnh. Lệnh vẫn giữ key thật và có thể gửi key ra ngoài."
+        ),
     ])
     func theScreensHaveTheirVietnamese(key: String, value: String) throws {
         #expect(try vietnameseBundle().localizedString(forKey: key, value: nil, table: "OnePassword") == value)
