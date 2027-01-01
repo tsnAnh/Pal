@@ -5745,6 +5745,63 @@ export interface SpeechMemorySetResult {
   settings?: SpeechMemorySettings | null
 }
 export type SpeechMemorySetOutcome = 'saved' | 'needs_key' | 'unsupported' | 'invalid' | 'failed'
+export interface StorageUsage {
+  level: StorageLevel
+  mode: StorageMode
+  free_bytes: number
+  total_bytes: number
+  floor_bytes: number
+  promised_bytes: number
+  used_bytes: number
+  budget_bytes: number
+  measured: boolean
+  complete: boolean
+  measured_at?: number | null
+  cleanable_bytes: number
+  cleaning: boolean
+  last_clean_bytes: number
+  last_clean_at?: number | null
+  bots: StorageBot[]
+  shared: StorageType[]
+  other_apps: StorageType[]
+}
+export type StorageLevel = 'normal' | 'low' | 'high' | 'critical'
+export type StorageMode = 'off' | 'report' | 'protect' | 'enforce'
+export interface StorageBot {
+  profile: string
+  bytes: number
+  limit_bytes: number
+  over_limit: boolean
+  measured: boolean
+  types: StorageType[]
+}
+export interface StorageType {
+  key: string
+  title: string
+  kind: 'irreplaceable' | 'rebuildable' | 'cache' | 'temporary' | 'unknown'
+  bytes: number
+  complete: boolean
+  why_kept: string
+  can_clean: boolean
+}
+export interface StorageCleanPreview {
+  bytes: number
+  items: StorageCleanItem[]
+}
+export interface StorageCleanItem {
+  profile: string
+  key: string
+  title: string
+  bytes: number
+}
+export interface StorageCleanStarted {
+  started: boolean
+}
+export interface StorageConfigureParams {
+  automatic_clean_up?: boolean | null
+  bot?: string | null
+  limit_gb?: number | null
+}
 export interface SystemBatteryParams {
   profile?: string | null
 }
@@ -10074,6 +10131,14 @@ export interface RpcMethods {
   'speech_memory.settings.get': { params: ProfileParams; result: SpeechMemorySettings }
   /** Choose the bot's text-to-speech provider (and the Edge voice) or memory provider (empty string for the built-in memory only). needs_key: the provider's key is not set yet. Applies to new conversations. */
   'speech_memory.settings.set': { params: SpeechMemorySetParams; result: SpeechMemorySetResult }
+  /** Start a clean-up of data that rebuilds itself. started is false when one is already running; storage.usage reports progress and the result. Owner only. */
+  'storage.clean': { params: Params; result: StorageCleanStarted }
+  /** What a clean-up would delete now, by bot and type. Deletes nothing. Owner only. */
+  'storage.clean.preview': { params: Params; result: StorageCleanPreview }
+  /** Turn automatic clean-up on or off, or set one bot's limit in GB (0 means no limit). Owner only. */
+  'storage.configure': { params: StorageConfigureParams; result: StorageUsage }
+  /** Disk space by bot and type on the computer running Pal, from the last measurement. Owner only (4403 secondary profile); not a model tool. */
+  'storage.usage': { params: Params; result: StorageUsage }
   /** Hard-interrupt one owned child; ``found`` is false when it already finished. */
   'subagent.interrupt': { params: SubagentIdParams; result: SubagentInterruptResult }
   /** Live children owned by this session (other sessions' children never leak). */
@@ -10505,6 +10570,10 @@ export const RPC_METHODS = [
   'spawn_tree.save',
   'speech_memory.settings.get',
   'speech_memory.settings.set',
+  'storage.clean',
+  'storage.clean.preview',
+  'storage.configure',
+  'storage.usage',
   'subagent.interrupt',
   'subagent.list',
   'subagent.roster',

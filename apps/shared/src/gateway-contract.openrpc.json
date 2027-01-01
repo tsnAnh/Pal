@@ -6451,6 +6451,78 @@
       }
     },
     {
+      "name": "storage.clean",
+      "summary": "Start a clean-up of data that rebuilds itself. started is false when one is already running; storage.usage reports progress and the result. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/Params"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StorageCleanStarted"
+        }
+      }
+    },
+    {
+      "name": "storage.clean.preview",
+      "summary": "What a clean-up would delete now, by bot and type. Deletes nothing. Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/Params"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StorageCleanPreview"
+        }
+      }
+    },
+    {
+      "name": "storage.configure",
+      "summary": "Turn automatic clean-up on or off, or set one bot's limit in GB (0 means no limit). Owner only.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/StorageConfigureParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StorageUsage"
+        }
+      }
+    },
+    {
+      "name": "storage.usage",
+      "summary": "Disk space by bot and type on the computer running Pal, from the last measurement. Owner only (4403 secondary profile); not a model tool.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/Params"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StorageUsage"
+        }
+      }
+    },
+    {
       "name": "subagent.interrupt",
       "summary": "Hard-interrupt one owned child; ``found`` is false when it already finished.",
       "params": [
@@ -68278,6 +68350,351 @@
         ],
         "title": "SteerStatus",
         "type": "string"
+      },
+      "StorageBot": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "limit_bytes": {
+            "title": "Limit Bytes",
+            "type": "integer"
+          },
+          "over_limit": {
+            "title": "Over Limit",
+            "type": "boolean"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/StorageType"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile",
+          "bytes",
+          "limit_bytes",
+          "over_limit",
+          "measured",
+          "types"
+        ],
+        "title": "StorageBot",
+        "type": "object"
+      },
+      "StorageCleanItem": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "profile",
+          "key",
+          "title",
+          "bytes"
+        ],
+        "title": "StorageCleanItem",
+        "type": "object"
+      },
+      "StorageCleanPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StorageCleanItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bytes",
+          "items"
+        ],
+        "title": "StorageCleanPreview",
+        "type": "object"
+      },
+      "StorageCleanStarted": {
+        "additionalProperties": false,
+        "properties": {
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "started"
+        ],
+        "title": "StorageCleanStarted",
+        "type": "object"
+      },
+      "StorageConfigureParams": {
+        "additionalProperties": false,
+        "properties": {
+          "automatic_clean_up": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Automatic Clean Up"
+          },
+          "bot": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Bot"
+          },
+          "limit_gb": {
+            "anyOf": [
+              {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit Gb"
+          }
+        },
+        "title": "StorageConfigureParams",
+        "type": "object"
+      },
+      "StorageLevel": {
+        "enum": [
+          "normal",
+          "low",
+          "high",
+          "critical"
+        ],
+        "title": "StorageLevel",
+        "type": "string"
+      },
+      "StorageMode": {
+        "enum": [
+          "off",
+          "report",
+          "protect",
+          "enforce"
+        ],
+        "title": "StorageMode",
+        "type": "string"
+      },
+      "StorageType": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "irreplaceable",
+              "rebuildable",
+              "cache",
+              "temporary",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "why_kept": {
+            "title": "Why Kept",
+            "type": "string"
+          },
+          "can_clean": {
+            "title": "Can Clean",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "kind",
+          "bytes",
+          "complete",
+          "why_kept",
+          "can_clean"
+        ],
+        "title": "StorageType",
+        "type": "object"
+      },
+      "StorageUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/StorageLevel"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/StorageMode"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "floor_bytes": {
+            "title": "Floor Bytes",
+            "type": "integer"
+          },
+          "promised_bytes": {
+            "title": "Promised Bytes",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "title": "Used Bytes",
+            "type": "integer"
+          },
+          "budget_bytes": {
+            "title": "Budget Bytes",
+            "type": "integer"
+          },
+          "measured": {
+            "title": "Measured",
+            "type": "boolean"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "measured_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Measured At"
+          },
+          "cleanable_bytes": {
+            "title": "Cleanable Bytes",
+            "type": "integer"
+          },
+          "cleaning": {
+            "title": "Cleaning",
+            "type": "boolean"
+          },
+          "last_clean_bytes": {
+            "title": "Last Clean Bytes",
+            "type": "integer"
+          },
+          "last_clean_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Last Clean At"
+          },
+          "bots": {
+            "items": {
+              "$ref": "#/components/schemas/StorageBot"
+            },
+            "title": "Bots",
+            "type": "array"
+          },
+          "shared": {
+            "items": {
+              "$ref": "#/components/schemas/StorageType"
+            },
+            "title": "Shared",
+            "type": "array"
+          },
+          "other_apps": {
+            "items": {
+              "$ref": "#/components/schemas/StorageType"
+            },
+            "title": "Other Apps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "level",
+          "mode",
+          "free_bytes",
+          "total_bytes",
+          "floor_bytes",
+          "promised_bytes",
+          "used_bytes",
+          "budget_bytes",
+          "measured",
+          "complete",
+          "cleanable_bytes",
+          "cleaning",
+          "last_clean_bytes",
+          "bots",
+          "shared",
+          "other_apps"
+        ],
+        "title": "StorageUsage",
+        "type": "object"
       },
       "StoredTranscriptParams": {
         "additionalProperties": false,

@@ -43,6 +43,7 @@ from . import (
     server_requests,
     sessions,
     speech_memory,
+    storage,
     tools_commands,
     tools_mcp_plugins,
     account,
