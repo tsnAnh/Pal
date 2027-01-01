@@ -5,10 +5,12 @@ version; a patch that changes after approval (takeover); a push target or push r
 after approval; a revoked grant at publication. Each failed task keeps a local checkpoint and never
 reaches the publisher."""
 
+import threading
+
 import pytest
 
 from agent.acp_requester.bridge import RequesterBridge
-from agent.acp_requester.confinement import SeatbeltConfinement
+from agent.acp_requester.confinement import NetworkPolicy, SeatbeltConfinement
 from agent.acp_requester.grants import GrantStore, OfferAuthorizer, ReplayLedger
 from agent.acp_requester.models import (
     AgentKind,
@@ -19,6 +21,7 @@ from agent.acp_requester.models import (
     TaskState,
 )
 from agent.acp_requester.outbox import Outbox
+from agent.acp_requester.workspace import GitFailed
 from agent.acp_requester.publication import ForgeFacts, PublicationGate
 from agent.acp_requester.quota import OwnerCap
 from agent.acp_requester.session import AdapterRegistry, AgentLaunch
@@ -60,7 +63,16 @@ class Meter:
 
 
 class Env:
-    def __init__(self, tmp_path, mode, confinement, cap=None, usage=None):
+    def __init__(
+        self,
+        tmp_path,
+        mode,
+        confinement,
+        cap=None,
+        usage=None,
+        network=NetworkPolicy.NONE,
+        accept=False,
+    ):
         self.tmp_path = tmp_path
         self.clock = FakeClock()
         self.online = True
@@ -90,6 +102,8 @@ class Env:
             clock=self.clock,
             owner_cap=cap,
             usage=usage,
+            network=network,
+            accept_unpinned_egress=accept,
         )
         self.published = []
 
@@ -346,3 +360,88 @@ def test_full_task_under_the_real_sandbox(tmp_path):
     env.bridge.request_review(run)
     env.publish(run)
     assert run.state is TaskState.PUBLISHED
+
+
+class GatedConfinement(PassthroughConfinement):
+    def __init__(self):
+        self.reached = threading.Event()
+        self.release = threading.Event()
+
+    def wrap(self, argv, policy):
+        self.reached.set()
+        assert self.release.wait(10)
+        return super().wrap(argv, policy)
+
+
+def test_cancel_during_startup_stops_before_the_agent_is_prompted(tmp_path):
+    gate = GatedConfinement()
+    env = Env(tmp_path, "normal", gate)
+    run = env.start()
+    worker = Background(lambda: env.bridge.run(run))
+    assert gate.reached.wait(10)
+    canceller = Background(lambda: env.bridge.cancel(run))
+    gate.release.set()
+    worker.join()
+    canceller.join()
+    assert run.state is TaskState.CANCELLED and run.session is None
+    assert not list((tmp_path / "root").glob("*/work/out.txt"))
+
+
+def test_checkpoint_failure_still_fails_the_task_and_closes_the_agent(
+    make_env, monkeypatch
+):
+    env = make_env("normal")
+    run = env.start()
+    closed = []
+
+    def broken_snapshot():
+        raise GitFailed("diff", "synthetic failure")
+
+    monkeypatch.setattr(run.workspace, "snapshot", broken_snapshot)
+    original_close = env.bridge._close_session
+    monkeypatch.setattr(
+        env.bridge,
+        "_close_session",
+        lambda r: (closed.append(r.session), original_close(r)),
+    )
+    assert env.bridge.run(run) is TaskState.FAILED
+    assert any(session is not None for session in closed) and run.session is None
+
+
+def test_unpinned_https_egress_needs_an_explicit_opt_in(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    https = NetworkPolicy.HTTPS_ONLY
+    with pytest.raises(ValueError):
+        Env(tmp_path / "a", "normal", PassthroughConfinement(), network=https)
+    Env(tmp_path / "b", "normal", PassthroughConfinement(), network=https, accept=True)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("prompt", "a\x1eb"), ("title", "a\x1fb"), ("issued_at", float("nan"))],
+)
+def test_ambiguous_or_non_finite_offer_fields_are_malformed(make_env, field, value):
+    env = make_env()
+    with pytest.raises(BridgeDenied) as denied:
+        env.start(**{field: value})
+    assert denied.value.reason is DenyReason.MALFORMED
+
+
+def test_forged_offers_do_not_write_into_a_tasks_event_stream(make_env):
+    env = make_env()
+    run = env.start()
+    forged = env.offer(offer_id=run.task_id, nonce="n9")
+    forged["mac"] = "0" * 64
+    with pytest.raises(BridgeDenied):
+        env.bridge.handle_offer(forged)
+    assert EventKind.DENIED not in env.events(run)
+
+
+def test_run_refuses_a_task_that_is_not_running(make_env):
+    env = make_env("hang")
+    run = env.start()
+    env.bridge.connection_lost(run)
+    assert run.state is TaskState.PAUSED
+    with pytest.raises(BridgeDenied):
+        env.bridge.run(run)

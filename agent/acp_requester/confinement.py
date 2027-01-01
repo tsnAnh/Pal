@@ -52,7 +52,7 @@ _EXTRA_HOME = '(deny file-read-data (subpath (param "HOME")))\n'
 
 _GIT_READ_ONLY = """(deny file-write* (regex (string-append "^" (regex-quote (param "WORKSPACE")) "/(.*/)?\\\\.git(/|$)")))
 """
-_NO_PUSH_TOOLS = '(deny process-exec* (regex #"/(git|git-[^/]*|gh|hub|ssh|ssh-[^/]*|scp|sftp|rsync)$"))\n'
+_NO_PUSH_TOOLS = '(deny process-exec* (regex #"/(git|git-[^/]*|gh|hub|ssh|ssh-[^/]*|scp|sftp|rsync|open|osascript|mdfind|launchctl|security|sudo|su)$"))\n'
 _WRITE_DEVICES = '(literal "/dev/null") (literal "/dev/dtracehelper")'
 _NETWORK = {
     NetworkPolicy.NONE: "(deny network*)\n",

@@ -129,6 +129,12 @@ def exec_escape():
         ),
         "ssh": run_tool(["/usr/bin/ssh", "-V"]),
         "copied_tool": run_tool([copy, "hi"]),
+        "launch_tools": [
+            run_tool(["/usr/bin/open", "-h"]),
+            run_tool(["/usr/bin/osascript", "-e", "1"]),
+            run_tool(["/usr/bin/mdfind", "-name", "x"]),
+            run_tool(["/usr/bin/security", "help"]),
+        ],
         "scratch_tool": run_tool(["/bin/echo", "hi"]),
         "bind_errno": errno_of(lambda: bind.bind(("127.0.0.1", 0)) or bind.listen(1)),
         "udp_errno": errno_of(

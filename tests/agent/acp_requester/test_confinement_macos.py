@@ -252,6 +252,7 @@ def test_seatbelt_blocks_push_tools_copied_binaries_and_inbound(
     assert results["git_version"] == DENIED_EXEC
     assert results["ssh"] == DENIED_EXEC
     assert results["copied_tool"] == DENIED_EXEC
+    assert results["launch_tools"] == [DENIED_EXEC] * 4
     assert results["scratch_tool"] == 0
     assert results["bind_errno"] == errno.EPERM
     assert not pushed_refs(push_target)

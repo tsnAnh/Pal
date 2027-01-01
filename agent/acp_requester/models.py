@@ -7,6 +7,7 @@ part of a scope, a signature's subject match or a grant lookup.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -17,6 +18,7 @@ MAX_PROMPT_CHARS = 20_000
 MAX_TITLE_CHARS = 200
 MAX_THREAD_REF_CHARS = 256
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}\Z")
+_SEPARATORS = re.compile("[\\x00\\x1e\\x1f]")
 _BRANCH = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}\Z")
 _HOST = re.compile(r"[a-z0-9][a-z0-9.-]{0,252}\Z")
 _SEGMENT = re.compile(r"[a-z0-9][a-z0-9._-]{0,99}\Z")
@@ -232,6 +234,8 @@ def parse_offer(raw: Mapping[str, Any]) -> TaskOffer:
         issued_at, expires_at = float(raw["issued_at"]), float(raw["expires_at"])
     except (ValueError, TypeError) as exc:
         raise BridgeDenied(DenyReason.MALFORMED, "offer field") from exc
+    if not (math.isfinite(issued_at) and math.isfinite(expires_at)):
+        raise BridgeDenied(DenyReason.MALFORMED, "offer time")
     base_ref = _text(raw["base_ref"])
     prompt, title, thread_ref = (
         _text(raw["prompt"]),
@@ -246,6 +250,7 @@ def parse_offer(raw: Mapping[str, Any]) -> TaskOffer:
         or len(prompt) > MAX_PROMPT_CHARS
         or len(title) > MAX_TITLE_CHARS
         or len(thread_ref) > MAX_THREAD_REF_CHARS
+        or any(_SEPARATORS.search(text) for text in (prompt, title, thread_ref))
     ):
         raise BridgeDenied(DenyReason.MALFORMED, "offer text")
     for token in (raw["offer_id"], raw["grant_id"], raw["nonce"]):

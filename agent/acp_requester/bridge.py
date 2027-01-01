@@ -4,6 +4,8 @@ offline or revoked pauses or denies; no path falls back to another agent or to a
 
 from __future__ import annotations
 
+import contextlib
+import subprocess
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -39,9 +41,25 @@ from agent.acp_requester.quota import (
 )
 from agent.acp_requester.session import AcpAgentSession, AdapterRegistry
 from agent.acp_requester.wire import AgentExited, AgentRpcError
-from agent.acp_requester.workspace import PatchSnapshot, SessionWorkspace
+from agent.acp_requester.workspace import GitFailed, PatchSnapshot, SessionWorkspace
 
 MAX_QUOTA_CONTINUES = 3
+_RUN_FAILURES = (
+    AgentExited,
+    TimeoutError,
+    OSError,
+    GitFailed,
+    subprocess.SubprocessError,
+)
+_UNAUTHENTICATED_DENIALS = frozenset(
+    {
+        DenyReason.UNKNOWN_FIELD,
+        DenyReason.MALFORMED,
+        DenyReason.NO_GRANT,
+        DenyReason.BAD_SIGNATURE,
+        DenyReason.SCOPE_MISMATCH,
+    }
+)
 CONTINUE_PROMPT = "Continue the task from the current state of the workspace."
 
 
@@ -87,7 +105,12 @@ class RequesterBridge:
         network: NetworkPolicy = NetworkPolicy.NONE,
         owner_cap: OwnerCap | None = None,
         usage: UsageMeter | None = None,
+        accept_unpinned_egress: bool = False,
     ) -> None:
+        if network is NetworkPolicy.HTTPS_ONLY and not accept_unpinned_egress:
+            raise ValueError(
+                "HTTPS_ONLY cannot pin hosts; the caller must accept unpinned egress"
+            )
         self._authorizer = authorizer
         self._store = store
         self._prompt = prompt
@@ -137,6 +160,8 @@ class RequesterBridge:
         with run.lock:
             if run.state in (TaskState.READY_FOR_REVIEW, TaskState.APPROVED):
                 self._move(run, TaskState.RUNNING)
+            if run.state is not TaskState.RUNNING:
+                raise BridgeDenied(DenyReason.MALFORMED, "task is not runnable")
             try:
                 self._require_live(run)
                 if run.session is None:
@@ -144,7 +169,7 @@ class RequesterBridge:
                 self._drive(run, run.authorized.offer.prompt)
             except BridgeDenied as denied:
                 self._on_denied(run, denied)
-            except (AgentExited, TimeoutError, OSError) as exc:
+            except _RUN_FAILURES as exc:
                 self._fail(run, type(exc).__name__)
             return run.state
 
@@ -160,7 +185,7 @@ class RequesterBridge:
                 self._drive(run, CONTINUE_PROMPT)
             except BridgeDenied as denied:
                 self._on_denied(run, denied)
-            except (AgentExited, TimeoutError, OSError) as exc:
+            except _RUN_FAILURES as exc:
                 self._fail(run, type(exc).__name__)
             return run.state
 
@@ -171,11 +196,13 @@ class RequesterBridge:
         self._interrupt(run, "cancelled")
 
     def revoke(self, grant_id: str) -> None:
-        self._store.revoke(grant_id, self._clock())
-        with self._lock:
-            affected = [r for r in self._runs.values() if r.grant_id == grant_id]
-        for run in affected:
-            self._interrupt(run, "revoked")
+        try:
+            self._store.revoke(grant_id, self._clock())
+        finally:
+            with self._lock:
+                affected = [r for r in self._runs.values() if r.grant_id == grant_id]
+            for run in affected:
+                self._interrupt(run, "revoked")
 
     def _interrupt(self, run: TaskRun, why: str) -> None:
         # run() holds run.lock while blocked on the agent, so the stop must be signalled before
@@ -240,6 +267,9 @@ class RequesterBridge:
     def _drive(self, run: TaskRun, text: str) -> None:
         session = run.session
         assert session is not None
+        if run.interrupt is not None:
+            self._settle(run)
+            return
         try:
             stop = session.prompt(text)
         except AgentRpcError as error:
@@ -331,7 +361,9 @@ class RequesterBridge:
     def _fail(self, run: TaskRun, code: str) -> None:
         if run.state in TERMINAL_STATES:
             return
-        self._stop_with_checkpoint(run, "failed")
+        with contextlib.suppress(GitFailed, subprocess.SubprocessError, OSError):
+            self._stop_with_checkpoint(run, "failed")
+        self._close_session(run)
         self._outbox.append(run.task_id, EventKind.FAILED, {"code": code})
         self._move(run, TaskState.FAILED)
         self._cleanup(run)
@@ -377,6 +409,8 @@ class RequesterBridge:
         self._outbox.append(run.task_id, EventKind.STATE_CHANGED, data)
 
     def _report_denied(self, raw: Mapping[str, Any], denied: BridgeDenied) -> None:
+        if denied.reason in _UNAUTHENTICATED_DENIALS:
+            return
         task_id = raw.get("offer_id") if isinstance(raw, Mapping) else None
         if isinstance(task_id, str) and 0 < len(task_id) <= 128:
             self._outbox.append(
