@@ -54,13 +54,17 @@ class Usage:
         return bool(self.rows) and all(row.complete for row in self.rows)
 
 
+def _parsed(text: str) -> Usage:
+    raw = json.loads(text)
+    if raw.get("format") != _FORMAT:
+        return Usage()
+    return Usage(tuple(UsageRow(**row) for row in raw["rows"]), Level(raw["level"]), int(raw["plan_bytes"]),
+                 float(raw["plan_at"]), float(raw["reclaimed_at"]), int(raw["reclaimed_bytes"]))
+
+
 def read_usage(paths: StoragePaths) -> Usage:
     try:
-        raw = json.loads(paths.usage.read_text(encoding="utf-8-sig"))
-        if raw.get("format") != _FORMAT:
-            return Usage()
-        return Usage(tuple(UsageRow(**row) for row in raw["rows"]), Level(raw["level"]), int(raw["plan_bytes"]),
-                     float(raw["plan_at"]), float(raw["reclaimed_at"]), int(raw["reclaimed_bytes"]))
+        return _parsed(paths.usage.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return Usage()
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
