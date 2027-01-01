@@ -231,6 +231,28 @@ public struct SettingsAPI: Sendable {
         try await perform(SettingsWire.Codemode.self, "codemode.set", ["enabled": .bool(enabled)], scoped: false)
     }
 
+    public func storageUsage() async throws -> SettingsWire.StorageUsage {
+        try await perform(SettingsWire.StorageUsage.self, "storage.usage", scoped: false)
+    }
+
+    public func storageCleanPreview() async throws -> SettingsWire.StorageCleanPreview {
+        try await perform(SettingsWire.StorageCleanPreview.self, "storage.clean.preview", scoped: false)
+    }
+
+    public func startStorageClean() async throws -> SettingsWire.StorageCleanStarted {
+        try await perform(SettingsWire.StorageCleanStarted.self, "storage.clean", scoped: false)
+    }
+
+    public func setStorageAutomatic(_ enabled: Bool) async throws -> SettingsWire.StorageUsage {
+        try await perform(SettingsWire.StorageUsage.self, "storage.configure", ["automatic_clean_up": .bool(enabled)], scoped: false)
+    }
+
+    public func setStorageLimit(bot: String, gigabytes: Int) async throws -> SettingsWire.StorageUsage {
+        try await perform(
+            SettingsWire.StorageUsage.self, "storage.configure", ["bot": .string(bot), "limit_gb": .int(gigabytes)], scoped: false
+        )
+    }
+
     public func importMemory(_ text: String) async throws -> SettingsWire.MemoryImport {
         try await perform(SettingsWire.MemoryImport.self, "memory.import", ["text": .string(text)])
     }

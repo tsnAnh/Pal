@@ -7,6 +7,7 @@ docs of config.yaml.
 from typing import Any
 from hermes_cli.config_defaults_auxiliary import _aux, _chat_aux
 from hermes_cli.config_defaults_bot_mode import BOT_MODE_DEFAULTS
+from hermes_cli.config_defaults_disk import DISK_DEFAULTS
 from hermes_cli.config_defaults_push import PUSH_DEFAULTS, PUSH_ENV_VARS
 from hermes_cli.config_defaults_voice import VOICE_DEFAULTS
 from hermes_cli.config_schema import (
@@ -453,22 +454,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # `hermes config set browser.camofox.<key>` is accepted and user values are never stripped.
         "camofox": {},
     },
-    "worktree_min_free_gb": 2,  # no new worktree unless its disk keeps this many GB + 2x the checkout free; 0 = off
-    # Stale git worktree lifecycle: the sweep (at `hermes -w` startup, every 6h from the cron ticker, in
-    # every repo Hermes made a worktree in) removes clean merged trees idle past their tier (hermes-*/
-    # subagent-* 24h, named 72h) and archives dirty or unpushed ones to refs/hermes/archive/<tree> first
-    # (`hermes worktree restore <name>`). Live and Kanban t_<hex> trees are never touched.
-    "worktrees": {
-        "archive_dirty": True,  # false = never remove a dirty/unpushed tree (the pre-archive behaviour)
-        # Untracked files larger than this (MB) are not archived, so a tree holding one is kept.
-        "archive_max_file_mb": 50,
-        # The sweep deletes archive refs older than this many days. 0 keeps them forever.
-        "archive_retention_days": 30,
-        # Optional size budget (GB) for idle trees: past it the oldest idle trees are archived and
-        # removed first. Live, young and Kanban trees are never counted or touched. 0 = off.
-        "max_total_gb": 0,
-        "install_state_retention_days": 14,  # installs/<key> of a missing checkout, unused this long, goes; 0 = never
-    },
+    **DISK_DEFAULTS,
     # Filesystem checkpoints: snapshot the working directory once per turn (on the first
     # write_file/patch call); restore with /rollback. Opt-in via `hermes chat --checkpoints` or
     # enabled=True (most users never use /rollback). Single shared shadow store with real pruning.

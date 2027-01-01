@@ -52,10 +52,18 @@ def _floor_bytes() -> int:
     from hermes_cli.config import load_config_readonly
     raw = load_config_readonly().get("worktree_min_free_gb", _DEFAULT_MIN_FREE_GB)
     try:
-        return int(float(raw) * _GB)
+        floor = int(float(raw) * _GB)
     except (TypeError, ValueError):
         logger.debug("worktree_min_free_gb=%r is not a number; using %s", raw, _DEFAULT_MIN_FREE_GB)
-        return _DEFAULT_MIN_FREE_GB * _GB
+        floor = _DEFAULT_MIN_FREE_GB * _GB
+    return max(floor, _storage_floor_bytes()) if floor > 0 else 0
+
+
+def _storage_floor_bytes() -> int:
+    from hermes_constants import get_default_hermes_root
+    from disk_storage.policy import load_policy
+    policy = load_policy(get_default_hermes_root())
+    return policy.floor_bytes if policy.mode.refuses else 0
 
 
 def _existing_dir(path: Path) -> Path:

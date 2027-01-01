@@ -96,6 +96,12 @@ def _reg_worktree(sp, _p, _h: CliHandlers) -> None:
     build_worktree_parser(sp)
 
 
+def _reg_storage(sp, _p, _h: CliHandlers) -> None:
+    from hermes_cli.subcommands.storage import build_storage_parser
+
+    build_storage_parser(sp)
+
+
 def _reg_browser(sp, _p, _h: CliHandlers) -> None:
     from hermes_cli.subcommands.browser import build_browser_parser
 
@@ -478,6 +484,7 @@ SUBCOMMAND_ENTRIES: tuple[SubcommandEntry, ...] = (
     SubcommandEntry(("moa",), _reg_moa),
     SubcommandEntry(("fallback",), _reg_fallback),
     SubcommandEntry(("worktree",), _reg_worktree),
+    SubcommandEntry(("storage",), _reg_storage),
     SubcommandEntry(("browser",), _reg_browser),
     SubcommandEntry(("secrets",), _reg_secrets),
     # OUTBOUND egress firewall; ``hermes proxy`` (gateway group) is the INBOUND one.

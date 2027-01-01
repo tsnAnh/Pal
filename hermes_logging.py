@@ -344,7 +344,7 @@ COMPONENT_PREFIXES = {
     # ``approval``: the approval gate, command detection and human prompts that left ``tools/`` keep their component.
     # ``bots``: Bot Mode delivery and the Bot Desktop left ``tools/`` and stay under this component.
     # ``terminal_backends``: the terminal backends left ``tools/environments/`` and stay under this component.
-    "tools": ("tools", "browser", "speech", "utils.url_safety", "approval", "bots", "terminal_backends"),
+    "tools": ("tools", "browser", "speech", "utils.url_safety", "approval", "bots", "disk_storage", "terminal_backends"),
     "cli": ("hermes_cli", "cli"),
     "cron": ("cron",),
     "gui": ("hermes_cli.web_server", "hermes_cli.pty_bridge", "hermes_cli.desktop", "tui_gateway", "uvicorn"),

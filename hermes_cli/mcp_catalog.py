@@ -499,6 +499,9 @@ def _run_bootstrap(cwd: Path, commands: list[str]) -> None:
             raise CatalogError(f"bootstrap step failed (exit {rc}): {cmd}", failure_class="bootstrap_failed")
 
 
+_CLONE_BYTES = 1 << 30
+
+
 def _do_git_install(entry: CatalogEntry) -> Path:
     """Clone the entry's repo into ``~/.hermes/mcp-installs/<name>`` and run bootstrap. Returns the dir."""
     assert entry.install is not None and entry.install.type == "git"
@@ -528,6 +531,19 @@ def _do_git_install(entry: CatalogEntry) -> Path:
             _say(result.stderr.strip(), Colors.DIM)
         return result.returncode
 
+    from disk_storage.ledger import StorageRefused, reserve
+    try:
+        with reserve("connected app download", _CLONE_BYTES):
+            _clone_install(_git, install, dest, is_sha_ref)
+    except StorageRefused as exc:
+        raise CatalogError(str(exc), failure_class="clone_failed") from exc
+
+    if install.bootstrap:
+        _run_bootstrap(dest, install.bootstrap)
+    return dest
+
+
+def _clone_install(_git, install, dest: Path, is_sha_ref: bool) -> None:
     if not is_sha_ref and _git("clone", "--depth", "1", "--branch", install.ref, install.url, str(dest)) != 0:
         # Branch/tag form failed (e.g. ref deleted upstream): fall through to full-clone path.
         if dest.exists():
@@ -538,10 +554,6 @@ def _do_git_install(entry: CatalogEntry) -> Path:
             raise CatalogError(f"git clone failed for {install.url}", failure_class="clone_failed")
         if _git("-C", str(dest), "checkout", install.ref) != 0:
             raise CatalogError(f"git checkout {install.ref} failed", failure_class="clone_failed")
-
-    if install.bootstrap:
-        _run_bootstrap(dest, install.bootstrap)
-    return dest
 
 
 def _expand_install_dir(value: str, install_dir: Optional[Path]) -> str:

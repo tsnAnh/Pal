@@ -205,6 +205,7 @@ _LONG_HANDLERS = frozenset({
     "subagent.roster",
     "command.dispatch",  # /goal draft invokes the auxiliary model; never block the RPC reader
     "shared_metrics.set",  # consent reconcile waits on the metrics store's write lock
+    "storage.usage", "storage.clean.preview", "storage.configure",
     "diag.problem.send",  # masks and writes megabytes
 })
 
@@ -1781,7 +1782,7 @@ from . import (
     methods_teach as _methods_teach, methods_library as _methods_library,
     methods_i18n as _methods_i18n, methods_machine as _methods_machine,
     methods_shared_metrics as _methods_shared_metrics, methods_codemode as _methods_codemode, methods_plugin_catalog as _methods_plugin_catalog,
-    methods_account as _methods_account, methods_asr as _methods_asr, methods_gateway_service as _methods_gateway_service, methods_github_token as _methods_github_token, methods_google_workspace as _methods_google_workspace, methods_guards as _methods_guards, methods_webhook_routes as _methods_webhook_routes, methods_bot_keys as _methods_bot_keys, methods_claude_login as _methods_claude_login, methods_chat as _methods_chat, methods_chat_audience as _methods_chat_audience, methods_chat_channels as _methods_chat_channels, methods_diag as _methods_diag, methods_public_url as _methods_public_url, methods_host_kit as _methods_host_kit, methods_host as _methods_host, methods_host_update as _methods_host_update,
+    methods_account as _methods_account, methods_asr as _methods_asr, methods_gateway_service as _methods_gateway_service, methods_github_token as _methods_github_token, methods_google_workspace as _methods_google_workspace, methods_guards as _methods_guards, methods_webhook_routes as _methods_webhook_routes, methods_bot_keys as _methods_bot_keys, methods_claude_login as _methods_claude_login, methods_chat as _methods_chat, methods_chat_audience as _methods_chat_audience, methods_chat_channels as _methods_chat_channels, methods_diag as _methods_diag, methods_public_url as _methods_public_url, methods_host_kit as _methods_host_kit, methods_host as _methods_host, methods_host_update as _methods_host_update, methods_storage as _methods_storage,
     methods_model_providers as _methods_model_providers, methods_provider_auth as _methods_provider_auth,
     methods_speech_memory as _methods_speech_memory, methods_decisions as _methods_decisions,
     methods_cron_offers as _methods_cron_offers)
@@ -1798,7 +1799,7 @@ for _m in (
     _methods_bot_relay, _prompt_turn, _billing_view, _methods_projects, _methods_session_foreign,
     _methods_session_control, _methods_subagents, _methods_vault, _methods_free_tier, _methods_connectors,
     _methods_connectors_account, _methods_connectors_portal, _methods_mcp_accounts, _methods_display, _methods_display_watch, _methods_teach, _methods_library,
-    _methods_i18n, _methods_machine, _methods_shared_metrics, _methods_codemode, _methods_plugin_catalog, _methods_account, _methods_asr, _methods_gateway_service, _methods_github_token, _methods_google_workspace, _methods_guards, _methods_webhook_routes, _methods_bot_keys, _methods_claude_login, _methods_chat, _methods_chat_audience, _methods_chat_channels, _methods_diag, _methods_public_url, _methods_host_kit, _methods_host, _methods_host_update, _methods_model_providers,
+    _methods_i18n, _methods_machine, _methods_shared_metrics, _methods_codemode, _methods_plugin_catalog, _methods_account, _methods_asr, _methods_gateway_service, _methods_github_token, _methods_google_workspace, _methods_guards, _methods_webhook_routes, _methods_bot_keys, _methods_claude_login, _methods_chat, _methods_chat_audience, _methods_chat_channels, _methods_diag, _methods_public_url, _methods_host_kit, _methods_host, _methods_host_update, _methods_storage, _methods_model_providers,
     _methods_speech_memory, _methods_decisions, _methods_cron_offers, _methods_provider_auth):
     _m.register(sys.modules[__name__])
 del _m

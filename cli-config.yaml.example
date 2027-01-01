@@ -55,6 +55,27 @@ runtime:
   disk_reserve_mb: 16
 
 # =============================================================================
+# Storage
+# =============================================================================
+# Read from the default profile only: every bot under this home shares one disk.
+# mode: off = nothing; report = measure and log; protect = also refuse large new
+# work when space is low; enforce = also delete data that rebuilds itself.
+# Sizes are in GB; null picks a size for this disk (free floor: a tenth of the
+# disk, at most 20; budget: half the disk, at most 60; 5 per bot). 0 = no limit.
+# external_cleanup lists other apps whose own clean-up command Hermes may run
+# when space is very low: kiri, simulators, pnpm.
+storage:
+  mode: protect
+  budget_gb: null
+  free_floor_gb: null
+  bot_limit_gb: null
+  bot_limits_gb: {}
+  snapshot_days: 14
+  browser_task_days: 14
+  temp_days: 14
+  external_cleanup: []
+
+# =============================================================================
 # Attachments
 # =============================================================================
 # Where the TUI/Desktop gateway stages session file attachments (file uploads and

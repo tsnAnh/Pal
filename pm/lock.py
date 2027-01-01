@@ -174,6 +174,9 @@ class Facts:
     def get(self, name: str) -> dict | None:
         return self._packages.get(name)
 
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._packages)
+
     def variants(self, name: str) -> tuple[dict, ...]:
         """Selected tool fact followed by still-published facts for other pins."""
         return _tool_rows(self.get(name))

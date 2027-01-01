@@ -8,6 +8,9 @@ import threading
 
 from fastapi import FastAPI
 
+from hermes_constants import get_default_hermes_root
+from disk_storage.manager import watch_storage
+
 logger = logging.getLogger("hermes_cli.web_server")
 
 
@@ -116,6 +119,7 @@ async def standalone_lifespan(app: "FastAPI"):
     selftest_task = asyncio.create_task(_dashboard_selftest_loop())
     # Live auto-archive timer, independent of list requests.
     auto_archive_task = asyncio.create_task(_auto_archive_ticker_loop())
+    storage_task = asyncio.create_task(watch_storage(get_default_hermes_root()))
 
     # Managed local runtime (local_runtime.enabled): bring llama-server back so a
     # restart doesn't strand a llamacpp main model. Off-thread and best-effort;
@@ -161,6 +165,7 @@ async def standalone_lifespan(app: "FastAPI"):
             cron_stop.set()
         selftest_task.cancel()
         auto_archive_task.cancel()
+        storage_task.cancel()
         eager_reconcile_thread.join()
 
         # Stop the managed llama-server with its parent (an orphan pins VRAM).

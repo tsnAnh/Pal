@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
+from disk_storage.ledger import StorageRefused, reserve
+
 logger = logging.getLogger(__name__)
 
 # THE Chromium startup flags for a host where its sandbox cannot work. The Bot Desktop dock's Browser
@@ -94,6 +96,7 @@ _launching: dict[int, LaunchedBrowser] = {}  # pid -> a spawned Chromium still i
 _key_locks: dict[str, threading.Lock] = {}
 _lock = threading.RLock()
 _autoinstall_attempted = False
+_CHROMIUM_INSTALL_BYTES = 600 << 20
 # Profile homes (``hermes_home_key``) this process launched or attached a browser for: the reaper reads
 # each one's records, since one process serves many profiles.
 _served_homes: set[str] = set()
@@ -216,8 +219,9 @@ def _maybe_autoinstall_chromium() -> bool:
         return False
     logger.info("browser: installing PM's pinned Chromium")
     try:
-        ensure("chromium")
-    except (InstallError, OSError) as exc:
+        with reserve("browser download", _CHROMIUM_INSTALL_BYTES, shared=True):
+            ensure("chromium")
+    except (InstallError, OSError, StorageRefused) as exc:
         logger.warning("browser: Chromium auto-install failed: %s", exc)
         return False
     return True

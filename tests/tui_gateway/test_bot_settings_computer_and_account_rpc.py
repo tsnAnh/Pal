@@ -57,18 +57,18 @@ def _desktop_state(profile: str) -> Path:
     return state
 
 
-@pytest.mark.parametrize("free_mb, used_pct, level", [
-    (50_000, 40, "normal"), (2048, 89, "normal"), (2047, 50, "low"), (10_000, 90, "low"),
-    (511, 50, "critical"), (10_000, 97, "critical"), (0, 100, "critical")])
-def test_disk_level_follows_free_space_and_fill(free_mb, used_pct, level):
-    assert disk.level_for(free_mb, used_pct) == level
+@pytest.mark.parametrize(("free_gb", "level"), [(25, "normal"), (19, "low"), (14, "low"), (9, "critical")])
+def test_disk_level_follows_the_storage_floor(two_bots, monkeypatch, free_gb, level):
+    usage = shutil._ntuple_diskusage(total=100 * 1024**3, used=(100 - free_gb) * 1024**3, free=free_gb * 1024**3)
+    monkeypatch.setattr(disk.shutil, "disk_usage", lambda path: usage)
+    assert _ok("display.status", {"profile": "scout"})["disk"]["level"] == level
 
 
 def test_display_status_reports_the_disk_level_of_the_bots_screen(two_bots, monkeypatch):
     usage = shutil._ntuple_diskusage(total=100 * 1024**3, used=95 * 1024**3, free=5 * 1024**3)
     monkeypatch.setattr(disk.shutil, "disk_usage", lambda path: usage)
     result = _ok("display.status", {"profile": "scout"})
-    assert result["disk"] == {"level": "low", "free_mb": 5120, "total_mb": 102400, "used_pct": 95}
+    assert result["disk"] == {"level": "critical", "free_mb": 5120, "total_mb": 102400, "used_pct": 95}
 
 
 def test_display_status_has_no_disk_when_the_filesystem_cannot_be_read(two_bots, monkeypatch):

@@ -23,8 +23,17 @@ def _repo(tmp_path):
     return root
 
 
-def _margin(gb):
-    (get_hermes_home() / "config.yaml").write_text(f"worktree_min_free_gb: {gb}\n", encoding="utf-8")
+def _margin(gb, storage="off"):
+    (get_hermes_home() / "config.yaml").write_text(f"worktree_min_free_gb: {gb}\nstorage:\n  mode: {storage}\n", encoding="utf-8")
+
+
+def test_a_new_worktree_never_eats_into_the_storage_floor(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: _Usage(100 << 30, 0, 9 << 30))
+    _margin(0.001)
+    assert worktree_space.worktree_space_shortfall(str(repo)) is None
+    _margin(0.001, storage="protect")
+    assert worktree_space.worktree_space_shortfall(str(repo)).floor_bytes == 10 << 30
 
 
 def test_shortfall_boundary_off_switch_and_fail_open(tmp_path, monkeypatch):
