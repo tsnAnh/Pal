@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from gateway.display_config import status_notices_enabled
+from hermes_constants import get_default_hermes_root
+from disk_storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +91,12 @@ def housekeeping_scratch_prune(runner) -> None:
     for home in dict.fromkeys(homes):
         scratch = home / "cache" / "scratch"
         if scratch.is_dir() and prune_scratch_dir_if_due(scratch, running_service=True):
-            logger.info("Scratch prune: started the idle pass for %s", home)
+            logger.debug("Scratch prune: started the idle pass for %s", home)
+
+
+def disk_chores() -> list[tuple[int, str, Callable[[], None]]]:
+    return [(60, "Media cache cleanup", housekeeping_media_caches), (60, "Paste sweep", housekeeping_paste_sweep),
+            (1, "Disk reserve", tend_reserve), (1, "Storage check", StorageManager(get_default_hermes_root()).tick)]
 
 
 def tend_reserve() -> None:

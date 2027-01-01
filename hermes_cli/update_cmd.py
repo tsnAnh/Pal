@@ -24,6 +24,7 @@ from hermes_cli import update_handoff as _update_handoff
 from hermes_cli.update_cmd_common import _best_effort, _record_stop
 # Captured BEFORE a checkout swap: parent transport/lifecycle never imports new code.
 from hermes_cli.update_completion import run_completion
+from disk_storage.ledger import StorageRefused, reserve
 from hermes_cli.update_channel import adopt_retired_channel
 from pm.receipt import accept_worker_receipt as _accept_completion_pm_receipt
 from hermes_cli import update_receipt as _completion_receipt, update_cmd_config as _completion_config
@@ -1806,6 +1807,19 @@ def _update_run_channel(args) -> str:
         raise
 
 
+_UPDATE_BYTES = 2 << 30
+
+
+def _require_update_space() -> None:
+    try:
+        with reserve("update", _UPDATE_BYTES, shared=True):
+            pass
+    except StorageRefused as exc:
+        print(f"✗ {exc.command_line_text}")
+        _record_stop("disk_full", without_receipt="failed")
+        sys.exit(1)
+
+
 def _cmd_update_impl(args, gateway_mode: bool):
     """Apply the update; the command boundary owns errors, receipts and stdio."""
     # Marks this frame as the CURRENT updater for
@@ -1840,6 +1854,8 @@ def _cmd_update_impl(args, gateway_mode: bool):
 
     opts = _resolve_update_options(args, gateway_mode)
     gw_input_fn, assume_yes = opts.gw_input_fn, opts.assume_yes
+
+    _require_update_space()
 
     print("☤ Updating Hermes Agent...")
     print()

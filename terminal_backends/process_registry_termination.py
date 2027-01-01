@@ -4,11 +4,14 @@ import logging
 import os
 import signal
 import subprocess
+import threading
 import time
 from contextlib import suppress
+from contextvars import copy_context
 from typing import TYPE_CHECKING, List, Optional
 
 from hermes_cli._subprocess_compat import windows_hide_flags
+from disk_storage.commands import STOPPED_TEXT, WriteWatch
 
 if TYPE_CHECKING:
     from terminal_backends.process_registry import ProcessSession
@@ -19,6 +22,21 @@ logger = logging.getLogger("terminal_backends.process_registry")
 class ProcessTerminationMixin:
     """The subclass supplies ``_host_pid_is_ours``, ``_is_host_pid_alive``,
     ``_detached_host_fate`` and ``_daemon_term_grace_seconds``. See ProcessRegistry."""
+
+    def _watch_writes(self, session: "ProcessSession") -> None:
+        if session.process is None and session._pty is None:
+            return
+        watch = WriteWatch(session.pid)
+
+        def run() -> None:
+            while not session.exited:
+                if watch.must_stop():
+                    session.append_output(f"\n{STOPPED_TEXT}\n")
+                    self.kill_process(session.id, source="storage.floor", consume_output=False)
+                    return
+                time.sleep(1.0)
+
+        threading.Thread(target=copy_context().run, args=(run,), daemon=True, name=f"proc-writes-{session.id}").start()
 
     @staticmethod
     def _proc_alive(proc) -> bool:

@@ -62,6 +62,7 @@ struct SettingsDestinationView: View {
             #else
             BotComputerScreen(hub: hub, back: back)
             #endif
+        case .storage: StorageScreen(hub: hub, back: back)
         case .vault: VaultScreen(hub: hub, back: back)
         case .hostUpdate: HostUpdateScreen(hub: hub, back: back)
         case .hermesService: PalServiceScreen(hub: hub, back: back)

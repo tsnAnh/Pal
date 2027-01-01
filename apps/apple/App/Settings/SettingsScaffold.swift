@@ -12,6 +12,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
     let identifier: String
     let surface: SheetSurface
     let backText: String?
+    let isSubpage: Bool
     let back: () -> Void
     private let trailing: Trailing
     private let content: Content
@@ -21,6 +22,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         identifier: String,
         surface: SheetSurface = .grouped,
         backText: String? = nil,
+        isSubpage: Bool = false,
         back: @escaping () -> Void,
         @ViewBuilder trailing: () -> Trailing,
         @ViewBuilder content: () -> Content
@@ -29,6 +31,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         self.identifier = identifier
         self.surface = surface
         self.backText = backText
+        self.isSubpage = isSubpage
         self.back = back
         self.trailing = trailing()
         self.content = content()
@@ -45,7 +48,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
     var body: some View {
         #if os(macOS)
         if hostedInWindow {
-            MacSectionPage(title: title, identifier: macPageIdentifier, accessory: { trailing }, content: { content })
+            MacSectionPage(title: title, identifier: macPageIdentifier, back: isSubpage ? back : nil, accessory: { trailing }, content: { content })
         } else {
             sheetBody
         }
@@ -76,10 +79,14 @@ extension SettingsPage where Trailing == EmptyView {
         identifier: String,
         surface: SheetSurface = .grouped,
         backText: String? = nil,
+        isSubpage: Bool = false,
         back: @escaping () -> Void,
         @ViewBuilder content: () -> Content
     ) {
-        self.init(title: title, identifier: identifier, surface: surface, backText: backText, back: back, trailing: { EmptyView() }, content: content)
+        self.init(
+            title: title, identifier: identifier, surface: surface, backText: backText, isSubpage: isSubpage, back: back,
+            trailing: { EmptyView() }, content: content
+        )
     }
 }
 

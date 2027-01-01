@@ -37,6 +37,7 @@ TUI_CONTEXT_DIRS = [
     "speech/",
     "approval/",
     "bots/",
+    "disk_storage/",
     "terminal_backends/",
     "plugins/",
     "tui_gateway/",

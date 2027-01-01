@@ -42,6 +42,8 @@ def _redact_terminal_error_text(value: Any) -> str:
 from agent.deadline import run_bounded_sync
 from agent.delegation_context import is_delegated_child_context
 from terminal_backends import child_secret
+from disk_storage.commands import refuse_command
+from disk_storage.ledger import StorageRefused
 from tools.command_api_key import ApiKeyRefused, parse_request, read_key, with_api_key
 from agent.redact_vault_values import redact_command_keys_in_result
 from tools.context import acting_for_tid
@@ -1633,6 +1635,8 @@ def _pre_exec_block(
                    or locked_skill_block(command=command, cwd=cwd, workdir=workdir, session_key=session_key))
         if blocked:
             raise _Rejected(blocked)
+        if refusal := refuse_command(command):
+            raise _Rejected(_error_json(refusal, status="blocked", executed=False))
 
 
 _PTY_DISABLED_REASON = (
@@ -1770,7 +1774,7 @@ def terminal_tool(
             ))
     except _Rejected as r:
         return r.result_json
-    except ApiKeyRefused as e:
+    except (ApiKeyRefused, StorageRefused) as e:
         return _error_json(str(e), status="blocked")
     except EnvironmentConnectionError as e:
         return _metered(None if _host_local else plan, _degraded_result(e, task_id), error_class="tool_error")

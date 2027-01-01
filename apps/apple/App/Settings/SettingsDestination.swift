@@ -74,6 +74,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
     case timeZone
     case codemode
     case botComputer
+    case storage
     case vault
     case hostUpdate
     case hermesService
@@ -108,6 +109,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .timeZone: String(localized: "Time Zone")
         case .codemode: CodemodeCopy.title
         case .botComputer: String(localized: "Bot Computer")
+        case .storage: StorageCopy.title
         case .vault: String(localized: "Vault")
         case .hostUpdate: String(localized: "Update")
         case .hermesService: String(localized: "Server")
@@ -152,6 +154,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .timeZone: "globe.americas"
         case .codemode: "curlybraces"
         case .botComputer: "desktopcomputer"
+        case .storage: "internaldrive"
         case .vault: "lock"
         case .hostUpdate: "arrow.triangle.2.circlepath"
         case .hermesService: "server.rack"
@@ -175,7 +178,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general, .account, .changePassword: .you
         case .apps, .appAccess, .usage, .botModels, .modelProviders, .speechMemory, .importMemory, .timeZone, .codemode: .bots
-        case .botComputer, .vault, .hostUpdate, .hermesService, .publicAccess, .hostKit, .claudeLogin, .githubToken, .devices: .server
+        case .botComputer, .storage, .vault, .hostUpdate, .hermesService, .publicAccess, .hostKit, .claudeLogin, .githubToken, .devices: .server
         case .notifications, .botNotifications, .appearance, .shortcuts, .updates: .device
         case .feedback, .diagnostics, .dataSharing: .help
         }
@@ -210,6 +213,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable, Hashable {
         case .timeZone: [String(localized: "Set Time Zone Automatically"), String(localized: "Clock")]
         case .codemode: [String(localized: "Connected apps")]
         case .botComputer: [String(localized: "Computer"), String(localized: "Disk"), String(localized: "Reset")]
+        case .storage: [String(localized: "Disk"), String(localized: "Space"), String(localized: "Clean up"), String(localized: "Limit")]
         case .vault: [String(localized: "Passwords"), String(localized: "Cards"), String(localized: "Logins")]
         case .hostUpdate: [String(localized: "Version"), String(localized: "Upgrade")]
         case .hermesService: [String(localized: "Restart"), String(localized: "Status"), String(localized: "Logs")]
@@ -316,7 +320,7 @@ extension SettingsDestination {
     }
 
     private static let macSidebarOrder: [SettingsDestination] = [
-        .general, .account, .apps, .appAccess, .modelProviders, .claudeLogin, .botModels, .speechMemory, .usage, .botComputer, .vault,
+        .general, .account, .apps, .appAccess, .modelProviders, .claudeLogin, .botModels, .speechMemory, .usage, .botComputer, .storage, .vault,
         .hermesService, .hostUpdate, .hostKit, .githubToken, .codemode, .publicAccess, .botNotifications, .updates, .shortcuts,
         .diagnostics, .feedback,
     ]

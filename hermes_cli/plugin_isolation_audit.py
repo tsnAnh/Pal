@@ -32,7 +32,7 @@ VERDICT_PORTABLE = "portable"
 
 # Top-level packages that are Hermes's own process state when imported by a plugin.
 HERMES_PACKAGES: frozenset = frozenset({
-    "agent", "tools", "browser", "speech", "approval", "bots", "terminal_backends", "hermes_cli", "gateway", "cron", "providers", "plugins", "tui_gateway",
+    "agent", "tools", "browser", "speech", "approval", "bots", "disk_storage", "terminal_backends", "hermes_cli", "gateway", "cron", "providers", "plugins", "tui_gateway",
     "run_agent", "cli", "model_tools", "toolsets", "hermes_state", "hermes_constants",
     "hermes_logging", "hermes_time", "utils", "registration_lifecycle", "home_retirement", "hermes_platform", "hermes_agent",
 })

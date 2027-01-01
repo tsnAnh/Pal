@@ -678,7 +678,6 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
     def _track_started(self, session: ProcessSession, reader_target, reader_name: str, extra_args=()) -> None:
         """Register before the reader can publish completion, even for an exited child."""
         from contextvars import copy_context
-
         # Reader completion must retain the producer's multiplex profile scope.
         reader = threading.Thread(target=copy_context().run, args=(reader_target, session, *extra_args),
                                   daemon=True, name=reader_name)
@@ -691,6 +690,7 @@ class ProcessRegistry(ProcessTerminationMixin, ProcessCheckpointMixin, ProcessOu
             # ghost entry if the interpreter cannot start another thread.
             reader.start()
             self._running[session.id] = session
+        self._watch_writes(session)
         if session.max_lifetime_seconds > 0:
             self._ensure_background_thread()
         self._write_checkpoint()
