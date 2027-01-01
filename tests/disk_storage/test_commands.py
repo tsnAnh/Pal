@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from storage import commands
-from storage.commands import is_large_work, refuse_command
-from storage.policy import GB, Mode
-from tests.storage.conftest import policy
+from disk_storage import commands
+from disk_storage.commands import is_large_work, refuse_command
+from disk_storage.policy import GB, Mode
+from tests.disk_storage.conftest import policy
 
 
 @pytest.mark.parametrize("command", [
@@ -34,7 +34,7 @@ def test_large_commands_are_refused_only_when_space_is_gone(root, monkeypatch):
 def test_a_disk_that_cannot_be_read_never_blocks_a_command(root, monkeypatch):
     import shutil
 
-    from storage import commands
+    from disk_storage import commands
 
     def unreadable(*_args):
         raise PermissionError("no")

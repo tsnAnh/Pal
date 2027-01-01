@@ -38,8 +38,8 @@ def _print_types(types: list[dict], indent: str = "    ") -> None:
 
 
 def _usage(args) -> int:
-    from storage.manager import measured_usage
-    from storage.report import build_report
+    from disk_storage.manager import measured_usage
+    from disk_storage.report import build_report
 
     root = _root()
     report = build_report(root, measured_usage(root, fresh_seconds=0 if args.refresh else _FRESH_SECONDS))
@@ -69,8 +69,8 @@ def _usage(args) -> int:
 
 
 def _clean(args) -> int:
-    from storage.manager import clean, owner_cleaner
-    from storage.report import grouped
+    from disk_storage.manager import clean, owner_cleaner
+    from disk_storage.report import grouped
 
     root = _root()
     plan = owner_cleaner(root).plan()
@@ -109,8 +109,8 @@ def _print_plan(plan, groups: list[dict]) -> None:
 
 
 def _why(args) -> int:
-    from storage.manager import owner_cleaner
-    from storage.registry import BY_KEY
+    from disk_storage.manager import owner_cleaner
+    from disk_storage.registry import BY_KEY
 
     if args.type and args.type not in BY_KEY:
         print(f"Error: unknown type {args.type}. Use one of: {', '.join(sorted(BY_KEY))}", file=sys.stderr)
@@ -128,7 +128,7 @@ def _why(args) -> int:
 
 
 def _share_history(args) -> int:
-    from storage.git_share import find_duplicates, share
+    from disk_storage.git_share import find_duplicates, share
 
     root = _root()
     groups = find_duplicates(root)

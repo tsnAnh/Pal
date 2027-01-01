@@ -42,8 +42,8 @@ def _redact_terminal_error_text(value: Any) -> str:
 from agent.deadline import run_bounded_sync
 from agent.delegation_context import is_delegated_child_context
 from terminal_backends import child_secret
-from storage.commands import refuse_command
-from storage.ledger import StorageRefused
+from disk_storage.commands import refuse_command
+from disk_storage.ledger import StorageRefused
 from tools.command_api_key import ApiKeyRefused, parse_request, read_key, with_api_key
 from agent.redact_vault_values import redact_command_keys_in_result
 from tools.context import acting_for_tid

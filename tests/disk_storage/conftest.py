@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from storage.holders import Holders
-from storage.levels import Level
-from storage.policy import GB, Mode, Policy
-from storage.reclaim import Reclaimer
+from disk_storage.holders import Holders
+from disk_storage.levels import Level
+from disk_storage.policy import GB, Mode, Policy
+from disk_storage.reclaim import Reclaimer
 
 OLD = 40 * 86400
 

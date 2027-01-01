@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from contextlib import AbstractContextManager, suppress
 from pathlib import Path
 
-from storage.ledger import reserve
+from disk_storage.ledger import reserve
 
 
 def _sizes(paths: Iterable[Path]) -> Iterable[int]:

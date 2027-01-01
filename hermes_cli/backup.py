@@ -36,7 +36,7 @@ from hermes_cli.home_data_layout import (
     BRIDGE_LOG_PARTS, HOST_MANAGED_ROOT_DIRS, PM_RUNTIME_ROOT_DIRS, PROVIDER_PLUGIN_SNAPSHOT_PARTS, SECRET_CACHE_FILES,
     external_lands_on_proxy_token, is_proxy_token_path, profile_root_entry)
 from hermes_cli.sizefmt import format_bytes as _format_size
-from storage.ledger import StorageRefused
+from disk_storage.ledger import StorageRefused
 
 from hermes_cli.backup_restore import (
     SAVED_TOOL_RESULTS, ExternalPlan, ResultRestore, external_restore_roots, result_home,

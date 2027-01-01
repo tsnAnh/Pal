@@ -18,7 +18,7 @@ from pathlib import Path
 
 from gateway.display_config import status_notices_enabled
 from hermes_constants import get_default_hermes_root
-from storage.manager import StorageManager
+from disk_storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
 

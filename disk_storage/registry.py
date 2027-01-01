@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from storage.levels import Level
-from storage.paths import bot_homes
+from disk_storage.levels import Level
+from disk_storage.paths import bot_homes
 
 
 class Scope(str, Enum):

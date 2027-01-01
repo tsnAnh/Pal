@@ -9,7 +9,7 @@ import threading
 from fastapi import FastAPI
 
 from hermes_constants import get_default_hermes_root
-from storage.manager import watch_storage
+from disk_storage.manager import watch_storage
 
 logger = logging.getLogger("hermes_cli.web_server")
 

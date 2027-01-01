@@ -12,15 +12,15 @@ from pathlib import Path
 
 from agent.runtime_scope import bind_profile_scope
 from hermes_constants_scratch import _IDLE, _SCAN_FAILED, subtree_touch_state
-from storage import external
-from storage.holders import Holders, current_holders
-from storage.levels import Level
-from storage.measure import Measurement, free_bytes, measure, reclaimable
-from storage.paths import StoragePaths, bot_homes
-from storage.policy import Policy
-from storage.registry import (
+from disk_storage import external
+from disk_storage.holders import Holders, current_holders
+from disk_storage.levels import Level
+from disk_storage.measure import Measurement, free_bytes, measure, reclaimable
+from disk_storage.paths import StoragePaths, bot_homes
+from disk_storage.policy import Policy
+from disk_storage.registry import (
     BOT_CLASSES, BY_KEY, EXTERNAL_CLASSES, SHARED_CLASSES, Cleaner, Kind, StorageClass, class_paths)
-from storage.usage import EXTERNAL_OWNER, SHARED_OWNER
+from disk_storage.usage import EXTERNAL_OWNER, SHARED_OWNER
 from storage_space import NO_SPACE_ERRNOS
 
 logger = logging.getLogger(__name__)

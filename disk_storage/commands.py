@@ -5,13 +5,13 @@ import shlex
 import time
 from pathlib import Path
 
-from storage.holders import tree_bytes_written
-from storage.ledger import BOT_LIMIT_TEXT, BUDGET_TEXT, REFUSAL_TEXT
-from storage.levels import Level, next_level
-from storage.measure import free_bytes
-from storage.paths import StoragePaths, bot_name_for, existing
-from storage.policy import GB, Policy, load_policy
-from storage.usage import read_usage
+from disk_storage.holders import tree_bytes_written
+from disk_storage.ledger import BOT_LIMIT_TEXT, BUDGET_TEXT, REFUSAL_TEXT
+from disk_storage.levels import Level, next_level
+from disk_storage.measure import free_bytes
+from disk_storage.paths import StoragePaths, bot_name_for, existing
+from disk_storage.policy import GB, Policy, load_policy
+from disk_storage.usage import read_usage
 
 logger = logging.getLogger(__name__)
 

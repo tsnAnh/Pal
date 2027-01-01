@@ -705,8 +705,8 @@ include = [
   "bots.*",
   "terminal_backends",
   "terminal_backends.*",
-  "storage",
-  "storage.*",
+  "disk_storage",
+  "disk_storage.*",
 ]
 
 [tool.setuptools.package-data]

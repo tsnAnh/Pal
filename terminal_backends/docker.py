@@ -38,7 +38,7 @@ from terminal_backends.docker_mount_guard import cwd_bind_refusal, host_cwd_moun
 from terminal_backends.docker_ownership import (
     hand_back_sandbox_files, reclaim_sandbox_files, strip_sandbox_privileges)
 from terminal_backends.path_utils import sanitize_task_id_for_path
-from storage.ledger import StorageRefused, reserve
+from disk_storage.ledger import StorageRefused, reserve
 from terminal_backends.remote_common import (
     bash_argv, client_env_with, exec_group_kill_script, launch_remote_kill, load_hermes_env_vars, prepend_unset,
     record_exec_group, resolve_passthrough_env, run_capture)

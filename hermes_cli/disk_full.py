@@ -24,7 +24,7 @@ def survives_full_disk(entry):
         try:
             return entry()
         except RuntimeError as exc:
-            from storage.ledger import StorageRefused
+            from disk_storage.ledger import StorageRefused
             if not isinstance(exc, StorageRefused):
                 raise
             sys.exit(f"Error: {exc.command_line_text}")

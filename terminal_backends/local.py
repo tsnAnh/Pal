@@ -55,7 +55,7 @@ from hermes_cli.profile_env import is_global_env, is_process_home, load_env_file
 from agent.secret_scope import UnscopedSecretError
 from hermes_constants import apply_scratch_tmp_env
 from pm.lookup import one_store_lookup
-from storage.commands import WriteWatch
+from disk_storage.commands import WriteWatch
 
 
 _IS_WINDOWS = platform.system() == "Windows"

@@ -41,7 +41,7 @@ _MAX_SHAPE_DEPTH = 2
 _KNOWN_LOGGER_ROOTS = frozenset({
     "agent", "approval", "bots", "browser", "cli", "cron", "gateway", "hermes", "hermes_cli",
     "hermes_constants", "hermes_logging", "hermes_platform", "hermes_state", "model_tools", "pm",
-    "plugins", "providers", "run_agent", "speech", "storage", "terminal_backends", "toolsets", "tools", "tui_gateway", "utils",
+    "plugins", "providers", "run_agent", "speech", "disk_storage", "terminal_backends", "toolsets", "tools", "tui_gateway", "utils",
     "asyncio", "httpx", "httpcore", "openai", "anthropic", "urllib3", "websockets", "aiohttp",
     "uvicorn", "fastapi", "mcp"})
 

@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from storage.measure import free_bytes
-from storage.paths import StoragePaths, bot_name_for, existing
-from storage.policy import Policy, load_policy
+from disk_storage.measure import free_bytes
+from disk_storage.paths import StoragePaths, bot_name_for, existing
+from disk_storage.policy import Policy, load_policy
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +116,7 @@ def _locked(paths: StoragePaths) -> Iterator[None]:
 
 def _shortage(policy: Policy, paths: StoragePaths, target: Path, bot: str, needed: int,
               temporary: bool) -> Shortage | None:
-    from storage.usage import read_usage
+    from disk_storage.usage import read_usage
 
     device = os.stat(target).st_dev
     live = _live_reservations(paths)

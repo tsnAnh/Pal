@@ -9,7 +9,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from storage.paths import existing
+from disk_storage.paths import existing
 
 logger = logging.getLogger(__name__)
 

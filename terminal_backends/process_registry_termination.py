@@ -11,7 +11,7 @@ from contextvars import copy_context
 from typing import TYPE_CHECKING, List, Optional
 
 from hermes_cli._subprocess_compat import windows_hide_flags
-from storage.commands import STOPPED_TEXT, WriteWatch
+from disk_storage.commands import STOPPED_TEXT, WriteWatch
 
 if TYPE_CHECKING:
     from terminal_backends.process_registry import ProcessSession

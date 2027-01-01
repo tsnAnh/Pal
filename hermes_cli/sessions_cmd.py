@@ -19,8 +19,8 @@ from hermes_cli.sessions_cmd_browse import _relative_time, _session_browse_picke
 from persistence.core.errors import PersistenceError, PermanentStoreError, AuthorityRefusal, SessionWriteGuarded
 from persistence.housekeeping.maintenance import PruneCriteria
 from session_retention import prune_with_cleanup
-from storage.ledger import reserve
-from storage.measure import compaction_bytes
+from disk_storage.ledger import reserve
+from disk_storage.measure import compaction_bytes
 
 
 def get_hermes_home():

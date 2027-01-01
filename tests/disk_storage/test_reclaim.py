@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from storage import reclaim
-from storage.holders import Holders, current_holders
-from storage.levels import Level
-from storage.reclaim import Checkpoint
-from tests.storage.conftest import OLD, put
+from disk_storage import reclaim
+from disk_storage.holders import Holders, current_holders
+from disk_storage.levels import Level
+from disk_storage.reclaim import Checkpoint
+from tests.disk_storage.conftest import OLD, put
 
 pytestmark = pytest.mark.platforms("posix")
 
@@ -179,7 +179,7 @@ def test_an_entry_set_aside_by_a_crash_returns_when_it_is_in_use(root, reclaimer
 
 def test_two_cleaners_never_run_together(root, reclaimer):
     from pm.filesystem import lock_path
-    from storage.paths import StoragePaths
+    from disk_storage.paths import StoragePaths
 
     entry = put(root / "profiles" / "alpha" / TASKS / "old" / "a", age=OLD)
     paths = StoragePaths(root)

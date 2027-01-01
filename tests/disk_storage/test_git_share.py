@@ -6,9 +6,9 @@ import subprocess
 
 import pytest
 
-from storage.git_share import find_duplicates, normalized_remote, share
-from storage.holders import Holders
-from storage.measure import measure
+from disk_storage.git_share import find_duplicates, normalized_remote, share
+from disk_storage.holders import Holders
+from disk_storage.measure import measure
 
 pytestmark = pytest.mark.platforms("posix")
 

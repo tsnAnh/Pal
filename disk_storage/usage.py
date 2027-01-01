@@ -7,10 +7,10 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from storage.levels import Level
-from storage.measure import Measurement, measure
-from storage.paths import StoragePaths, bot_homes
-from storage.registry import (
+from disk_storage.levels import Level
+from disk_storage.measure import Measurement, measure
+from disk_storage.paths import StoragePaths, bot_homes
+from disk_storage.registry import (
     BOT_CLASSES, EXTERNAL_CLASSES, SHARED_CLASSES, UNKNOWN_KEY, Scope, StorageClass, class_paths, classes_for,
     unknown_paths)
 

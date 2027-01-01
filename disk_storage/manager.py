@@ -10,13 +10,13 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from storage.ledger import promised_bytes
-from storage.levels import EXIT_GAP, Level, next_level
-from storage.measure import free_bytes
-from storage.paths import StoragePaths
-from storage.policy import Mode, Policy, load_policy
-from storage.reclaim import Reclaimer, Result
-from storage.usage import FRESH_SECONDS, Usage, account_home_dir, read_usage, refresh, write_usage
+from disk_storage.ledger import promised_bytes
+from disk_storage.levels import EXIT_GAP, Level, next_level
+from disk_storage.measure import free_bytes
+from disk_storage.paths import StoragePaths
+from disk_storage.policy import Mode, Policy, load_policy
+from disk_storage.reclaim import Reclaimer, Result
+from disk_storage.usage import FRESH_SECONDS, Usage, account_home_dir, read_usage, refresh, write_usage
 
 logger = logging.getLogger(__name__)
 

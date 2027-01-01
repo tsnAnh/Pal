@@ -352,8 +352,8 @@ def _vacuum_after_prune(store, admin, result: dict[str, Any], now: float, *, sto
             # VACUUM rewrites every page with ~zero CPU: renew the lease here so
             # a multi-minute rewrite on a large store never outlives the clamp.
             report_startup_progress(900.0, phase="state_db_auto_vacuum")
-            from storage.ledger import reserve  # health: allow PLC0415 -- neutral modules import services at run time only
-            from storage.measure import compaction_bytes  # health: allow PLC0415 -- neutral modules import services at run time only
+            from disk_storage.ledger import reserve  # health: allow PLC0415 -- neutral modules import services at run time only
+            from disk_storage.measure import compaction_bytes  # health: allow PLC0415 -- neutral modules import services at run time only
             needed = compaction_bytes(Path(store_home) / "state.db")
             with reserve("compact chats", needed, home=Path(store_home), temporary=True):
                 admin.vacuum()

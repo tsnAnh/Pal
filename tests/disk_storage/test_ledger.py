@@ -6,13 +6,13 @@ import sys
 
 import pytest
 
-from storage import ledger
-from storage.ledger import Shortage, StorageRefused, reserve
-from storage.levels import Level, next_level
-from storage.paths import StoragePaths
-from storage.policy import GB, Mode, parse_policy
-from storage.usage import Usage, UsageRow, write_usage
-from tests.storage.conftest import policy
+from disk_storage import ledger
+from disk_storage.ledger import Shortage, StorageRefused, reserve
+from disk_storage.levels import Level, next_level
+from disk_storage.paths import StoragePaths
+from disk_storage.policy import GB, Mode, parse_policy
+from disk_storage.usage import Usage, UsageRow, write_usage
+from tests.disk_storage.conftest import policy
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_reservations_add_up_and_are_returned(root, limits):
 
 def test_a_reservation_dies_with_its_process(root, limits):
     paths = limits(11 * GB, floor_bytes=4 * GB)
-    code = ("import os, pathlib, sys; from storage.ledger import _record; from storage.paths import StoragePaths; "
+    code = ("import os, pathlib, sys; from disk_storage.ledger import _record; from disk_storage.paths import StoragePaths; "
             "root = pathlib.Path(sys.argv[1]); paths = StoragePaths(root); paths.prepare(); "
             "_record(paths, root, 'default', 'killed', 5 << 30); os._exit(9)")
     subprocess.run([sys.executable, "-c", code, str(root)], check=False, timeout=60)

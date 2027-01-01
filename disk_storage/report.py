@@ -4,14 +4,14 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from storage.ledger import promised_bytes
-from storage.levels import next_level
-from storage.manager import is_cleaning
-from storage.measure import free_bytes
-from storage.paths import StoragePaths, bot_homes
-from storage.policy import Policy, load_policy
-from storage.registry import BY_KEY, UNKNOWN_KEY, UNKNOWN_TITLE, UNKNOWN_WHY, Scope
-from storage.usage import Usage, UsageRow, read_usage
+from disk_storage.ledger import promised_bytes
+from disk_storage.levels import next_level
+from disk_storage.manager import is_cleaning
+from disk_storage.measure import free_bytes
+from disk_storage.paths import StoragePaths, bot_homes
+from disk_storage.policy import Policy, load_policy
+from disk_storage.registry import BY_KEY, UNKNOWN_KEY, UNKNOWN_TITLE, UNKNOWN_WHY, Scope
+from disk_storage.usage import Usage, UsageRow, read_usage
 
 
 def _type(row: UsageRow) -> dict[str, Any]:

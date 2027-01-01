@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-from storage.ledger import StorageRefused, reserve
+from disk_storage.ledger import StorageRefused, reserve
 
 logger = logging.getLogger(__name__)
 

@@ -19,7 +19,7 @@ from pathlib import Path
 from hermes_agent.compat.paths import current_path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PACKAGES = ("agent", "tools", "browser", "speech", "approval", "bots", "storage", "terminal_backends", "hermes_cli", "gateway", "tui_gateway", "cron", "plugins", "providers")
+PACKAGES = ("agent", "tools", "browser", "speech", "approval", "bots", "disk_storage", "terminal_backends", "hermes_cli", "gateway", "tui_gateway", "cron", "plugins", "providers")
 
 
 def _root_py_modules() -> set[str]:

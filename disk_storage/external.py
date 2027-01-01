@@ -2,18 +2,18 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
 import sys
 from pathlib import Path
 
-from storage.holders import Holders
-from storage.measure import reclaimable
-from storage.registry import StorageClass, class_paths
+from disk_storage.holders import Holders
+from disk_storage.measure import reclaimable
+from disk_storage.registry import StorageClass, class_paths
+from hermes_platform.resolver.core import LookupContext, locate_command
 
 logger = logging.getLogger(__name__)
 
 _COMMAND_SECONDS = 900
-_KNOWN_LOCATIONS = {"kiri": ".kiri/bin/kiri", "pnpm": ".local/bin/pnpm"}
+_KNOWN_FOLDERS = {"kiri": ("~/.kiri/bin",), "pnpm": ("~/.local/bin",)}
 
 
 def _unused_tools(root: Path) -> list[Path]:
@@ -63,7 +63,8 @@ def _tool(name: str) -> tuple[str | None, dict[str, str]]:
 
     env = env_for(name)
     env = pnpm_env(env) if name == "pnpm" else {**env, "UV_CACHE_DIR": str(uv_cache_path())}
-    return shutil.which(name, path=env.get("PATH")), env
+    found = locate_command(name, LookupContext(path=env.get("PATH"))).command
+    return found[0] if found else None, env
 
 
 def clean_shared(key: str, root: Path) -> None:
@@ -80,10 +81,7 @@ def clean_shared(key: str, root: Path) -> None:
 
 
 def run_official(command: tuple[str, ...]) -> str:
-    binary = shutil.which(command[0])
-    if binary is None and command[0] in _KNOWN_LOCATIONS:
-        known = Path.home() / _KNOWN_LOCATIONS[command[0]]
-        binary = str(known) if known.is_file() else None
-    if binary is None:
+    found = locate_command(command[0], known_dirs=_KNOWN_FOLDERS.get(command[0], ())).command
+    if not found:
         return "not installed"
-    return _run([binary, *command[1:]], dict(os.environ))
+    return _run([*found, *command[1:]], dict(os.environ))

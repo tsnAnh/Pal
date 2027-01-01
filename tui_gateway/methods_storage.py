@@ -35,20 +35,20 @@ def _storage_owner_only(rid, action, failure):
 
 def _storage_usage() -> dict:
     from hermes_constants import get_default_hermes_root
-    from storage.report import build_report
+    from disk_storage.report import build_report
     return build_report(get_default_hermes_root())
 
 
 def _storage_preview() -> dict:
     from hermes_constants import get_default_hermes_root
-    from storage.manager import owner_cleaner
-    from storage.report import grouped
+    from disk_storage.manager import owner_cleaner
+    from disk_storage.report import grouped
     plan = owner_cleaner(get_default_hermes_root()).plan()
     return {"bytes": plan.bytes, "items": grouped(plan.candidates)}
 
 
 def _storage_run_clean(root) -> None:
-    from storage.manager import clean
+    from disk_storage.manager import clean
     try:
         clean(root)
     except Exception:
@@ -57,7 +57,7 @@ def _storage_run_clean(root) -> None:
 
 def _storage_start_clean() -> dict:
     from hermes_constants import get_default_hermes_root
-    from storage.manager import is_cleaning
+    from disk_storage.manager import is_cleaning
     root = get_default_hermes_root()
     if is_cleaning(root):
         return {"started": False}
@@ -67,7 +67,7 @@ def _storage_start_clean() -> dict:
 
 def _storage_configure(params: dict) -> dict:
     from hermes_constants import get_default_hermes_root
-    from storage.paths import bot_homes
+    from disk_storage.paths import bot_homes
     from tui_gateway.contracts.storage import StorageConfigureParams
     wanted = StorageConfigureParams.model_validate(params)
     if wanted.bot is not None and wanted.bot not in bot_homes(get_default_hermes_root()):

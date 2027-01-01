@@ -531,7 +531,7 @@ def _do_git_install(entry: CatalogEntry) -> Path:
             _say(result.stderr.strip(), Colors.DIM)
         return result.returncode
 
-    from storage.ledger import StorageRefused, reserve
+    from disk_storage.ledger import StorageRefused, reserve
     try:
         with reserve("connected app download", _CLONE_BYTES):
             _clone_install(_git, install, dest, is_sha_ref)

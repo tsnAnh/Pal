@@ -9,9 +9,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from storage.holders import Holders, current_holders
-from storage.measure import measure
-from storage.paths import StoragePaths
+from disk_storage.holders import Holders, current_holders
+from disk_storage.measure import measure
+from disk_storage.paths import StoragePaths
 
 _SCAN_DEPTH = 7
 _SKIP = frozenset({"node_modules", ".venv", "venv", "site-packages", "Library", "installs", "tools"})
@@ -151,7 +151,7 @@ def _link_packs(store: Path, repository: Path) -> None:
 
 
 def share(root: Path, *, clones: dict[str, list[Clone]] | None = None, holders: Holders | None = None) -> list[Shared]:
-    from storage.ledger import reserve
+    from disk_storage.ledger import reserve
 
     found: list[Shared] = []
     for remote, group in (clones if clones is not None else find_duplicates(root)).items():

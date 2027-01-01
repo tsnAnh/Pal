@@ -4,12 +4,12 @@ import os
 
 import pytest
 
-from storage.levels import Level
-from storage.manager import ClockWatch, StorageManager
-from storage.paths import StoragePaths
-from storage.registry import ALL_CLASSES, Cleaner, Kind
-from storage.usage import Usage, read_usage, refresh
-from tests.storage.conftest import OLD, put
+from disk_storage.levels import Level
+from disk_storage.manager import ClockWatch, StorageManager
+from disk_storage.paths import StoragePaths
+from disk_storage.registry import ALL_CLASSES, Cleaner, Kind
+from disk_storage.usage import Usage, read_usage, refresh
+from tests.disk_storage.conftest import OLD, put
 
 pytestmark = pytest.mark.platforms("posix")
 
@@ -42,7 +42,7 @@ def test_only_rebuildable_kinds_have_a_cleaner():
 
 
 def test_report_mode_plans_and_enforce_mode_deletes(root, tmp_path, monkeypatch):
-    monkeypatch.setattr("storage.holders._held_by", lambda _process: (set(), True))
+    monkeypatch.setattr("disk_storage.holders._held_by", lambda _process: (set(), True))
     entry = put(root / "profiles" / "alpha" / "cache" / "web" / "page.md", 100_000, age=OLD)
     manager = StorageManager(root, tmp_path / "account")
     planned = manager.step()
@@ -69,7 +69,7 @@ def test_a_failed_clean_up_keeps_the_measurements(root, tmp_path, monkeypatch):
 
 
 def test_a_clock_jump_pauses_clean_up(monkeypatch):
-    from storage import manager
+    from disk_storage import manager
 
     now = [1000.0, 50.0]
     monkeypatch.setattr(manager.time, "time", lambda: now[0])

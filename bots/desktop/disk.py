@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Optional
 
 from hermes_constants import get_default_hermes_root, get_hermes_home
-from storage.levels import Level, next_level
-from storage.paths import existing
-from storage.policy import load_policy
+from disk_storage.levels import Level, next_level
+from disk_storage.paths import existing
+from disk_storage.policy import load_policy
 
 _MIB = 1024 * 1024
 _SHOWN = {Level.NORMAL: "normal", Level.LOW: "low", Level.HIGH: "low", Level.CRITICAL: "critical"}

@@ -61,7 +61,7 @@ def _floor_bytes() -> int:
 
 def _storage_floor_bytes() -> int:
     from hermes_constants import get_default_hermes_root
-    from storage.policy import load_policy
+    from disk_storage.policy import load_policy
     policy = load_policy(get_default_hermes_root())
     return policy.floor_bytes if policy.mode.refuses else 0
 
