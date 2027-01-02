@@ -46,16 +46,25 @@ jobs:
         id: sim
         run: |
           udid="$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          pads = [d for devs in json.load(sys.stdin)["devices"].values() for d in devs if d["name"].startswith("iPad Air") or d["name"].startswith("iPad Pro")]
-          pads.sort(key=lambda d: d["name"])
-          print(pads[0]["udid"])')"
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              m = re.search(r"iOS-(\d+(?:-\d+)*)", runtime)
+              return tuple(int(p) for p in m.group(1).split("-")) if m else ()
+          for runtime in sorted(devices, key=version, reverse=True):
+              pads = sorted((d for d in devices[runtime] if d.get("isAvailable") and d["name"].startswith(("iPad Pro", "iPad Air"))), key=lambda d: d["name"])
+              if version(runtime) and pads:
+                  print(runtime, file=sys.stderr)
+                  print(pads[0]["udid"])
+                  break
+          ')"
+          echo "picked $udid"
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Render
-        timeout-minutes: 12
+        timeout-minutes: 20
         env:
           TEST_RUNNER_PR_RENDER_DIR: ${{ github.workspace }}/renders
         run: >-
