@@ -130,19 +130,38 @@ struct PullRequestStatusRuleTests {
         #expect(!PullRequestLinks.appear(in: ["open /pull/12", "https://git.example.test/sample-shop/storefront/issues/12"]))
     }
 
-    @Test("a chat without pull request links never shows a loading, failed or empty card")
-    func quietChats() {
-        for phase in [PullRequestStatusPhase.idle, .loading, .failed, .loaded, .unsupported, .revoked] {
-            #expect(content(phase, linked: false) == nil)
-        }
-        #expect(content(.loading, linked: true) == .loading)
-        #expect(content(.failed, linked: true) == .failed)
-        #expect(content(.loaded, linked: true) == .empty)
-        #expect(content(.revoked, linked: false, hadRequests: true) == .revoked)
+    @Test("the card follows the newest bot message that links a pull request")
+    func anchor() {
+        let link = "see https://git.example.test/sample-shop/storefront/pull/12"
+        let rows = [
+            mention("first", link), mention("second", link), mention("asked", link, isFromBot: false), mention("later", "done"),
+        ]
+        #expect(PullRequestLinks.anchor(in: rows) == "second")
     }
 
-    private func content(_ phase: PullRequestStatusPhase, linked: Bool, hadRequests: Bool = false) -> PullRequestCardContent? {
-        PullRequestCardContent.resolve(phase: phase, board: PullRequestBoard(), hadRequests: hadRequests, chatHasLinks: { linked })
+    @Test("a chat whose bot never linked a pull request has no place for the card")
+    func noAnchor() {
+        let link = "https://git.example.test/sample-shop/storefront/pull/12"
+        #expect(PullRequestLinks.anchor(in: [mention("asked", link, isFromBot: false), mention("reply", "done")]) == nil)
+        #expect(PullRequestLinks.anchor(in: []) == nil)
+    }
+
+    @Test("each phase of the list reads as one card content")
+    func contents() {
+        #expect(content(.idle) == nil)
+        #expect(content(.unsupported) == nil)
+        #expect(content(.loading) == .loading)
+        #expect(content(.failed) == .failed)
+        #expect(content(.loaded) == .empty)
+        #expect(content(.revoked) == .revoked)
+    }
+
+    private func mention(_ rowID: String, _ text: String, isFromBot: Bool = true) -> PullRequestMention {
+        PullRequestMention(rowID: rowID, text: text, isFromBot: isFromBot)
+    }
+
+    private func content(_ phase: PullRequestStatusPhase) -> PullRequestCardContent? {
+        PullRequestCardContent.resolve(phase: phase, board: PullRequestBoard())
     }
 }
 
@@ -170,7 +189,6 @@ struct PullRequestStatusModelTests {
         await status.load()
         #expect(status.phase == .loaded)
         #expect(status.board.isEmpty)
-        #expect(!status.hadRequests)
     }
 
     @Test("a first load that fails can be retried")

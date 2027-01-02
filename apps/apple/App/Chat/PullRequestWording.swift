@@ -54,6 +54,8 @@ enum PullRequestWording {
         }
     }
 
+    static var detailTitle: String { String(localized: "Pull request", table: "PullRequestStatus") }
+
     static func state(_ details: PullRequestDetails) -> String {
         switch details.state {
         case .open: String(localized: "Open", table: table)

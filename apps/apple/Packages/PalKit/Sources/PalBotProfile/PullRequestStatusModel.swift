@@ -35,7 +35,6 @@ public final class PullRequestStatusModel {
     public private(set) var phase = PullRequestStatusPhase.idle
     public private(set) var board = PullRequestBoard()
     public private(set) var updatedAt: Date?
-    public private(set) var hadRequests = false
     public private(set) var isDoneExpanded = false
     private var isGatewayLive = false
     private var isConnected = true
@@ -109,7 +108,6 @@ public final class PullRequestStatusModel {
         case .page(let page):
             board = PullRequestBoard(page.requests)
             updatedAt = page.fetchedAt ?? updatedAt
-            hadRequests = hadRequests || !board.isEmpty
             isGatewayLive = page.isLive
             isReloadFailing = false
             phase = .loaded

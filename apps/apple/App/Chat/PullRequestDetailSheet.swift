@@ -2,16 +2,11 @@ import PalBotProfile
 import PalDesign
 import SwiftUI
 
-struct PullRequestSelection: Identifiable {
-    let id: String
-}
-
 struct PullRequestDetailSheet: View {
     let model: PullRequestStatusModel
     let url: String
 
     private var dismiss = SheetDismiss()
-    @Environment(\.hermesTheme) private var theme
 
     init(model: PullRequestStatusModel, url: String) {
         self.model = model
@@ -22,35 +17,52 @@ struct PullRequestDetailSheet: View {
         chrome.reportMasked()
     }
 
-    private var title: String { String(localized: "Pull request", table: "PullRequestStatus") }
-
     @ViewBuilder
     private var chrome: some View {
         #if os(macOS)
         SheetChrome(
-            title: title,
+            title: PullRequestWording.detailTitle,
             accessibilityIdentifier: "pullRequestDetail",
             leadingAccessibilityIdentifier: "pullRequestClose",
             onLeading: { dismiss() },
-            content: { content.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            content: { PullRequestDetailScroll(model: model, url: url).frame(maxWidth: .infinity, maxHeight: .infinity) }
         )
         #else
+        PullRequestDetailStack(model: model, url: url) { dismiss() }
+        #endif
+    }
+}
+
+#if os(iOS)
+struct PullRequestDetailStack: View {
+    let model: PullRequestStatusModel
+    let url: String
+    let close: () -> Void
+
+    @Environment(\.hermesTheme) private var theme
+
+    var body: some View {
         NavigationStack {
-            content
+            PullRequestDetailScroll(model: model, url: url)
                 .background(Color(theme.palette.sheetBackground))
-                .navigationTitle(title)
+                .navigationTitle(PullRequestWording.detailTitle)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        PalCloseButton { dismiss() }
+                        PalCloseButton(action: close)
                             .accessibilityIdentifier("pullRequestClose")
                     }
                 }
                 .toolbarTitleDisplayMode(.inline)
         }
-        #endif
     }
+}
+#endif
 
-    private var content: some View {
+struct PullRequestDetailScroll: View {
+    let model: PullRequestStatusModel
+    let url: String
+
+    var body: some View {
         ScrollView {
             PullRequestDetailContent(
                 row: model.phase == .revoked ? nil : model.board.row(url), isLive: model.isLive, updatedAt: model.updatedAt

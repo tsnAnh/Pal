@@ -50,17 +50,17 @@ final class PullRequestStatusFeed {
     }
 }
 
-struct PullRequestStatusPresentation: ViewModifier {
+struct PullRequestStatusFollowing: ViewModifier {
     let model: ChatModel
     let feed: PullRequestStatusFeed
-    @Binding var opened: PullRequestSelection?
+
+    @Environment(PullRequestInspection.self) private var inspection: PullRequestInspection?
 
     func body(content: Content) -> some View {
         let sessionID = model.snapshot?.sessionID
         content
             .task(id: sessionID) { await feed.run(sessionID: sessionID) }
-            .macSheet(item: $opened, size: .form) { selection in
-                PullRequestDetailSheet(model: feed.model, url: selection.id)
-            }
+            .onChange(of: sessionID) { inspection?.close(for: feed.model) }
+            .onDisappear { inspection?.close(for: feed.model) }
     }
 }

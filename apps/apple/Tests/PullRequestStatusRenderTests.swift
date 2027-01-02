@@ -56,7 +56,8 @@ struct PullRequestStatusRenderTests {
         model.toggleDone()
         let card = PullRequestStatusCard(
             state: PullRequestCardState(
-                content: .requests(model.board), isLive: model.isLive, updatedAt: model.updatedAt, isDoneExpanded: model.isDoneExpanded
+                content: .requests(model.board), isLive: model.isLive, updatedAt: model.updatedAt, isDoneExpanded: model.isDoneExpanded,
+                selectedURL: model.board.rows.first?.id
             ),
             actions: PullRequestCardActions(open: { _ in }, toggleDone: {}, retry: {})
         )

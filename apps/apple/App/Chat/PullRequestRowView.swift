@@ -67,6 +67,7 @@ struct PullRequestSymbol: View {
 
 struct PullRequestRowView: View {
     let row: PullRequestRow
+    let isSelected: Bool
     let open: () -> Void
 
     @Environment(\.hermesTheme) private var theme
@@ -86,9 +87,11 @@ struct PullRequestRowView: View {
             .padding(.horizontal, PullRequestLayout.rowInset)
             .padding(.vertical, 12)
             .frame(minHeight: PalMetrics.rowMinimumHeight)
+            .background(isSelected ? PalTokens.selected : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("pullRequestRow-\(row.request.details?.number ?? 0)")
     }
 

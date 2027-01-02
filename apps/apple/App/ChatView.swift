@@ -49,6 +49,7 @@ struct ChatView: View {
             }
             .slashMenuOverlay()
             .reportFixedOverlay()
+            .pullRequestPresentation()
             .iOSOnly { chat in
                 chat
                     .palPrincipalToolbarItem { ChatTitleButton(model: model, router: router) }

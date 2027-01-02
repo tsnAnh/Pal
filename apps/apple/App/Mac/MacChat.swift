@@ -13,11 +13,15 @@ struct MacChatHeader: View {
     @Environment(MacShell.self) private var shell
     @Environment(ShortcutStore.self) private var shortcuts
     @Environment(\.macWindowControlsInset) private var leadingInset
+    @Environment(PullRequestInspection.self) private var pullRequests: PullRequestInspection?
     @State private var optionsFrame = CGRect.zero
 
     var body: some View {
         HStack(spacing: 12) {
-            Button { shell.showDetails() } label: {
+            Button {
+                pullRequests?.close()
+                shell.showDetails()
+            } label: {
                 HStack(spacing: 8) {
                     BotAvatarView(spec: bot.spec, size: 20 * 1.15, mood: mood)
                         .frame(width: 20, height: 20)

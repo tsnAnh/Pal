@@ -200,6 +200,7 @@ struct MacShellView<Destination: View>: View {
     @ViewBuilder let destination: (AppRoute) -> Destination
 
     @Environment(MacShell.self) private var shell
+    @State private var pullRequests = PullRequestInspection(isSideBySide: true)
 
     var body: some View {
         PalPerf.interval("shell.body") { shellContent }
@@ -221,8 +222,7 @@ struct MacShellView<Destination: View>: View {
                 }
             detail(reservesWindowControls: allocation.sidebar != .docked && !router.isFullWindow && !showsChatToolbar)
             if allocation.detailsPlacement == .docked, let inspected {
-                MacInspector(botName: inspected, roster: roster, router: router, bots: bots)
-                    .id(inspected)
+                MacDetailsContent(botName: inspected, roster: roster, router: router, bots: bots)
                     .frame(maxWidth: .infinity)
                     .clipped()
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -244,8 +244,7 @@ struct MacShellView<Destination: View>: View {
         .overlay(alignment: .topTrailing) {
             if allocation.detailsPlacement == .overlay, let inspected {
                 MacFloatingPanel(edge: .trailing, width: allocation.details.width, identifier: "detailsOverlay") {
-                    MacInspector(botName: inspected, roster: roster, router: router, bots: bots)
-                        .id(inspected)
+                    MacDetailsContent(botName: inspected, roster: roster, router: router, bots: bots)
                 }
             }
         }
@@ -267,6 +266,11 @@ struct MacShellView<Destination: View>: View {
             guard let name, roster.bot(named: name) != nil else { return }
             roster.rememberOpened(bot: name)
         }
+        .onChange(of: pullRequests.openings) { shell.showDetails() }
+        .onChange(of: shell.showsDetails) { _, shows in
+            if !shows { pullRequests.close() }
+        }
+        .environment(pullRequests)
     }
 
     private func openLaunchConversationIfNeeded() {

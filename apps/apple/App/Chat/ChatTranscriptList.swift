@@ -14,7 +14,7 @@ struct ChatTranscriptList: View {
     @State private var connectionIsSlow = false
     @LazyState private var desk: ChatDeskFeed
     @LazyState private var pullRequests: PullRequestStatusFeed
-    @State private var openedPullRequest: PullRequestSelection?
+    @Environment(PullRequestInspection.self) private var inspection: PullRequestInspection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: ChatModel, scroll: ChatListControl, teach: TeachModel, router: AppRouter) {
@@ -31,12 +31,14 @@ struct ChatTranscriptList: View {
         let _ = ChatOpenMetrics.listBody() // swiftlint:disable:this redundant_discardable_let
         ChatTranscriptEntries(
             model: model, scroll: scroll, router: router, desk: desk.desk, pullRequests: pullRequests.model,
-            openPullRequest: { openedPullRequest = PullRequestSelection(id: $0) }, connectionIsSlow: connectionIsSlow
+            selectedPullRequest: inspection?.highlightedURL(for: pullRequests.model),
+            openPullRequest: { inspection?.open(PullRequestSelection(botName: model.bot.name, model: pullRequests.model, url: $0)) },
+            connectionIsSlow: connectionIsSlow
         )
             .reportMasked(.transcript)
             .task(id: model.bot.name) { await desk.run() }
             .task(id: model.bot.name) { await model.offerFeed.run() }
-            .modifier(PullRequestStatusPresentation(model: model, feed: pullRequests, opened: $openedPullRequest))
+            .modifier(PullRequestStatusFollowing(model: model, feed: pullRequests))
             .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
             .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
             .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
@@ -83,6 +85,7 @@ private struct ChatTranscriptEntries: View {
     let router: AppRouter
     let desk: ChatDeskModel
     let pullRequests: PullRequestStatusModel
+    let selectedPullRequest: String?
     let openPullRequest: (String) -> Void
     let connectionIsSlow: Bool
 
@@ -102,40 +105,30 @@ private struct ChatTranscriptEntries: View {
             showsWorkingRow: model.isRunning && !model.hasPendingPrompt, workingStatus: model.workingStatus, ink: ink, avatar: model.bot.spec
         )
         let older = OlderHistoryCell(state: model.olderHistory, ink: ink) { model.wantOlder() }
-        let status = pullRequestState
-        let history = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs
-        let trailing = (status == nil ? [] : [PullRequestCell.id]) + [ChatListFooter.id]
-        let ids = history + trailing + cards.map { ChatDeskCell.id(for: $0) }
+        let status = PullRequestPlacement(status: pullRequests, rows: rows, selectedURL: selectedPullRequest)
+        var history = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs
+        if let status { history.insert(PullRequestCell.id, at: lead + status.rowsAbove) }
+        let ids = history + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
         let actions = pullRequestActions
         ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id], messageIDs: model.rowIDs) { index in
             if index < lead { return ChatListEntry(id: OlderHistoryCell.id, older) }
-            let rowIndex = index - lead
+            var rowIndex = index - lead
+            if let status {
+                if rowIndex == status.rowsAbove {
+                    return ChatListEntry(id: PullRequestCell.id, PullRequestCell(state: status.state, actions: actions))
+                }
+                if rowIndex > status.rowsAbove { rowIndex -= 1 }
+            }
             if rowIndex < rows.count {
                 let row = rows[rowIndex]
                 return ChatListEntry(id: row.id, ChatRowCell(row: rowView(row, source: source)))
             }
-            if let status, rowIndex == rows.count {
-                return ChatListEntry(id: PullRequestCell.id, PullRequestCell(state: status, actions: actions))
-            }
-            let footerIndex = rows.count + (status == nil ? 0 : 1)
-            if rowIndex == footerIndex { return ChatListEntry(id: ChatListFooter.id, footer) }
-            let card = cards[rowIndex - footerIndex - 1]
+            if rowIndex == rows.count { return ChatListEntry(id: ChatListFooter.id, footer) }
+            let card = cards[rowIndex - rows.count - 1]
             return ChatListEntry(id: ChatDeskCell.id(for: card), ChatDeskCell(card: card, botName: model.bot.displayName) { choice in
                 Task { await desk.decide(card.id, choice) }
             })
         }, extraBottomInset: ChatMetrics.composerClearance)
-    }
-
-    private var pullRequestState: PullRequestCardState? {
-        let content = PullRequestCardContent.resolve(
-            phase: pullRequests.phase, board: pullRequests.board, hadRequests: pullRequests.hadRequests,
-            chatHasLinks: { PullRequestLinks.appear(in: model.timelineItems.lazy.compactMap(\.messageText)) }
-        )
-        return content.map {
-            PullRequestCardState(
-                content: $0, isLive: pullRequests.isLive, updatedAt: pullRequests.updatedAt, isDoneExpanded: pullRequests.isDoneExpanded
-            )
-        }
     }
 
     private var pullRequestActions: PullRequestCardActions {
@@ -181,31 +174,6 @@ private struct OlderHistoryCell: View, Equatable {
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.state == rhs.state && lhs.ink == rhs.ink }
-}
-
-private struct PullRequestCell: View, Equatable {
-    static let id = "chat.list.pullRequests"
-
-    let state: PullRequestCardState
-    let actions: PullRequestCardActions
-
-    var body: some View {
-        PullRequestStatusCard(state: state, actions: actions)
-            .padding(.top, ChatMetrics.senderSwitchGap)
-            .chatColumn()
-    }
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.state == rhs.state }
-}
-
-private extension TranscriptItem {
-    var messageText: String? {
-        switch content {
-        case .user(let text, _): text
-        case .assistant(let text, _, _): text
-        default: nil
-        }
-    }
 }
 
 private struct ChatDeskCell: View, Equatable {

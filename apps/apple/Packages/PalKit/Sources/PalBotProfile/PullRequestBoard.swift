@@ -128,7 +128,23 @@ public struct PullRequestBoard: Sendable, Equatable {
     }
 }
 
+public struct PullRequestMention: Sendable, Equatable {
+    public let rowID: String
+    public let text: String
+    public let isFromBot: Bool
+
+    public init(rowID: String, text: String, isFromBot: Bool) {
+        self.rowID = rowID
+        self.text = text
+        self.isFromBot = isFromBot
+    }
+}
+
 public enum PullRequestLinks {
+    public static func anchor(in messages: some BidirectionalCollection<PullRequestMention>) -> String? {
+        messages.reversed().first(where: { $0.isFromBot && appear(in: CollectionOfOne($0.text)) })?.rowID
+    }
+
     public static func appear(in texts: some Sequence<String>) -> Bool {
         texts.contains { text in
             text.contains("/pull/") && text.range(of: #"https://[^\s/]+/[^\s/]+/[^\s/]+/pull/[0-9]+"#, options: .regularExpression) != nil
@@ -143,16 +159,13 @@ public enum PullRequestCardContent: Sendable, Equatable {
     case revoked
     case requests(PullRequestBoard)
 
-    public static func resolve(
-        phase: PullRequestStatusPhase, board: PullRequestBoard, hadRequests: Bool, chatHasLinks: () -> Bool
-    ) -> PullRequestCardContent? {
+    public static func resolve(phase: PullRequestStatusPhase, board: PullRequestBoard) -> PullRequestCardContent? {
         switch phase {
         case .idle, .unsupported: nil
-        case .loading: chatHasLinks() ? .loading : nil
-        case .failed: chatHasLinks() ? .failed : nil
-        case .revoked: hadRequests || chatHasLinks() ? .revoked : nil
-        case .loaded where !board.isEmpty: .requests(board)
-        case .loaded: chatHasLinks() ? .empty : nil
+        case .loading: .loading
+        case .failed: .failed
+        case .revoked: .revoked
+        case .loaded: board.isEmpty ? .empty : .requests(board)
         }
     }
 }

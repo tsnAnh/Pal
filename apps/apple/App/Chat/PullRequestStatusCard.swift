@@ -7,6 +7,7 @@ struct PullRequestCardState: Equatable {
     let isLive: Bool
     let updatedAt: Date?
     let isDoneExpanded: Bool
+    let selectedURL: String?
 }
 
 struct PullRequestCardActions {
@@ -60,15 +61,16 @@ struct PullRequestStatusCard: View {
     private func requests(_ board: PullRequestBoard) -> some View {
         if board.rows.count == 1, let only = board.rows.first {
             VStack(alignment: .leading, spacing: 0) {
-                PullRequestRowView(row: only) { actions.open(only.id) }
+                PullRequestRowView(row: only, isSelected: only.id == state.selectedURL) { actions.open(only.id) }
                 if !state.isLive { staleNotice.padding(PullRequestLayout.rowInset) }
             }
             .background(PalTokens.agentBubble, in: RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: ChatMetrics.bubbleRadius, style: .continuous))
             .padding(.horizontal, ChatMetrics.edgeMargin)
         } else {
             bubble { Text(PullRequestWording.intro(needsYou: board.needsYouCount)).hermesText(.chatBody) }
             if !state.isLive { bubble { staleNotice } }
-            PullRequestGroupedList(board: board, isDoneExpanded: state.isDoneExpanded, actions: actions)
+            PullRequestGroupedList(board: board, isDoneExpanded: state.isDoneExpanded, selectedURL: state.selectedURL, actions: actions)
                 .padding(.horizontal, ChatMetrics.edgeMargin - PalMetrics.screenMargin)
         }
     }
@@ -111,6 +113,7 @@ struct PullRequestStatusCard: View {
 struct PullRequestGroupedList: View {
     let board: PullRequestBoard
     let isDoneExpanded: Bool
+    let selectedURL: String?
     let actions: PullRequestCardActions
 
     @Environment(\.hermesTheme) private var theme
@@ -141,7 +144,7 @@ struct PullRequestGroupedList: View {
                         PalHairline(color: Color(theme.palette.separator))
                             .padding(.leading, PullRequestLayout.textInset)
                     }
-                    PullRequestRowView(row: row) { actions.open(row.id) }
+                    PullRequestRowView(row: row, isSelected: row.id == selectedURL) { actions.open(row.id) }
                 }
             }
         }
