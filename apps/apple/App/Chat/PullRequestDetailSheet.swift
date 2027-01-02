@@ -80,7 +80,7 @@ struct PullRequestDetailPane: View {
             PullRequestDetailScroll(model: model, url: url)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(theme.palette.sheetBackground))
+        .background { Color(theme.palette.sheetBackground).ignoresSafeArea() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pullRequestDetail")
     }

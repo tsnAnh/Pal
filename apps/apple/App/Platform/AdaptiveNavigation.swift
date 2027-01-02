@@ -49,6 +49,7 @@ struct AdaptiveNavigation<Route: Hashable, Sidebar: View, Destination: View, Pla
             NavigationStack(path: $path) {
                 sidebar.navigationDestination(for: Route.self, destination: destination)
             }
+            .pullRequestPresentation()
         }
     }
 
@@ -68,6 +69,7 @@ struct AdaptiveNavigation<Route: Hashable, Sidebar: View, Destination: View, Pla
                     destination(route)
                 }
             }
+            .pullRequestPresentation()
         }
         .navigationSplitViewStyle(.balanced)
         .environment(\.usesSplitNavigation, true)

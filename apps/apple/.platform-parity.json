@@ -32,7 +32,7 @@
       "file": "App/Chat/PullRequestDetailSheet.swift",
       "type": "PullRequestDetailStack",
       "kind": "chrome",
-      "why": "the iPhone sheet closes the detail from a navigation toolbar, and the iPad inspector sits inside the chat's navigation stack so it draws its own title row instead of nesting a second stack; Mac shows SheetChrome or the docked details pane; the detail content is shared",
+      "why": "the iPhone sheet closes the detail from a navigation toolbar, and the iPad inspector is a full-height column beside the detail navigation stack that draws its own title row; Mac shows SheetChrome or the docked details pane; the detail content is shared",
       "count": 1
     },
     {
