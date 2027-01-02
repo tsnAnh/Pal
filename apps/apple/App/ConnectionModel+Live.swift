@@ -5,16 +5,27 @@ import PalClient
 import PalREST
 import PalTransport
 
+struct LaunchStores {
+    let credentials: any CredentialStore
+    let deviceID: any DeviceIDStore
+}
+
 extension ConnectionModel {
-    static func live() -> ConnectionModel {
+    static func live(
+        isTestHost: Bool = TestHostMode.isActive,
+        keychain: () -> LaunchStores = { ConnectionModel.keychainStores() }
+    ) -> ConnectionModel {
         let diagnostics = Diagnostics.osLog()
-        let store = Self.credentialStore()
+        let stores = isTestHost
+            ? LaunchStores(credentials: InMemoryCredentialStore(), deviceID: InMemoryDeviceIDStore())
+            : keychain()
+        let store = stores.credentials
         if ProcessInfo.processInfo.arguments.contains("-hermes-reset-credentials") {
             try? store.clear()
         }
         let transport = URLSessionHTTPTransport()
         let identity = DeviceIdentity.resolve(
-            store: KeychainDeviceIDStore(service: KeychainNamespace.qualified("\(keychainService).device")),
+            store: stores.deviceID,
             formFactor: DeviceInfo.formFactor,
             appVersion: DeviceIdentity.appVersion(of: .main),
             model: DeviceInfo.hardwareIdentifier,
@@ -46,12 +57,19 @@ extension ConnectionModel {
 
     private static let keychainService = Bundle.main.bundleIdentifier ?? "dev.tsnanh.pal"
 
+    static func keychainStores() -> LaunchStores {
+        LaunchStores(
+            credentials: credentialStore(),
+            deviceID: KeychainDeviceIDStore(service: KeychainNamespace.qualified("\(keychainService).device"))
+        )
+    }
+
     static func credentialStore() -> KeychainCredentialStore {
         KeychainCredentialStore(service: KeychainNamespace.qualified("\(keychainService).credentials"))
     }
 
     private static func keychainSession(
-        store: KeychainCredentialStore,
+        store: any CredentialStore,
         transport: any HTTPTransport,
         diagnostics: Diagnostics,
         deviceID: String

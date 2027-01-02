@@ -1,6 +1,18 @@
 import Foundation
 import PalClient
 
+enum TestHostMode {
+    static let isActive: Bool = {
+        #if os(macOS)
+        let environment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil
+            && environment["XCTestBundlePath"].map { URL(filePath: $0).lastPathComponent == "PalTests.xctest" } == true
+        #else
+        return false
+        #endif
+    }()
+}
+
 #if os(iOS)
 import UIKit
 
@@ -43,14 +55,6 @@ enum PlatformApplication {
     static func followActivity(of presence: ReachPresence) {
         activity.follow(presence)
     }
-}
-
-enum TestHostMode {
-    static let isActive: Bool = {
-        let environment = ProcessInfo.processInfo.environment
-        return environment["XCTestConfigurationFilePath"] != nil
-            && environment["XCTestBundlePath"].map { URL(filePath: $0).lastPathComponent == "PalTests.xctest" } == true
-    }()
 }
 
 @MainActor
