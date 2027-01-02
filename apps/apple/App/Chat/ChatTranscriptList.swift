@@ -106,8 +106,7 @@ private struct ChatTranscriptEntries: View {
         )
         let older = OlderHistoryCell(state: model.olderHistory, ink: ink) { model.wantOlder() }
         let status = PullRequestPlacement(status: pullRequests, rows: rows, selectedURL: selectedPullRequest)
-        var history = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs
-        if let status { history.insert(PullRequestCell.id, at: lead + status.rowsAbove) }
+        let history = PullRequestPlacement.placing(status, in: (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs, lead: lead)
         let ids = history + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
         let actions = pullRequestActions
         ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id], messageIDs: model.rowIDs) { index in
