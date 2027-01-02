@@ -172,8 +172,10 @@ private struct RoutineRow: View {
     let open: () -> Void
 
     @Environment(\.hermesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let roomy = typeSize.isAccessibilitySize
         HStack(spacing: 12) {
             Button(action: open) {
                 HStack(spacing: 12) {
@@ -181,16 +183,18 @@ private struct RoutineRow: View {
                         Text(routine.title)
                             .hermesText(.rowTitle)
                             .foregroundStyle(Color(theme.palette.textPrimary))
-                            .lineLimit(2)
+                            .lineLimit(roomy ? nil : 2)
                         Text(routine.caption())
                             .hermesText(.rowSubtitle)
                             .foregroundStyle(Color(theme.palette.textSecondary))
-                            .lineLimit(2)
+                            .lineLimit(roomy ? nil : 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    PalIcon("chevron.right", ink: .tertiary)
-                        .font(.subheadline)
-                        .accessibilityHidden(true)
+                    if !roomy {
+                        PalIcon("chevron.right", ink: .tertiary)
+                            .font(.subheadline)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .contentShape(Rectangle())
             }

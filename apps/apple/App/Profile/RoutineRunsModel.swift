@@ -232,7 +232,7 @@ enum RoutineRunWording {
     }
 
     static func stale(since date: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.formatted(.dateTime.hour().minute())
         return String(localized: "Disconnected. Showing data from \(time), it may be out of date.", table: "RoutineRuns")
     }
 }
