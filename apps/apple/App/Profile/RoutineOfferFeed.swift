@@ -35,6 +35,7 @@ final class RoutineOfferFeed {
                     switch signal {
                     case .connected: continuation.yield(.connected)
                     case .payload(let payload): continuation.yield(.changed(payload))
+                    case .disconnected: break
                     }
                 }
                 continuation.finish()

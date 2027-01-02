@@ -29,6 +29,13 @@
       "count": 2
     },
     {
+      "file": "App/Chat/PullRequestDetailSheet.swift",
+      "type": "PullRequestDetailSheet",
+      "kind": "chrome",
+      "why": "Mac shows SheetChrome, iPhone a navigation stack with a close toolbar item; the content is shared",
+      "count": 1
+    },
+    {
       "file": "App/Chat/HTMLViewer/HTMLViewerBody.swift",
       "type": "HTMLViewerBar",
       "kind": "hardware",

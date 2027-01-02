@@ -34,6 +34,7 @@ from . import (
     library,
     machine,
     model_providers,
+    pr_status,
     profile_templates,
     profiles_vault_complete_foreign_subagents,
     projects,

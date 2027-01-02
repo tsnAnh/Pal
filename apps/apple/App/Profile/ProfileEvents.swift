@@ -6,6 +6,7 @@ enum ProfileEvents {
     enum Signal<Payload: Sendable>: Sendable {
         case connected
         case payload(Payload)
+        case disconnected
     }
 
     private static let retryDelay = Duration.seconds(3)
@@ -24,6 +25,7 @@ enum ProfileEvents {
                         }
                         await gateway.close()
                     }
+                    continuation.yield(.disconnected)
                     try? await Task.sleep(for: retryDelay)
                 }
                 continuation.finish()
