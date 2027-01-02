@@ -157,7 +157,7 @@ struct PullRequestStatusRuleTests {
     }
 
     private func mention(_ rowID: String, _ text: String, isFromBot: Bool = true) -> PullRequestMention {
-        PullRequestMention(rowID: rowID, text: text, isFromBot: isFromBot)
+        PullRequestMention(rowID: rowID, isFromBot: isFromBot, linksPullRequest: PullRequestLinks.appear(in: [text]))
     }
 
     private func content(_ phase: PullRequestStatusPhase) -> PullRequestCardContent? {

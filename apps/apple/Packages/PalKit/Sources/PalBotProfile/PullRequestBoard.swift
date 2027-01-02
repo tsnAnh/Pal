@@ -130,19 +130,19 @@ public struct PullRequestBoard: Sendable, Equatable {
 
 public struct PullRequestMention: Sendable, Equatable {
     public let rowID: String
-    public let text: String
     public let isFromBot: Bool
+    public let linksPullRequest: Bool
 
-    public init(rowID: String, text: String, isFromBot: Bool) {
+    public init(rowID: String, isFromBot: Bool, linksPullRequest: Bool) {
         self.rowID = rowID
-        self.text = text
         self.isFromBot = isFromBot
+        self.linksPullRequest = linksPullRequest
     }
 }
 
 public enum PullRequestLinks {
     public static func anchor(in messages: some BidirectionalCollection<PullRequestMention>) -> String? {
-        messages.reversed().first(where: { $0.isFromBot && appear(in: CollectionOfOne($0.text)) })?.rowID
+        messages.reversed().first(where: { $0.isFromBot && $0.linksPullRequest })?.rowID
     }
 
     public static func appear(in texts: some Sequence<String>) -> Bool {

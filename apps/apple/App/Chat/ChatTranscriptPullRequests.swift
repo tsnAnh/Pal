@@ -8,9 +8,9 @@ struct PullRequestPlacement {
 
     @MainActor
     init?(status: PullRequestStatusModel, rows: [ChatRow], selectedURL: String?) {
-        guard let content = PullRequestCardContent.resolve(phase: status.phase, board: status.board),
-              let anchor = PullRequestLinks.anchor(in: rows.lazy.map { $0.pullRequestMention }),
-              let index = rows.lastIndex(where: { $0.id == anchor })
+        guard let anchor = PullRequestLinks.anchor(in: rows.lazy.map { $0.pullRequestMention }),
+              let index = rows.lastIndex(where: { $0.id == anchor }),
+              let content = PullRequestCardContent.resolve(phase: status.phase, board: status.board)
         else { return nil }
         state = PullRequestCardState(
             content: content, isLive: status.isLive, updatedAt: status.updatedAt, isDoneExpanded: status.isDoneExpanded,
@@ -45,8 +45,8 @@ struct PullRequestCell: View, Equatable {
 private extension ChatRow {
     var pullRequestMention: PullRequestMention {
         if case .assistant(let parsed) = kind {
-            return PullRequestMention(rowID: id, text: parsed.source, isFromBot: true)
+            return PullRequestMention(rowID: id, isFromBot: true, linksPullRequest: parsed.linksPullRequest)
         }
-        return PullRequestMention(rowID: id, text: "", isFromBot: false)
+        return PullRequestMention(rowID: id, isFromBot: false, linksPullRequest: false)
     }
 }
