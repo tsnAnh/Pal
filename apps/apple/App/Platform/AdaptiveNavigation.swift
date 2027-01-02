@@ -69,9 +69,9 @@ struct AdaptiveNavigation<Route: Hashable, Sidebar: View, Destination: View, Pla
                     destination(route)
                 }
             }
-            .pullRequestPresentation()
         }
         .navigationSplitViewStyle(.balanced)
+        .pullRequestPresentation()
         .environment(\.usesSplitNavigation, true)
     }
 
