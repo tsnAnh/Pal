@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from cron import executions, jobs
+from cron.delivery_queue import queue_path
 from cron.run_history import HISTORY_LIMIT, REASON_MAX_CHARS, RunNotFound, list_job_runs, read_run_output
 
 
@@ -27,16 +28,18 @@ def _dead_pid() -> int:
     return child.pid
 
 
-def add_run(job_id, minutes_ago, state="completed", error=None, output=None, seconds=30, live=False):
+def add_run(job_id, minutes_ago, state="completed", error=None, output=None, seconds=30, live=False,
+            delivery_outcome=None, scheduled=None):
     claimed = datetime.now().astimezone() - timedelta(minutes=minutes_ago)
     finished = claimed + timedelta(seconds=seconds)
-    record = executions.create_execution(job_id, source="test")
+    record = executions.create_execution(job_id, source="test", scheduled_instant=scheduled)
     terminal = state not in ("claimed", "running")
     with executions._transaction() as conn:
         conn.execute(
-            "UPDATE executions SET claimed_at=?, started_at=?, finished_at=?, status=?, error=? WHERE id=?",
+            "UPDATE executions SET claimed_at=?, started_at=?, finished_at=?, status=?, error=?, "
+            "delivery_outcome=? WHERE id=?",
             (claimed.isoformat(), claimed.isoformat(), finished.isoformat() if terminal else None, state, error,
-             record["id"]))
+             delivery_outcome, record["id"]))
         if not live and not terminal:
             conn.execute("UPDATE executions SET process_id='gone', pid=?, process_started_at=NULL WHERE id=?",
                          (_dead_pid(), record["id"]))
@@ -121,3 +124,36 @@ def test_history_never_exposes_a_filesystem_path(job, tmp_path):
     payload = json.dumps(list_job_runs(job["id"]))
     assert str(tmp_path) not in payload
     assert ".md" not in payload
+
+
+def test_a_scheduled_run_reports_its_slot_and_a_manual_run_reports_none(job):
+    slot = (datetime.now().astimezone() - timedelta(hours=2)).replace(second=0, microsecond=0)
+    scheduled = add_run(job["id"], 20, scheduled=slot.isoformat())
+    manual = add_run(job["id"], 10)
+    by_id = {run["run_id"]: run for run in list_job_runs(job["id"])}
+    assert datetime.fromisoformat(by_id[scheduled]["scheduled_at"]) == slot
+    assert by_id[manual]["scheduled_at"] is None
+
+
+def test_delivery_is_reported_for_succeeded_runs_only(job):
+    expected = {
+        "delivered": "sent",
+        "suppressed": "silent",
+        "suppressed_acked": "silent",
+        "failed": "not_sent",
+        "not_configured": "not_sent",
+        "queued": "unconfirmed",
+        None: "unconfirmed",
+    }
+    ids = {outcome: add_run(job["id"], age, delivery_outcome=outcome) for age, outcome in enumerate(expected, 1)}
+    failed = add_run(job["id"], 30, "failed", error="boom", delivery_outcome="delivered")
+    by_id = {run["run_id"]: run for run in list_job_runs(job["id"])}
+    assert {outcome: by_id[run_id]["delivery"] for outcome, run_id in ids.items()} == expected
+    assert by_id[failed]["delivery"] is None
+
+
+def test_a_failed_send_is_unconfirmed_when_the_delivery_queue_cannot_be_read(job):
+    add_run(job["id"], 10, delivery_outcome="failed")
+    queue_path().parent.mkdir(parents=True, exist_ok=True)
+    queue_path().write_bytes(b"not a database")
+    assert list_job_runs(job["id"])[0]["delivery"] == "unconfirmed"

@@ -37,6 +37,7 @@ async def test_the_authority_serves_exactly_the_declared_bridge(bots):
     ('account.subscriptions', {}, {'subscriptions'}),
     ('cron.manage', {}, {'success'}),
     ('cron.manage', {'action': 'history'}, {'success'}),
+    ('cron.manage', {'action': 'history_output'}, {'success'}),
 ])
 async def test_a_read_grant_gets_the_sidecar_answer_for_every_read_verb(bots, method, params, keys):
     response = await call(bots.connect(capabilities=READ), method, params)

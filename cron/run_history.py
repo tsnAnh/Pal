@@ -23,6 +23,14 @@ STATUS_CANCELLED = "cancelled"
 _INTERRUPTED_REASON = "The run stopped before it finished."
 _NO_REASON = "The run did not complete."
 
+_DELIVERY_BY_OUTCOME = {
+    "delivered": "sent",
+    "suppressed": "silent",
+    "suppressed_acked": "silent",
+    "failed": "not_sent",
+    "not_configured": "not_sent",
+}
+
 
 class RunNotFound(LookupError):
     pass
@@ -119,7 +127,7 @@ def _iso(epoch: Optional[float]) -> Optional[str]:
     return datetime.fromtimestamp(epoch).astimezone().isoformat() if epoch is not None else None
 
 
-def _run_record(row: dict[str, Any], job_id: str, has_output: bool) -> dict[str, Any]:
+def _run_record(row: dict[str, Any], job_id: str, has_output: bool, outcome: Optional[str]) -> dict[str, Any]:
     status, reason = _public_status(row, job_id)
     started = _epoch(row.get("started_at")) or _epoch(row.get("claimed_at"))
     finished = _epoch(row.get("finished_at"))
@@ -132,6 +140,8 @@ def _run_record(row: dict[str, Any], job_id: str, has_output: bool) -> dict[str,
         "finished_at": _iso(finished),
         "duration_seconds": duration,
         "has_output": has_output,
+        "scheduled_at": _iso(_epoch(row.get("scheduled_instant"))),
+        "delivery": _DELIVERY_BY_OUTCOME.get(outcome, "unconfirmed") if status == STATUS_SUCCEEDED else None,
     }
 
 
@@ -144,14 +154,19 @@ def _attempts(job_id: str) -> list[dict[str, Any]]:
 
 def list_job_runs(job_id: str, limit: int = HISTORY_LIMIT) -> list[dict[str, Any]]:
     """The job's most recent attempts, newest first, bounded to ``HISTORY_LIMIT``. Statuses are
-    running / succeeded / failed (with a short reason) / cancelled; no filesystem path is exposed."""
+    running / succeeded / failed (with a short reason) / cancelled; no filesystem path is exposed.
+    ``delivery`` is sent / silent / not_sent / unconfirmed on succeeded runs, else None."""
+    from cron.delivery_outcome import reported_outcomes
+
     try:
         bound = max(1, min(int(limit), HISTORY_LIMIT))
     except (TypeError, ValueError):
         bound = HISTORY_LIMIT
     rows = _attempts(job_id)
     paired = _pair_outputs(rows, _output_docs(job_id))
-    return [_run_record(row, job_id, row["id"] in paired) for row in rows[:bound]]
+    page = rows[:bound]
+    outcomes = reported_outcomes(page)
+    return [_run_record(row, job_id, row["id"] in paired, outcomes[row["id"]]) for row in page]
 
 
 def read_run_output(job_id: str, run_id: str, max_chars: int = OUTPUT_MAX_CHARS) -> dict[str, Any]:
