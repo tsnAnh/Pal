@@ -56,6 +56,35 @@ struct PullRequestDetailStack: View {
         }
     }
 }
+
+struct PullRequestDetailPane: View {
+    let model: PullRequestStatusModel
+    let url: String
+    let close: () -> Void
+
+    @Environment(\.hermesTheme) private var theme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(PullRequestWording.detailTitle)
+                    .font(.headline)
+                    .foregroundStyle(Color(theme.palette.textPrimary))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                SheetGlassButton(accessibilityIdentifier: "pullRequestClose", action: close)
+            }
+            .padding(.horizontal, PalMetrics.screenMargin)
+            .padding(.vertical, 8)
+            PullRequestDetailScroll(model: model, url: url)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(theme.palette.sheetBackground))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pullRequestDetail")
+    }
+}
 #endif
 
 struct PullRequestDetailScroll: View {
