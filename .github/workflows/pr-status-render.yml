@@ -1,0 +1,79 @@
+name: pr-status-render
+
+on:
+  push:
+    branches: [t3/pr-status-render]
+
+jobs:
+  render:
+    name: render (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ipad
+            build: generic/platform=iOS Simulator
+          - name: mac
+            build: generic/platform=macOS
+    defaults:
+      run:
+        working-directory: apps/apple
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+
+      - name: Select Xcode 27
+        working-directory: .
+        run: |
+          xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Generate the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+
+      - name: Build for testing
+        run: >-
+          xcodebuild build-for-testing -project Pal.xcodeproj -scheme Pal
+          -derivedDataPath build/DerivedData -destination '${{ matrix.build }}'
+          -skipPackagePluginValidation -skipMacroValidation
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf
+
+      - name: Boot one iPad simulator
+        if: matrix.name == 'ipad'
+        id: sim
+        run: |
+          udid="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          pads = [d for devs in json.load(sys.stdin)["devices"].values() for d in devs if d["name"].startswith("iPad Air") or d["name"].startswith("iPad Pro")]
+          pads.sort(key=lambda d: d["name"])
+          print(pads[0]["udid"])')"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Render
+        env:
+          TEST_RUNNER_PR_RENDER_DIR: ${{ github.workspace }}/renders
+        run: >-
+          xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal
+          -only-testing:PalTests/PullRequestSideBySideRenders
+          -derivedDataPath build/DerivedData
+          -destination '${{ matrix.name == 'ipad' && format('platform=iOS Simulator,id={0}', steps.sim.outputs.udid) || 'platform=macOS' }}'
+          -parallel-testing-enabled NO
+          -resultBundlePath build/results/render-${{ matrix.name }}.xcresult
+
+      - name: Upload renders
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renders-${{ matrix.name }}
+          path: |
+            renders/
+            apps/apple/build/results/render-${{ matrix.name }}.xcresult
+          retention-days: 14
+          if-no-files-found: warn

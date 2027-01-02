@@ -21,7 +21,7 @@ struct MacDetailsContent: View {
     }
 }
 
-private struct MacPullRequestPane: View {
+struct MacPullRequestPane: View {
     let selection: PullRequestSelection
     let close: () -> Void
 
