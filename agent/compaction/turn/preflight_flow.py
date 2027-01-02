@@ -1185,7 +1185,9 @@ def compress_after_tool_results(
     can pause it for the rest of the turn (#163542)."""
     from agent.compaction._feasibility import ensure_compression_feasibility_checked
     from agent.compaction.prepared_compaction import defer_for_running_prepared
-    from agent.conversation_compression import compression_skipped_due_to_lock, conversation_history_after_compression
+    from agent.conversation_compression import (
+        compression_blocked_transiently, compression_skipped_due_to_lock, conversation_history_after_compression,
+    )
     from agent.conversation_loop import (
         _HANDOFF_SKIP_FINAL_RESPONSE, _midturn_request_pressure_tokens,
         _should_skip_model_call_for_reference_handoff,
@@ -1274,7 +1276,9 @@ def compress_after_tool_results(
             messages, active_system_prompt = agent._compress_context(
                 messages, system_message, approx_tokens=_real_tokens, task_id=effective_task_id, trigger="post_tool",
             )
-            if messages is _post_tool_input and compression_skipped_due_to_lock(agent):
+            if messages is _post_tool_input and (
+                compression_skipped_due_to_lock(agent) or compression_blocked_transiently(agent)
+            ):
                 compression_attempts -= 1
             else:
                 # Re-baseline BEFORE reattaching unpersisted staged steer rows so in-place

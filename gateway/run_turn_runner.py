@@ -37,6 +37,7 @@ from gateway.silent_reaction import take_accepted_reaction
 from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter
 from gateway.run_resume_evidence import ResumeEvidence, resume_evidence_history
 from gateway.turn_context import TurnAbandoned, TurnContext, turn_abandoned
+from gateway.turn_move import compaction_deferred
 from gateway.viewer_reply_stream import ViewerReplyStream
 from hermes_cli.config import cfg_get
 from hermes_cli.mem_trim import note_agent_building
@@ -792,6 +793,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # Thinking between tool calls is independent of tool_progress mode (Mattermost opts in
         # per platform so global scratch-text doesn't leak into threads).
         agent.thinking_progress = ctx._thinking_enabled
+        agent.compaction_deferred = partial(compaction_deferred, self._runner, ctx.session_key)
         if ctx.mute_notification_reply:
             # Controls and operational event/step callbacks remain wired. These
             # presentation callbacks are rebound on every next turn.

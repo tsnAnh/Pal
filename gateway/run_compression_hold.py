@@ -40,6 +40,8 @@ from agent.compaction.compression_lock_attestation import DeferredSession, is_in
 from gateway.platforms.helpers import bounded_put, hash_for_log
 from gateway.turn_setup_io import DECISION_PROBE, read_hold_budget
 
+from gateway.turn_move import compaction_deferred
+
 logger = logging.getLogger(__name__)
 
 # Matches the hygiene inline wait's short poll: a /stop is never stuck behind a long sleep.
@@ -242,6 +244,8 @@ async def compression_active_for_decision(runner: Any, session_key: str) -> bool
 async def hold_for_inflight_compression(runner: Any, session_key: str, run_generation: int) -> bool:
     """Wait while another compression holds this session's lock; False when /stop or /new
     displaced the turn during the wait (the caller drops it), True to start the turn."""
+    if compaction_deferred(runner, session_key):
+        return True
     started = time.monotonic()
     held = False
     stretch = _Stretch()

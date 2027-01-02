@@ -309,6 +309,7 @@ async def test_clear_probe_with_slow_budget_read_starts_without_hold_limit_log(c
         _session_has_compression_in_flight=no_lock,
         _hygiene_turn_hold_budget=slow_budget,
         _is_session_run_current=lambda *_: True,
+        _peek_session_state=lambda _key: None,
     )
     with caplog.at_level(logging.INFO, logger="gateway.run_compression_hold"):
         assert await asyncio.wait_for(hold_for_inflight_compression(runner, "k", 1), 3) is True

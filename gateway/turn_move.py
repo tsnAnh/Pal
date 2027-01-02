@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import Any, Callable, Optional
 
 from agent.async_utils import safe_schedule_threadsafe
+from agent.compaction.compression_yield import give_way, resume
 from agent.interrupt_compat import request_hard_interrupt
 from agent.subagents import registry
 from agent.subagents.background import MOVED_TURN_ROLE, add_running_job, withdraw_running_job
@@ -36,6 +37,44 @@ _POLL_S = 0.05
 _GOAL_CHARS = 400
 _PRESENTATION_CALLBACKS = ("tool_progress_callback", "tool_start_callback", "tool_complete_callback",
                            "stream_delta_callback", "interim_assistant_callback", "background_review_callback")
+
+
+def defer_compaction(runner: Any, session_key: str, until: Any) -> None:
+    """Keep the chat's next turns from compressing until *until* (a future) is done: a person waits for them."""
+    pending = runner._session_state(session_key).conversation.compaction_deferred_by
+    pending[:] = [work for work in pending if not work.done()] + [until]
+
+
+def compaction_deferred(runner: Any, session_key: str) -> bool:
+    if (state := runner._peek_session_state(session_key)) is None:
+        return False
+    return any(not work.done() for work in state.conversation.compaction_deferred_by)
+
+
+async def person_waits(authority: Any, session_id: str) -> bool:
+    """Whether a person's message is queued for a chat that gives way to it."""
+    live = authority.sessions.get(session_id)
+    if live is None or live.source is None or live.source.platform not in MOVING_PLATFORMS:
+        return False
+    rows = await authority_persistence(authority).aio.admissions.list(session_id=session_id)
+    if not any(row.status == "queued" and _typed_by_person(
+            {"request_id": row.request_id, "payload": row.payload}) for row in rows):
+        return False
+    return live.source.platform is not Platform.LOCAL or await is_bot_chat(authority, session_id)
+
+
+async def hold_claims(authority: Any, live: Any, session_id: str, work: asyncio.Task) -> Any:
+    """Await *work* holding the chat's claim gate, which is let go once a person waits behind it.
+
+    Only for work that keeps rows appended beside it, as a watermark-fenced compaction does.
+    """
+    try:
+        async with live.claim_gate:
+            while not work.done() and not await person_waits(authority, session_id):
+                await asyncio.wait({work}, timeout=_POLL_S)
+        return await work
+    finally:
+        work.cancel()
 
 
 def moved_result() -> dict[str, Any]:
@@ -105,11 +144,7 @@ class TurnMover:
         if self.refusal() is not None:
             return False
         authority, session_id, _generation = self._owner
-        rows = await authority_persistence(authority).aio.admissions.list(session_id=session_id)
-        if not any(row.status == "queued" and _typed_by_person(
-                {"request_id": row.request_id, "payload": row.payload}) for row in rows):
-            return False
-        return self._ctx.source.platform is not Platform.LOCAL or await is_bot_chat(authority, session_id)
+        return await person_waits(authority, session_id)
 
     async def wait(self, worker_task: asyncio.Future, wanted: asyncio.Event, timeout: float) -> bool:
         """Wait up to *timeout* for the turn to end or leave; True once it left the chat."""
@@ -131,6 +166,8 @@ class TurnMover:
                             " for now" if outcome.retry else "", outcome.reason)
             if not outcome.retry:
                 wanted.clear()
+                if (agent := self._ctx.agent_holder[0]) is not None:
+                    resume(agent)
             if time.monotonic() >= deadline:
                 return False
             await asyncio.wait({worker_task}, timeout=_POLL_S)
@@ -144,6 +181,8 @@ class TurnMover:
             if (reason := self.refusal()) is not None:
                 return MoveRefused(reason)
             if (refused := blocks_move(agent)) is not None:
+                if refused.compressing:
+                    give_way(agent)
                 return refused
             self._agent = agent
             job = self._dispatch(agent)
@@ -158,7 +197,10 @@ class TurnMover:
                 self._finished = Future()
                 return outcome
             self._ctx.moved = outcome.session_id
+            if (summarizing := vars(agent).get("_compression_settled")) is not None:
+                defer_compaction(self._runner, self._ctx.session_key, summarizing)
             self._leave_chat(agent, job_id, outcome)
+            resume(agent)
             return outcome
 
     def _goal(self) -> str:
@@ -182,6 +224,7 @@ class TurnMover:
         for name in _PRESENTATION_CALLBACKS:
             setattr(agent, name, None)
         agent.thinking_progress = False
+        agent.compaction_deferred = None  # the job compresses its own session
         agent._delegation_unit_id = job_id
         self._scope = ctx.prompt_lease.enter_job(self._subagent_id)
         outbound_send_grant.hand_over(session_key, self._scope)

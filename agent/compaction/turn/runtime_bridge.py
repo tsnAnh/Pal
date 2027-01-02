@@ -332,7 +332,21 @@ class CompressionFacadeMixin:
         synced to the engine's current window (``agent_compaction_session`` above)."""
         return agent_compaction_session(self)
 
-    def _compress_context(
+    def _compress_context(self, messages: list, system_message: str, **options) -> tuple:
+        """``_compress_attempt``, run again once a turn it gave way for has left its chat."""
+        from agent.compaction.compression_yield import adopt_summary_beside, settled, wait_for_move
+        if options.get("bypass_cooldown") and not options.get("force"):
+            if (committed := adopt_summary_beside(self, messages)) is not None:
+                return committed, self._cached_system_prompt or system_message
+        try:
+            while True:
+                result = self._compress_attempt(messages, system_message, **options)
+                if not wait_for_move(self, result[0]):
+                    return result
+        finally:
+            settled(self)
+
+    def _compress_attempt(
         self, messages: list, system_message: str, *, approx_tokens: int | None = None, task_id: str = "default",
         focus_topic: str | None = None, force: bool = False, bypass_cooldown: bool = False,
         defer_context_engine_notification: bool = False, commit_fence=None, verbatim_tail: list | None = None,
@@ -359,6 +373,13 @@ class CompressionFacadeMixin:
         )
         from agent.compaction.conversation_compression_deadline import resolve_context_compression_hard_ceiling
         reset_context_compression_timeout_outcome(self)
+        # Before a fence exists: a skipped attempt must not look like one that can give way.
+        deferred = vars(self).get("compaction_deferred")
+        if not force and not bypass_cooldown and deferred is not None and deferred():
+            self._compression_blocked_transient = "a person is waiting"
+            logger.info("Skipping automatic compression of %s: a person is waiting and the history is being "
+                        "compressed beside this turn", self.session_id or "none")
+            return messages, self._cached_system_prompt or system_message
         # The opt-in hard cap counts from the request, so lease waits and preparation spend it too.
         hard_ceiling = resolve_context_compression_hard_ceiling() if commit_fence is None else 0.0
         hard_deadline = time.monotonic() + hard_ceiling if hard_ceiling > 0 else None

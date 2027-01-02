@@ -33,6 +33,7 @@ class MoveRefused:
 
     reason: str
     retry: bool = False
+    compressing: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,10 +51,10 @@ def blocks_move(agent: Any) -> Optional[MoveRefused]:
     if agent._interrupt_requested:
         return MoveRefused("it is stopping")
     if vars(agent).get("_compression_commit_fence_stack"):
-        return MoveRefused("its context is being compressed", retry=True)
+        return MoveRefused("its context is being compressed", retry=True, compressing=True)
     if agent._active_turn_lease is None:
         return MoveRefused("it has not started", retry=True)
-    if agent._executing_tools:
+    if agent._executing_tools or vars(agent).get("_compression_parked"):
         return None
     if is_writing_text(agent):
         return MoveRefused("it is writing its answer", retry=True)
@@ -110,9 +111,13 @@ def move_turn(agent: Any, *, session_id: str, job_id: str, subagent_id: str) -> 
         if (refused := blocks_move(agent)) is not None:
             return refused
         messages, lease = agent._session_messages, agent._active_turn_lease
-        if not messages or not _is_current_list(agent, messages):
+        # A turn waiting on its compression holds the list itself, and its history may not be stamped yet.
+        parked = vars(agent).get("_compression_parked")
+        if not messages or not (parked or _is_current_list(agent, messages)):
             return MoveRefused("its messages are not stored yet", retry=True)
-        if agent._flush_messages_to_session_db(messages) is not True:
+        asked_at = agent._persist_user_message_idx
+        history = messages[:asked_at] if parked and isinstance(asked_at, int) else None
+        if agent._flush_messages_to_session_db(messages, history) is not True:
             return MoveRefused("its messages could not be stored")
         return _move_locked(agent, messages, lease, session_id=session_id, job_id=job_id, subagent_id=subagent_id)
 

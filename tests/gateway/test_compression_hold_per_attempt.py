@@ -125,6 +125,9 @@ class _Runner:
     def _is_session_run_current(self, _key, generation):
         return generation == self.generation
 
+    def _peek_session_state(self, _key):
+        return None
+
     def _hygiene_turn_hold_budget(self):
         return self.budget
 
@@ -611,6 +614,9 @@ class _RealProbeRunner(GatewayBusySessionMixin):
 
     def _is_session_run_current(self, _key, generation):
         return generation == self.generation
+
+    def _peek_session_state(self, _key):
+        return None
 
     def _hygiene_turn_hold_budget(self):
         return BUDGET
