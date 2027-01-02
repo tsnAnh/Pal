@@ -6,6 +6,10 @@ struct RoutinesView: View {
     @State private var model: RoutinesModel
 
     @State private var creation: NewRoutineModel?
+    @State private var selected: String?
+    @State private var opened: String?
+    @Environment(\.hermesTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(model: RoutinesModel) {
         _model = State(initialValue: model)
@@ -13,10 +17,48 @@ struct RoutinesView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            screen.onChange(of: model.focusedRoutine, initial: true) { _, routine in
+            layout.onChange(of: model.focusedRoutine, initial: true) { _, routine in
                 if let routine { proxy.scrollTo(routine, anchor: .center) }
             }
         }
+    }
+
+    private var splits: Bool { sizeClass != .compact }
+
+    @ViewBuilder
+    private var layout: some View {
+        if splits {
+            HStack(spacing: 0) {
+                screen.frame(width: RoutinesMetrics.listPaneWidth)
+                PalHairline(axis: .vertical)
+                historyPane.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            screen.navigationDestination(item: $opened) { id in
+                if let routine = model.routines.first(where: { $0.id == id }) {
+                    ModelHost { model.runsModel(for: routine) } content: { RoutineRunsScreen(model: $0) }
+                }
+            }
+        }
+    }
+
+    private var shownRoutine: Routine? {
+        guard model.phase == .ready else { return nil }
+        return model.routines.first { $0.id == selected } ?? model.routines.first
+    }
+
+    @ViewBuilder
+    private var historyPane: some View {
+        if let routine = shownRoutine {
+            ModelHost { model.runsModel(for: routine) } content: { RoutineRunsPane(model: $0) }
+                .id(routine.id)
+        } else {
+            Color(theme.palette.sheetBackground).ignoresSafeArea()
+        }
+    }
+
+    private func open(_ routine: Routine) {
+        if splits { selected = routine.id } else { opened = routine.id }
     }
 
     private var screen: some View {
@@ -77,10 +119,15 @@ struct RoutinesView: View {
                         accessibilityIdentifier: "routine-\(routine.id)",
                         action: { model.pendingRemoval = routine }
                     ) {
-                        RoutineRow(routine: routine, isOn: Binding(
-                            get: { model.routines.first { $0.id == routine.id }?.isEnabled ?? false },
-                            set: { enabled in Task { await model.setEnabled(enabled, for: routine) } }
-                        ))
+                        RoutineRow(
+                            routine: routine,
+                            isSelected: splits && routine.id == shownRoutine?.id,
+                            isOn: Binding(
+                                get: { model.routines.first { $0.id == routine.id }?.isEnabled ?? false },
+                                set: { enabled in Task { await model.setEnabled(enabled, for: routine) } }
+                            ),
+                            open: { open(routine) }
+                        )
                     }
                     .macOnly { $0.routineDeleteMenu(routine, model: model) }
                     .id(routine.id)
@@ -120,23 +167,37 @@ extension View {
 
 private struct RoutineRow: View {
     let routine: Routine
+    let isSelected: Bool
     @Binding var isOn: Bool
+    let open: () -> Void
 
     @Environment(\.hermesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: PalMetrics.rowTextSpacing) {
-                Text(routine.title)
-                    .hermesText(.rowTitle)
-                    .foregroundStyle(Color(theme.palette.textPrimary))
-                    .lineLimit(2)
-                Text(routine.caption())
-                    .hermesText(.rowSubtitle)
-                    .foregroundStyle(Color(theme.palette.textSecondary))
-                    .lineLimit(2)
+            Button(action: open) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: PalMetrics.rowTextSpacing) {
+                        Text(routine.title)
+                            .hermesText(.rowTitle)
+                            .foregroundStyle(Color(theme.palette.textPrimary))
+                            .lineLimit(2)
+                        Text(routine.caption())
+                            .hermesText(.rowSubtitle)
+                            .foregroundStyle(Color(theme.palette.textSecondary))
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    PalIcon("chevron.right", ink: .tertiary)
+                        .font(.subheadline)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(String(localized: "Run history", table: "RoutineRuns")))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("routineOpen-\(routine.id)")
             Toggle(routine.title, isOn: $isOn)
                 .labelsHidden()
                 .palSwitch()
@@ -146,15 +207,16 @@ private struct RoutineRow: View {
         .padding(.horizontal, PalMetrics.rowInset)
         .padding(.vertical, RoutinesMetrics.rowVerticalPadding)
         .frame(minHeight: RoutinesMetrics.rowHeight)
+        .background(isSelected ? PalTokens.chipFill : .clear)
         .contentShape(Rectangle())
     }
 }
 
-private struct RoutinesNotice: View {
+struct RoutinesNotice: View {
     let title: String
     let message: String
-    let actionTitle: String
-    let action: () -> Void
+    var actionTitle: String?
+    var action: (() -> Void)?
     let accessibilityIdentifier: String
 
     @Environment(\.hermesTheme) private var theme
@@ -168,10 +230,12 @@ private struct RoutinesNotice: View {
                 .hermesText(.rowSubtitle)
                 .foregroundStyle(Color(theme.palette.textSecondary))
                 .multilineTextAlignment(.center)
-            Button(actionTitle, action: action)
-                .glassButtonStyle()
-                .accessibilityIdentifier("\(accessibilityIdentifier)-action")
-                .padding(.top, 8)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .glassButtonStyle()
+                    .accessibilityIdentifier("\(accessibilityIdentifier)-action")
+                    .padding(.top, 8)
+            }
         }
         .padding(.horizontal, 48)
         .padding(.top, 96)
@@ -185,4 +249,7 @@ enum RoutinesMetrics {
     static let topPadding: CGFloat = 12
     static let rowHeight: CGFloat = 65
     static let rowVerticalPadding: CGFloat = 12
+    static let listPaneWidth: CGFloat = 340
+    static let paneTitlePadding: CGFloat = 14
+    static let factLabelWidth: CGFloat = 140
 }

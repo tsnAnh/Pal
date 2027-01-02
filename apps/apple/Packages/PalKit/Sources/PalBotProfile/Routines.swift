@@ -139,7 +139,7 @@ public struct RoutineService: Sendable {
         return routine
     }
 
-    private func manage(_ profile: String, _ params: [String: JSONValue]) async throws -> CronManageWire {
+    func manage(_ profile: String, _ params: [String: JSONValue]) async throws -> CronManageWire {
         do {
             let result = try await gateway.scoped("cron.manage", profile: profile, params)
             return try gateway.decoded(CronManageWire.self, result)

@@ -22,7 +22,7 @@ final class RoutinesModel {
     let botName: String
     let botDisplayName: String
     let focus: String?
-    private let services: BotsServices
+    let services: BotsServices
     private let list: @Sendable () async throws -> [Routine]
     @ObservationIgnored private let offerFeed: RoutineOfferFeed
     @ObservationIgnored private var seenOfferedJobs: Set<String> = []
