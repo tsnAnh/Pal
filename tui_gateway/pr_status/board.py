@@ -78,18 +78,22 @@ class _Tracked:
 
 
 class Board:
-    """Reads GitHub on a list call and when a GitHub delivery this gateway received names a tracked pull request."""
+    """Reads GitHub on a list call and when a GitHub delivery this gateway received, on any bot's route, names a pull
+    request a chat tracks; each chat reads only the pull requests its own bot mentioned, with that bot's login."""
 
     def __init__(self, connected: Callable[[Path], bool], notify: Callable[[Path, str], None],
-                 clock: Callable[[], float] = time.monotonic, schedule: Schedule = _timer) -> None:
+                 clock: Callable[[], float] = time.monotonic, schedule: Schedule = _timer,
+                 log_home: Callable[[], Path] = deliveries.log_home) -> None:
         self._connected = connected
         self._notify = notify
         self._clock = clock
         self._schedule = schedule
+        self._log_home = log_home
         self._tracked: dict[tuple[Path, str], _Tracked] = {}
         self._jobs: dict[tuple[str, int], str | None] = {}
         self._stamps: dict[Path, tuple] = {}
-        self._seen: dict[Path, int] = {}
+        self._log_stamp: tuple[int, int] | None = None
+        self._seen: int | None = None
         self._pending: set[Path] = set()
         self._settling = False
         self._lock = threading.Lock()
@@ -102,8 +106,9 @@ class Board:
             with self._lock:
                 tracked = self._tracked.setdefault((home, session_id), _Tracked(home, session_id, stored_id, now))
                 tracked.listed_at, tracked.stored_id = now, stored_id
-                if home not in self._seen:
-                    self._seen[home] = deliveries.read(home).seq
+                if self._seen is None:
+                    self._seen, self._log_stamp = deliveries.read(self._log_home()).seq, self._log_file_stamp()
+                if home not in self._stamps:
                     self._stamps[home] = self._home_stamp(home)
             with tracked.lock:
                 mentions = read_mentions(home, stored_id, tracked.mentions)
@@ -117,7 +122,7 @@ class Board:
                     except GithubRefused:
                         raise GithubNotConnected from None
                 result = {"items": tracked.items(), "fetched_at": tracked.fetched_at,
-                          "live": self._live(home, tracked.refs())}
+                          "live": self._live(tracked.refs())}
         return result
 
     def watch(self) -> None:
@@ -130,6 +135,10 @@ class Board:
                 if stamp != self._stamps.get(home):
                     self._stamps[home] = stamp
                     moved.add(home)
+            log_stamp = self._log_file_stamp()
+            if log_stamp != self._log_stamp:
+                self._log_stamp = log_stamp
+                moved |= homes
             if not moved:
                 return
             self._pending |= moved
@@ -140,22 +149,22 @@ class Board:
 
     def _settle(self) -> None:
         while True:
+            log = deliveries.read(self._log_home())
             with self._lock:
                 homes, self._pending = self._pending, set()
                 if not homes:
                     self._settling = False
                     return
+                events = log.after(log.seq if self._seen is None else self._seen)
+                self._seen = log.seq
             for home in homes:
                 try:
-                    self._settle_home(home)
+                    self._settle_home(home, events)
                 except Exception as exc:  # health: allow BLE001 -- one bot's failed read must not stop the others
                     logger.warning("pull request update failed (%s)", type(exc).__name__)
 
-    def _settle_home(self, home: Path) -> None:
-        log = deliveries.read(home)
+    def _settle_home(self, home: Path, events: tuple[Delivery, ...]) -> None:
         with self._lock:
-            events = log.after(self._seen.get(home, log.seq))
-            self._seen[home] = log.seq
             sessions = [tracked for tracked in self._tracked.values() if tracked.home == home]
         if not self._connected(home):
             for tracked in sessions:
@@ -194,8 +203,8 @@ class Board:
         tracked.answer = answer
         return changed
 
-    def _live(self, home: Path, refs: tuple[PullRef, ...]) -> bool:
-        log, now = deliveries.read(home), time.time()
+    def _live(self, refs: tuple[PullRef, ...]) -> bool:
+        log, now = deliveries.read(self._log_home()), time.time()
         return bool(refs) and all(log.covers(ref.full_repo, now) for ref in refs)
 
     def _forget_old(self) -> None:
@@ -203,9 +212,12 @@ class Board:
         for key in [key for key, tracked in self._tracked.items() if now - tracked.listed_at > TRACKED_SECONDS]:
             del self._tracked[key]
 
+    def _log_file_stamp(self) -> tuple[int, int] | None:
+        return _stamp(deliveries.path_for(self._log_home()))
+
     @staticmethod
     def _home_stamp(home: Path) -> tuple:
-        return tuple(_stamp(path) for path in (deliveries.path_for(home), Path(home) / "state.db", Path(home) / "state.db-wal"))
+        return tuple(_stamp(path) for path in (Path(home) / "state.db", Path(home) / "state.db-wal"))
 
 
 _board: Board | None = None

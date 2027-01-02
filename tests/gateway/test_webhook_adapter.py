@@ -1132,6 +1132,28 @@ class TestMultiplexProfileWebhookAuthentication:
             assert default_profile.status == 404
 
     @pytest.mark.asyncio
+    async def test_a_github_delivery_on_a_profile_route_is_noted_in_the_one_gateway_log(self, tmp_path, monkeypatch):
+        from tui_gateway.pr_status import deliveries
+        monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+        route_secret = "worker-route-secret-abc123"
+        adapter = _make_adapter(
+            routes={"gh": {"profile": "worker", "secret": route_secret, "events": ["pull_request"], "prompt": "PR"}},
+            host="127.0.0.1",
+        )
+        self._configure_profiles(adapter, tmp_path, monkeypatch)
+        body = json.dumps({"repository": {"full_name": "vidu-cuahang/kho-mau"},
+                           "check_run": {"head_sha": "a1b2c3d4", "pull_requests": [{"number": 7}]}}).encode()
+        headers = {**self._headers(body, route_secret), "X-GitHub-Event": "check_run"}
+
+        async with TestClient(TestServer(self._app(adapter))) as cli:
+            response = await cli.post("/p/worker/webhooks/gh", data=body, headers=headers)
+            assert (await response.json())["status"] == "ignored"
+
+        [event] = deliveries.read(tmp_path).events
+        assert (event.repo, event.numbers, event.shas) == ("vidu-cuahang/kho-mau", frozenset({7}), frozenset({"a1b2c3d4"}))
+        assert not deliveries.path_for(tmp_path / "profiles" / "worker").exists()
+
+    @pytest.mark.asyncio
     async def test_routed_profile_skills_resolve_under_that_profile(
         self, tmp_path, monkeypatch
     ):
