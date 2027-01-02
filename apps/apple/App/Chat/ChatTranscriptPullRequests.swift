@@ -18,6 +18,13 @@ struct PullRequestPlacement {
         )
         rowsAbove = index + 1
     }
+
+    static func placing(_ placement: PullRequestPlacement?, in ids: [String], lead: Int) -> [String] {
+        guard let placement else { return ids }
+        var placed = ids
+        placed.insert(PullRequestCell.id, at: lead + placement.rowsAbove)
+        return placed
+    }
 }
 
 struct PullRequestCell: View, Equatable {
