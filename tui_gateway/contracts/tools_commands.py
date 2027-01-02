@@ -538,7 +538,8 @@ class CronRemovedJob(Result):
 
 
 class CronRunRecord(Result):
-    """One attempt in ``cron.manage {action: "history"}``: newest first, at most 20 per job."""
+    """One attempt in ``cron.manage {action: "history"}``: newest first, at most 20 per job.
+    ``delivery`` is sent / silent / not_sent / unconfirmed on succeeded runs, else null."""
 
     run_id: str
     status: str
@@ -547,6 +548,8 @@ class CronRunRecord(Result):
     finished_at: str | None = None
     duration_seconds: float | None = None
     has_output: bool = False
+    scheduled_at: str | None = None
+    delivery: str | None = None
 
 
 class CronManageResult(_Open):

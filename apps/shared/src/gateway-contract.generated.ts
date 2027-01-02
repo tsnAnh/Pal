@@ -6151,7 +6151,7 @@ export interface CronRemovedJob {
   name?: string
   schedule?: string | null
 }
-/** One attempt in ``cron.manage {action: "history"}``: newest first, at most 20 per job. */
+/** One attempt in ``cron.manage {action: "history"}``: newest first, at most 20 per job. ``delivery`` is sent / silent / not_sent / unconfirmed on succeeded runs, else null. */
 export interface CronRunRecord {
   run_id: string
   status: string
@@ -6160,6 +6160,8 @@ export interface CronRunRecord {
   finished_at?: string | null
   duration_seconds?: number | null
   has_output?: boolean
+  scheduled_at?: string | null
+  delivery?: string | null
 }
 export interface BrowserManageParams {
   action?: BrowserAction
