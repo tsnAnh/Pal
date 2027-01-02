@@ -1,0 +1,94 @@
+name: Routine run history screens (throwaway, never merged)
+
+on:
+  push:
+    branches: [throwaway/routine-runs-render]
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    name: screens (${{ matrix.name }})
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iphone
+            destination: generic/platform=iOS Simulator
+          - name: ipad
+            destination: generic/platform=iOS Simulator
+          - name: mac
+            destination: generic/platform=macOS
+    defaults:
+      run:
+        working-directory: apps/apple
+    env:
+      PLATFORM: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+      - name: Tools
+        working-directory: .
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          case "$PLATFORM" in
+            iphone) udid=$(python3 scripts/ci/swift_test.py simulator) ;;
+            ipad)
+              udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys
+          devices=[d for group,items in json.load(sys.stdin)["devices"].items() if "iOS" in group for d in items if d["name"].startswith("iPad")]
+          print(devices[-1]["udid"])')
+              xcrun simctl boot "$udid" || true
+              xcrun simctl bootstatus "$udid" >/dev/null ;;
+            mac) udid= ;;
+          esac
+          if [ -n "$udid" ]; then
+            echo "UDID=$udid" >> "$GITHUB_ENV"
+            echo "DEST=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+          else
+            echo "DEST=platform=macOS" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        run: |
+          xcodegen generate
+          xcodebuild build-for-testing -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData \
+            -destination '${{ matrix.destination }}' -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO -quiet
+      - name: Capture the routine run history screens
+        run: |
+          mkdir -p /tmp/pal-shots/requests
+          (
+            for _ in $(seq 1 6000); do
+              for request in /tmp/pal-shots/requests/*.req; do
+                [ -f "$request" ] || continue
+                [ -f "$request.done" ] && continue
+                read -r region out < "$request"
+                if [ "$region" = - ]; then
+                  xcrun simctl io "$UDID" screenshot "$out" >/dev/null 2>&1 || true
+                else
+                  screencapture -x -R"$region" "$out" || true
+                fi
+                touch "$request.done"
+              done
+              [ -f /tmp/pal-shots/stop ] && break
+              sleep 0.2
+            done
+          ) &
+          status=0
+          xcodebuild test-without-building -project Pal.xcodeproj -scheme Pal -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO -destination "$DEST" -testLanguage vi -testRegion VN \
+            -only-testing:PalTests/RoutineRunsScreensRender > /tmp/render.log 2>&1 || status=$?
+          touch /tmp/pal-shots/stop
+          wait
+          grep -E 'error:|✘|Test run|recorded an issue' /tmp/render.log | head -60
+          rm -rf /tmp/pal-shots/requests /tmp/pal-shots/stop
+          ls -R /tmp/pal-shots
+          exit $status
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: routine-runs-screens-${{ matrix.name }}
+          path: /tmp/pal-shots
+          retention-days: 30

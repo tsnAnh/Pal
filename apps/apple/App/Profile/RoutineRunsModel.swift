@@ -129,8 +129,14 @@ final class RoutineRunsModel {
     }
 }
 
+@MainActor
+enum RoutineRunsRender {
+    static var make: ((Routine) -> RoutineRunsModel)?
+}
+
 extension RoutinesModel {
     func runsModel(for routine: Routine) -> RoutineRunsModel {
+        if let make = RoutineRunsRender.make { return make(routine) }
         let service = services.routines
         let bot = botName
         let id = routine.id
