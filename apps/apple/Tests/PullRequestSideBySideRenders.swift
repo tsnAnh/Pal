@@ -149,37 +149,90 @@ private struct PadShell: View {
     }
 }
 
+private func mark(_ line: String) {
+    guard let dir = try? outputDirectory() else { return }
+    let url = dir.appending(path: "progress.txt")
+    let text = "\(Date().formatted(.iso8601)) \(line)\n"
+    if let handle = try? FileHandle(forWritingTo: url) {
+        handle.seekToEndOfFile()
+        handle.write(Data(text.utf8))
+        try? handle.close()
+    } else {
+        try? Data(text.utf8).write(to: url)
+    }
+}
+
 @MainActor
-private func snapshot(dark: Bool, name: String) async throws {
-    let model = await loadedModel()
+private func capture<Root: View>(_ root: Root, dark: Bool, name: String) async throws {
+    mark("\(name): start")
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
-    try await Task.sleep(for: .seconds(2))
+    mark("\(name): scene \(scene.coordinateSpace.bounds.size) state \(scene.activationState.rawValue)")
     let window = UIWindow(windowScene: scene)
     window.frame = scene.coordinateSpace.bounds
     window.overrideUserInterfaceStyle = dark ? .dark : .light
-    window.rootViewController = UIHostingController(rootView: PadShell(model: model)
-        .environment(\.hermesTheme, theme(dark: dark)))
+    window.rootViewController = UIHostingController(rootView: root.environment(\.hermesTheme, theme(dark: dark)))
     window.makeKeyAndVisible()
+    mark("\(name): visible")
     try await Task.sleep(for: .seconds(4))
+    mark("\(name): settled")
     let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-        window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
     }
     try #require(image.pngData()).write(to: try outputDirectory().appending(path: name))
+    mark("\(name): written")
     window.isHidden = true
+}
+
+private struct PadSplitOnly: View {
+    let model: PullRequestStatusModel
+
+    var body: some View {
+        NavigationSplitView {
+            List {
+                Text(verbatim: "Atlas")
+                Text(verbatim: "Nova")
+            }
+            .navigationTitle("Pal")
+        } detail: {
+            NavigationStack {
+                ChatPane(model: model, selectedURL: failingURL) {}
+                    .navigationTitle("Atlas")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
 }
 
 @MainActor
 @Suite("Pull request side by side renders", .serialized)
 struct PullRequestSideBySideRenders {
-    @Test func iPadSplitLight() async throws {
+    @Test(.timeLimit(.minutes(1))) func iPadDetailOnly() async throws {
         try #require(UIDevice.current.userInterfaceIdiom == .pad)
-        try await snapshot(dark: false, name: "ipad-split-light.png")
+        let model = await loadedModel()
+        mark("detail: loaded \(model.board.rows.count)")
+        try await capture(
+            PullRequestDetailStack(model: model, url: failingURL) {}.frame(width: 400),
+            dark: false, name: "ipad-detail-only-light.png"
+        )
     }
 
-    @Test func iPadSplitDark() async throws {
+    @Test(.timeLimit(.minutes(1))) func iPadSplitWithoutInspector() async throws {
         try #require(UIDevice.current.userInterfaceIdiom == .pad)
-        try await snapshot(dark: true, name: "ipad-split-dark.png")
+        let model = await loadedModel()
+        try await capture(PadSplitOnly(model: model), dark: false, name: "ipad-split-no-inspector-light.png")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func iPadSplitLight() async throws {
+        try #require(UIDevice.current.userInterfaceIdiom == .pad)
+        let model = await loadedModel()
+        try await capture(PadShell(model: model), dark: false, name: "ipad-split-light.png")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func iPadSplitDark() async throws {
+        try #require(UIDevice.current.userInterfaceIdiom == .pad)
+        let model = await loadedModel()
+        try await capture(PadShell(model: model), dark: true, name: "ipad-split-dark.png")
     }
 }
 #else
