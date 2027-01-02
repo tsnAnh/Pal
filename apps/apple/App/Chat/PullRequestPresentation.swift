@@ -25,7 +25,7 @@ private struct PullRequestPresentation: ViewModifier {
             }
             .inspector(isPresented: showsInspector) {
                 if let selection = inspection.selection {
-                    PullRequestDetailStack(model: selection.model, url: selection.url) { inspection.close() }
+                    PullRequestDetailPane(model: selection.model, url: selection.url) { inspection.close() }
                         .reportMasked()
                 }
             }
