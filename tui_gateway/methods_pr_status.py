@@ -27,7 +27,6 @@ def _(rid, params: dict) -> dict:
         return _err(rid, 4002, "session_id required")
     stored_id = str((_sessions.get(session_id) or {}).get("session_key") or session_id)
     board = pr_status.get_board(_pr_status_connected, _pr_status_changed)
-    board.start()
     try:
         return _ok(rid, board.list_status(get_hermes_home(), session_id, stored_id))
     except pr_status.GithubNotConnected:

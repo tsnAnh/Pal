@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -14,6 +14,8 @@ from typing import Any
 from agent.runtime_scope import bind_state, scope_for_profile
 from gateway.initiative.collectors._support import Deadline, run_cli
 from gateway.initiative.collectors.github_client import Gh, GithubRefused, gh_env, gh_ready
+from tui_gateway.pr_status import deliveries
+from tui_gateway.pr_status.deliveries import Delivery
 from tui_gateway.pr_status.github import PrRecord, read_pull
 from tui_gateway.pr_status.links import Mentions, PullRef, read_mentions
 
@@ -21,15 +23,30 @@ logger = logging.getLogger(__name__)
 
 TRACKED_SECONDS = 24 * 3600.0
 FRESH_SECONDS = 20.0
-BUSY_SECONDS = 20.0
-IDLE_SECONDS = 120.0
+SETTLE_SECONDS = 2.0
 READ_BUDGET_SECONDS = 20.0
 PARALLEL_READS = 6
 JOB_STEPS_KEPT = 1000
 
+Schedule = Callable[[float, Callable[[], None]], None]
+
 
 class GithubNotConnected(Exception):
     pass
+
+
+def _timer(delay: float, run: Callable[[], None]) -> None:
+    timer = threading.Timer(delay, run)
+    timer.daemon = True
+    timer.start()
+
+
+def _stamp(path: Path) -> tuple[int, int] | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
 
 
 @dataclass
@@ -51,23 +68,31 @@ class _Tracked:
     def items(self) -> list[dict[str, Any]]:
         return [self.records.get(ref, PrRecord(ref)).wire() for ref in self.refs()]
 
+    def touched_by(self, events: Iterable[Delivery]) -> set[PullRef]:
+        return {ref for ref in self.refs() for event in events if event.repo == ref.full_repo.lower()
+                and (ref.number in event.numbers or self._head(ref) in event.shas)}
+
+    def _head(self, ref: PullRef) -> str | None:
+        record = self.records.get(ref)
+        return record.head_sha if record and record.head_sha else None
+
 
 class Board:
+    """Reads GitHub on a list call and when a GitHub delivery this gateway received names a tracked pull request."""
+
     def __init__(self, connected: Callable[[Path], bool], notify: Callable[[Path, str], None],
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, schedule: Schedule = _timer) -> None:
         self._connected = connected
         self._notify = notify
         self._clock = clock
+        self._schedule = schedule
         self._tracked: dict[tuple[Path, str], _Tracked] = {}
         self._jobs: dict[tuple[str, int], str | None] = {}
+        self._stamps: dict[Path, tuple] = {}
+        self._seen: dict[Path, int] = {}
+        self._pending: set[Path] = set()
+        self._settling = False
         self._lock = threading.Lock()
-        self._thread: threading.Thread | None = None
-
-    def start(self) -> None:
-        with self._lock:
-            if self._thread is None:
-                self._thread = threading.Thread(target=self._run, name="pr-status", daemon=True)
-                self._thread.start()
 
     def list_status(self, home: Path, session_id: str, stored_id: str) -> dict[str, Any]:
         with bind_state(scope_for_profile(home), secrets={}, terminal=False):
@@ -77,58 +102,81 @@ class Board:
             with self._lock:
                 tracked = self._tracked.setdefault((home, session_id), _Tracked(home, session_id, stored_id, now))
                 tracked.listed_at, tracked.stored_id = now, stored_id
+                if home not in self._seen:
+                    self._seen[home] = deliveries.read(home).seq
+                    self._stamps[home] = self._home_stamp(home)
             with tracked.lock:
                 mentions = read_mentions(home, stored_id, tracked.mentions)
                 fresh = (tracked.read_at is not None and self._clock() - tracked.read_at < FRESH_SECONDS
                          and mentions.refs == tracked.refs())
                 if fresh:
-                    tracked.mentions, changed = mentions, False
+                    tracked.mentions = mentions
                 else:
                     try:
-                        changed = self._read(tracked, mentions, skip_settled=False)
+                        self._read(tracked, mentions, mentions.refs)
                     except GithubRefused:
                         raise GithubNotConnected from None
                 result = {"items": tracked.items(), "fetched_at": tracked.fetched_at,
-                          "live": self._connected(home)}
-        if changed:
-            self._notify(home, session_id)
+                          "live": self._live(home, tracked.refs())}
         return result
 
-    def refresh(self) -> None:
-        now = self._clock()
+    def watch(self) -> None:
         with self._lock:
-            for key in [key for key, tracked in self._tracked.items() if now - tracked.listed_at > TRACKED_SECONDS]:
-                del self._tracked[key]
-            due = list(self._tracked.values())
-            busy = any(record.running for tracked in due for record in tracked.records.values())
-        interval = BUSY_SECONDS if busy else IDLE_SECONDS
-        for tracked in due:
-            try:
-                if self._refresh_one(tracked, interval):
-                    self._notify(tracked.home, tracked.session_id)
-            except Exception as exc:  # health: allow BLE001 -- one bot's failed refresh must not stop the others
-                logger.warning("pull request refresh failed (%s)", type(exc).__name__)
+            self._forget_old()
+            homes = {tracked.home for tracked in self._tracked.values()}
+            moved = set()
+            for home in homes:
+                stamp = self._home_stamp(home)
+                if stamp != self._stamps.get(home):
+                    self._stamps[home] = stamp
+                    moved.add(home)
+            if not moved:
+                return
+            self._pending |= moved
+            if self._settling:
+                return
+            self._settling = True
+        self._schedule(SETTLE_SECONDS, self._settle)
 
-    def _refresh_one(self, tracked: _Tracked, interval: float) -> bool:
-        if not self._connected(tracked.home):
-            return False
-        with bind_state(scope_for_profile(tracked.home), secrets={}, terminal=False), tracked.lock:
-            if not gh_ready(tracked.home):
-                return False
-            mentions = read_mentions(tracked.home, tracked.stored_id, tracked.mentions)
-            if (mentions.refs == tracked.refs() and tracked.read_at is not None
-                    and self._clock() - tracked.read_at < interval):
-                tracked.mentions = mentions
-                return False
-            try:
-                return self._read(tracked, mentions, skip_settled=True)
-            except GithubRefused:
-                tracked.mentions, tracked.read_at = mentions, self._clock()
-                raise
+    def _settle(self) -> None:
+        while True:
+            with self._lock:
+                homes, self._pending = self._pending, set()
+                if not homes:
+                    self._settling = False
+                    return
+            for home in homes:
+                try:
+                    self._settle_home(home)
+                except Exception as exc:  # health: allow BLE001 -- one bot's failed read must not stop the others
+                    logger.warning("pull request update failed (%s)", type(exc).__name__)
 
-    def _read(self, tracked: _Tracked, mentions: Mentions, *, skip_settled: bool) -> bool:
+    def _settle_home(self, home: Path) -> None:
+        log = deliveries.read(home)
+        with self._lock:
+            events = log.after(self._seen.get(home, log.seq))
+            self._seen[home] = log.seq
+            sessions = [tracked for tracked in self._tracked.values() if tracked.home == home]
+        if not self._connected(home):
+            for tracked in sessions:
+                tracked.read_at = None
+            return
+        with bind_state(scope_for_profile(home), secrets={}, terminal=False):
+            if not gh_ready(home):
+                return
+            for tracked in sessions:
+                with tracked.lock:
+                    mentions = read_mentions(home, tracked.stored_id, tracked.mentions)
+                    wanted = tracked.touched_by(events) | {ref for ref in mentions.refs if ref not in tracked.records}
+                    if mentions.refs == tracked.refs() and not wanted:
+                        continue
+                    changed = self._read(tracked, mentions, wanted)
+                if changed:
+                    self._notify(home, tracked.session_id)
+
+    def _read(self, tracked: _Tracked, mentions: Mentions, wanted: Iterable[PullRef]) -> bool:
         kept = {ref: tracked.records[ref] for ref in mentions.refs if ref in tracked.records}
-        wanted = [ref for ref in mentions.refs if not (skip_settled and ref in kept and kept[ref].settled)]
+        wanted = [ref for ref in mentions.refs if ref in set(wanted)]
         answered = False
         if wanted:
             gh = Gh(gh_env(tracked.home), Deadline(READ_BUDGET_SECONDS), run_cli)
@@ -146,10 +194,18 @@ class Board:
         tracked.answer = answer
         return changed
 
-    def _run(self) -> None:
-        while True:
-            time.sleep(BUSY_SECONDS)
-            self.refresh()
+    def _live(self, home: Path, refs: tuple[PullRef, ...]) -> bool:
+        log, now = deliveries.read(home), time.time()
+        return bool(refs) and all(log.covers(ref.full_repo, now) for ref in refs)
+
+    def _forget_old(self) -> None:
+        now = self._clock()
+        for key in [key for key, tracked in self._tracked.items() if now - tracked.listed_at > TRACKED_SECONDS]:
+            del self._tracked[key]
+
+    @staticmethod
+    def _home_stamp(home: Path) -> tuple:
+        return tuple(_stamp(path) for path in (deliveries.path_for(home), Path(home) / "state.db", Path(home) / "state.db-wal"))
 
 
 _board: Board | None = None
@@ -162,3 +218,7 @@ def get_board(connected: Callable[[Path], bool], notify: Callable[[Path, str], N
         if _board is None:
             _board = Board(connected, notify)
         return _board
+
+
+def current_board() -> Board | None:
+    return _board

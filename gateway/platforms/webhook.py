@@ -873,6 +873,7 @@ class WebhookAdapter(BasePlatformAdapter):
         delivery_id = mcp_delivery_id or delivery_id
         event_type = (headers.get("X-GitHub-Event", "") or headers.get("X-GitLab-Event", "")
                       or payload.get("event_type", "") or payload.get("type", "") or "unknown")
+        await self._note_github_delivery(headers, payload, profile)
         if not accepts_event_type(route_config, event_type):
             logger.debug("[webhook] Ignoring event %s for route %s (allowed: %s)", event_type, route_name,
                          route_config["events"])
@@ -929,6 +930,16 @@ class WebhookAdapter(BasePlatformAdapter):
         if non_durable and resp.status == 503:
             await self._release_deliveries(profile, route_name, (delivery_id,))
         return resp
+
+    async def _note_github_delivery(self, headers, payload: Any, profile) -> None:
+        """An authenticated GitHub pull request or check delivery wakes that bot's pull request status, whatever the
+        route does with it."""
+        from tui_gateway.pr_status import note_delivery
+        if not (event := headers.get("X-GitHub-Event", "")):
+            return
+        with self._profile_scope(profile):
+            home = get_hermes_home()
+        await asyncio.to_thread(note_delivery, home, event, payload)
 
     async def _dispatch_agent_run(self, request, route_config: dict, route_name: str, profile, payload: Any, prompt: str,
                             event_type: str, delivery_id: str, now: float,

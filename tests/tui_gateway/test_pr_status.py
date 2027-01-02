@@ -10,6 +10,7 @@ from hermes_state import SessionDB
 from tui_gateway import server
 from tui_gateway.contracts import METHODS
 from tui_gateway.pr_status import board as board_module
+from tui_gateway.pr_status import note_delivery
 
 REPO = "vidu-cuahang/ung-dung-ban-hang"
 HEAD = "a1b2c3d4"
@@ -80,8 +81,9 @@ class World:
         monkeypatch.setattr(server, "_live_transports", {self.peer})
         monkeypatch.setattr(board_module, "run_cli", self.gh)
         monkeypatch.setattr(board_module, "gh_ready", lambda _home: self.ready)
-        monkeypatch.setattr(board_module.Board, "start", lambda _self: None)
-        self.board = board_module.Board(server._pr_status_connected, server._pr_status_changed, clock=self.clock)
+        self.timers: list = []
+        self.board = board_module.Board(server._pr_status_connected, server._pr_status_changed, clock=self.clock,
+                                        schedule=lambda _delay, run: self.timers.append(run))
         monkeypatch.setattr(board_module, "_board", self.board)
 
     def say(self, content: str, role: str = "assistant") -> None:
@@ -99,10 +101,14 @@ class World:
         [item] = self.list()["items"]
         return item
 
-    def tick(self, seconds: float = 121.0) -> list[dict]:
+    def deliver(self, event: str, payload: dict) -> None:
+        note_delivery(self.home, event, payload)
+
+    def settle(self) -> list[dict]:
         self.peer.frames.clear()
-        self.clock.now += seconds
-        self.board.refresh()
+        self.board.watch()
+        while self.timers:
+            self.timers.pop()()
         return [frame["payload"] for frame in self.peer.frames if frame["type"] == "pr.status.changed"]
 
 
@@ -120,12 +126,12 @@ def world(tmp_path, monkeypatch):
     world.db.close()
 
 
-def test_an_open_pull_request_with_passing_checks_is_live(world):
+def test_an_open_pull_request_with_passing_checks(world):
     answer = world.list()
     [item] = answer["items"]
     assert (item["state"], item["repo"], item["number"], item["author"]) == ("open", REPO, 7, "linh-vidu")
     assert item["checks"]["complete"] and [run["result"] for run in item["checks"]["runs"]] == ["passed"]
-    assert answer["live"] is True and answer["fetched_at"]
+    assert answer["fetched_at"]
 
 
 def test_a_failed_actions_job_names_its_step_and_log(world):
@@ -205,30 +211,79 @@ def test_at_most_twenty_pull_requests_are_listed(world):
     assert [item["url"] for item in world.list()["items"]] == [f"https://github.com/{REPO}/pull/{n}" for n in range(129, 109, -1)]
 
 
-def test_a_change_is_announced_once(world):
-    world.list()
-    assert world.tick() == []
-    world.gh.routes[CHECKS] = checks(check(1, "failure"))
-    assert world.tick() == [{"profile": "scout", "session_id": CHAT}]
-    assert world.tick() == []
+def check_run(repo: str = REPO, sha: str = HEAD, numbers: tuple[int, ...] = (7,)) -> dict:
+    return {"repository": {"full_name": repo},
+            "check_run": {"head_sha": sha, "pull_requests": [{"number": n} for n in numbers]}}
 
 
-def test_a_new_link_is_announced_between_github_reads(world):
-    world.list()
-    world.say(f"https://github.com/{REPO}/pull/8")
-    assert world.tick(1) == [{"profile": "scout", "session_id": CHAT}]
+CHANGED = [{"profile": "scout", "session_id": CHAT}]
 
 
-def test_a_merged_pull_request_with_its_checks_is_not_read_again(world):
-    world.gh.routes[PULL] = pull(state="closed", merged=True)
+def test_a_matching_delivery_reads_once_and_announces_once(world):
     world.list()
     world.gh.paths.clear()
-    world.tick()
-    assert world.gh.paths == []
+    world.gh.routes[CHECKS] = checks(check(1, "failure"))
+    world.deliver("check_run", check_run())
+    assert world.settle() == CHANGED
+    assert world.gh.paths == [PULL, CHECKS]
 
 
-def test_a_profile_without_a_connected_client_is_not_refreshed(world):
+def test_a_burst_of_check_deliveries_is_one_read(world):
+    world.list()
+    world.gh.paths.clear()
+    for _ in range(5):
+        world.deliver("check_run", check_run())
+        world.board.watch()
+    assert len(world.timers) == 1
+    world.settle()
+    assert world.gh.paths == [PULL, CHECKS]
+
+
+@pytest.mark.parametrize("delivery", [
+    ("check_run", check_run(repo="vidu-cuahang/tai-lieu")),
+    ("check_run", check_run(sha="ffffffff", numbers=(8,))),
+    ("issues", {"repository": {"full_name": REPO}, "issue": {"number": 7}}),
+])
+def test_an_unrelated_delivery_reads_nothing_and_announces_nothing(world, delivery):
+    world.list()
+    world.gh.paths.clear()
+    world.deliver(*delivery)
+    assert world.settle() == [] and world.gh.paths == []
+
+
+def test_a_delivery_matched_by_head_commit_alone_is_read(world):
+    world.list()
+    world.gh.paths.clear()
+    world.deliver("check_suite", {"repository": {"full_name": REPO}, "check_suite": {"head_sha": HEAD, "pull_requests": []}})
+    world.settle()
+    assert world.gh.paths == [PULL, CHECKS]
+
+
+def test_without_a_delivery_github_is_not_read_again(world):
+    world.list()
+    world.gh.paths.clear()
+    world.clock.now += 24 * 3600 - 1
+    assert world.settle() == [] and world.gh.paths == []
+
+
+def test_a_new_link_is_read_and_announced(world):
+    world.list()
+    world.gh.routes[f"/repos/{REPO}/pulls/8"] = pull()
+    world.say(f"https://github.com/{REPO}/pull/8")
+    assert world.settle() == CHANGED
+    assert [item["url"] for item in world.list()["items"]] == [f"https://github.com/{REPO}/pull/8", URL]
+
+
+def test_a_repository_whose_deliveries_never_arrive_is_not_live(world):
+    assert world.list()["live"] is False
+    world.deliver("pull_request", {"repository": {"full_name": REPO}, "pull_request": {"number": 7, "head": {"sha": HEAD}}})
+    world.clock.now += 21
+    assert world.list()["live"] is True
+
+
+def test_a_profile_without_a_connected_client_is_not_read(world):
     world.list()
     world.gh.paths.clear()
     server._live_transports.clear()
-    assert world.tick() == [] and world.gh.paths == []
+    world.deliver("check_run", check_run())
+    assert world.settle() == [] and world.gh.paths == []
