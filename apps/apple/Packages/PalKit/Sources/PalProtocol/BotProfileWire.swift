@@ -160,6 +160,26 @@ public struct CronJobWire: Codable, Sendable, Hashable {
     }
 }
 
+public struct CronRunWire: Codable, Sendable, Hashable {
+    public var runID: String
+    public var status: String
+    public var reason: String?
+    public var scheduledAt: String?
+    public var startedAt: String?
+    public var durationSeconds: Double?
+    public var hasOutput: Bool?
+    public var delivery: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status, reason, delivery
+        case runID = "run_id"
+        case scheduledAt = "scheduled_at"
+        case startedAt = "started_at"
+        case durationSeconds = "duration_seconds"
+        case hasOutput = "has_output"
+    }
+}
+
 public struct CronManageWire: Codable, Sendable, Hashable {
     public var success: Bool?
     public var error: String?
@@ -169,9 +189,12 @@ public struct CronManageWire: Codable, Sendable, Hashable {
     public var schedule: String?
     public var acceptedAs: String?
     public var nextRunAt: String?
+    public var runs: [CronRunWire]?
+    public var output: String?
+    public var truncated: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case success, error, reason, jobs, job, schedule
+        case success, error, reason, jobs, job, schedule, runs, output, truncated
         case acceptedAs = "accepted_as"
         case nextRunAt = "next_run_at"
     }

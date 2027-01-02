@@ -28027,7 +28027,7 @@
       },
       "CronRunRecord": {
         "additionalProperties": false,
-        "description": "One attempt in ``cron.manage {action: \"history\"}``: newest first, at most 20 per job.",
+        "description": "One attempt in ``cron.manage {action: \"history\"}``: newest first, at most 20 per job.\n``delivery`` is sent / silent / not_sent / unconfirmed on succeeded runs, else null.",
         "properties": {
           "run_id": {
             "title": "Run Id",
@@ -28089,6 +28089,30 @@
             "default": false,
             "title": "Has Output",
             "type": "boolean"
+          },
+          "scheduled_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scheduled At"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Delivery"
           }
         },
         "required": [
