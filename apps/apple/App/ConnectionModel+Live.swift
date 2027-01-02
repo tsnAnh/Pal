@@ -16,7 +16,9 @@ extension ConnectionModel {
         keychain: () -> LaunchStores = { ConnectionModel.keychainStores() }
     ) -> ConnectionModel {
         let diagnostics = Diagnostics.osLog()
-        let stores = keychain()
+        let stores = isTestHost
+            ? LaunchStores(credentials: InMemoryCredentialStore(), deviceID: InMemoryDeviceIDStore())
+            : keychain()
         let store = stores.credentials
         if ProcessInfo.processInfo.arguments.contains("-hermes-reset-credentials") {
             try? store.clear()
