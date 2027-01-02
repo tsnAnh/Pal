@@ -1249,6 +1249,12 @@ def _broadcast_offer_changes() -> float | None:
     return _offer_feed.next_expiry()
 
 
+def _watch_pull_requests() -> None:
+    from tui_gateway.pr_status import current_board
+    if (board := current_board()) is not None:
+        board.watch()
+
+
 def _change_listeners_present() -> bool:
     with _live_transports_lock:
         return bool(_live_transports) or _stdio_is_rpc_channel
@@ -1290,6 +1296,7 @@ def _watch_inputs() -> tuple[str, ...]:
     from gateway.chat_install_store import DB_NAME as chat_install_db
     from gateway.device_registry import install_root
     from tui_gateway.hosted_room_service import live_room_services
+    from tui_gateway.pr_status import delivery_log_home, delivery_path
     homes = _watched_homes()
     home = _watcher_home()
     outbox_root = home.parent.parent if home.parent.name == "profiles" else home
@@ -1300,6 +1307,7 @@ def _watch_inputs() -> tuple[str, ...]:
         *stores,
         os.path.join(str(home), "cron", "jobs.json"),
         os.path.join(str(home), "gateway_state.json"),
+        str(delivery_path(delivery_log_home())),
         os.path.join(str(outbox_root), "bot_relay", "outbox"),
         os.path.join(str(install_root(_hermes_home)), chat_install_db),
         *_pairing_roots(home),
@@ -1332,6 +1340,8 @@ def _run_watch_pass(due: frozenset[str] | None = None, event_driven: bool = Fals
                 _broadcast_chat_install_changes()
             with contextlib.suppress(Exception):
                 _broadcast_desk_changes()
+            with contextlib.suppress(Exception):  # health: allow BLE001 -- the next pass stats the pull request inputs again
+                _watch_pull_requests()
         if due is None or "cron.offers.changed" in due:
             with contextlib.suppress(Exception):  # health: allow BLE001 -- the next pass reads the offers again
                 if (expires_at := _broadcast_offer_changes()) is not None:

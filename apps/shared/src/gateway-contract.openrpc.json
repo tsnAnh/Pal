@@ -4759,6 +4759,24 @@
       }
     },
     {
+      "name": "pr.status.list",
+      "summary": "Pull requests this chat's bot mentioned, newest first, read with the bot's own GitHub login. live means pr.status.changed follows for this chat. Answers 4180 when GitHub is not connected.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/PrStatusListParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PrStatusListResult"
+        }
+      }
+    },
+    {
       "name": "preview.restart",
       "summary": "Spawn a hidden agent that brings the desktop preview's dev server back up.",
       "params": [
@@ -21006,6 +21024,109 @@
           "spaces"
         ],
         "title": "ChatSpacesListResult",
+        "type": "object"
+      },
+      "CheckAccess": {
+        "enum": [
+          "granted",
+          "denied"
+        ],
+        "title": "CheckAccess",
+        "type": "string"
+      },
+      "CheckResult": {
+        "enum": [
+          "passed",
+          "failed",
+          "running",
+          "skipped",
+          "neutral",
+          "unknown"
+        ],
+        "title": "CheckResult",
+        "type": "string"
+      },
+      "CheckRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckResult"
+          },
+          "log_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Log Ref"
+          }
+        },
+        "required": [
+          "run_id",
+          "name",
+          "result"
+        ],
+        "title": "CheckRun",
+        "type": "object"
+      },
+      "CheckSet": {
+        "additionalProperties": false,
+        "properties": {
+          "repo": {
+            "title": "Repo",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "access": {
+            "$ref": "#/components/schemas/CheckAccess"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/CheckRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "repo",
+          "head_sha",
+          "access",
+          "complete",
+          "runs"
+        ],
+        "title": "CheckSet",
         "type": "object"
       },
       "ClarifyLockParams": {
@@ -50356,6 +50477,85 @@
         "title": "PluginsManageResult",
         "type": "object"
       },
+      "PrStatusChangedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "session_id"
+        ],
+        "title": "PrStatusChangedPayload",
+        "type": "object"
+      },
+      "PrStatusListParams": {
+        "additionalProperties": false,
+        "properties": {
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Profile"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "title": "PrStatusListParams",
+        "type": "object"
+      },
+      "PrStatusListResult": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fetched At"
+          },
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "live"
+        ],
+        "title": "PrStatusListResult",
+        "type": "object"
+      },
       "PreviewActRequestParams": {
         "additionalProperties": false,
         "description": "The in-app browser preview's action fields; ``vault`` is ``browser_vault``'s preview transport.",
@@ -56919,6 +57119,196 @@
         ],
         "title": "PublicUrlState",
         "type": "object"
+      },
+      "PullRequestAccess": {
+        "enum": [
+          "granted",
+          "revoked"
+        ],
+        "title": "PullRequestAccess",
+        "type": "string"
+      },
+      "PullRequestItem": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "access": {
+            "$ref": "#/components/schemas/PullRequestAccess"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Repo"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Number"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PullRequestState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Author"
+          },
+          "head_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Head Branch"
+          },
+          "base_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Base Branch"
+          },
+          "additions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Additions"
+          },
+          "deletions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Deletions"
+          },
+          "changed_files": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Changed Files"
+          },
+          "merged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Merged At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closed At"
+          },
+          "checks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckSet"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "url",
+          "access"
+        ],
+        "title": "PullRequestItem",
+        "type": "object"
+      },
+      "PullRequestState": {
+        "enum": [
+          "open",
+          "draft",
+          "merged",
+          "closed"
+        ],
+        "title": "PullRequestState",
+        "type": "string"
       },
       "PushRegisterParams": {
         "additionalProperties": false,
@@ -77380,6 +77770,24 @@
       }
     },
     {
+      "name": "pr.status.list",
+      "summary": "Pull requests this chat's bot mentioned, newest first, read with the bot's own GitHub login. live means pr.status.changed follows for this chat. Answers 4180 when GitHub is not connected.",
+      "params": [
+        {
+          "name": "params",
+          "schema": {
+            "$ref": "#/components/schemas/PrStatusListParams"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PrStatusListResult"
+        }
+      }
+    },
+    {
       "name": "profiles.configure",
       "summary": "Editor Save: apply any subset of a profile's sections and report each one.",
       "params": [
@@ -79302,6 +79710,18 @@
           "name": "payload",
           "schema": {
             "$ref": "#/components/schemas/PluginCardPayload"
+          }
+        }
+      ]
+    },
+    {
+      "name": "pr.status.changed",
+      "summary": "A chat's pull request list changed: a new link, or a pull request or check moved. Call pr.status.list again.",
+      "params": [
+        {
+          "name": "payload",
+          "schema": {
+            "$ref": "#/components/schemas/PrStatusChangedPayload"
           }
         }
       ]

@@ -29,6 +29,20 @@
       "count": 2
     },
     {
+      "file": "App/Chat/PullRequestDetailSheet.swift",
+      "type": "PullRequestDetailStack",
+      "kind": "chrome",
+      "why": "the iPhone sheet closes the detail from a navigation toolbar, and the iPad inspector is a full-height column of the split view, beside every navigation bar, that draws its own title row; Mac shows SheetChrome or the docked details pane; the detail content is shared",
+      "count": 1
+    },
+    {
+      "file": "App/Chat/PullRequestPresentation.swift",
+      "type": "PullRequestPresentation",
+      "kind": "chrome",
+      "why": "iPhone shows the pull request detail as a sheet and iPad in the system inspector; Mac shows it in the docked details pane of MacShell",
+      "count": 1
+    },
+    {
       "file": "App/Chat/HTMLViewer/HTMLViewerBody.swift",
       "type": "HTMLViewerBar",
       "kind": "hardware",

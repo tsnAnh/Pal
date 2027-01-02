@@ -24,16 +24,19 @@ struct ReplyTarget: Equatable {
 struct ParsedMarkdown: Equatable {
     let source: String
     let deferred: DeferredMarkdown
+    let linksPullRequest: Bool
     var document: MarkdownDocument { deferred.document }
 
     init(source: String, document: MarkdownDocument) {
         self.source = source
         deferred = DeferredMarkdown(source, parsed: document)
+        linksPullRequest = PullRequestLinks.appear(in: CollectionOfOne(source))
     }
 
     init(deferring source: String) {
         self.source = source
         deferred = DeferredMarkdown(source)
+        linksPullRequest = PullRequestLinks.appear(in: CollectionOfOne(source))
     }
 
     static func == (lhs: ParsedMarkdown, rhs: ParsedMarkdown) -> Bool { lhs.source == rhs.source }

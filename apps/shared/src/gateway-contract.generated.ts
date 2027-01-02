@@ -3847,6 +3847,50 @@ export interface ModelProviderInstallPluginResult {
   provider?: ModelProvider | null
 }
 export type ModelProviderInstallPluginOutcome = 'installed' | 'already_installed' | 'refused' | 'unsupported' | 'failed'
+export interface PrStatusListParams {
+  profile?: string | null
+  session_id: string
+}
+export interface PrStatusListResult {
+  items: PullRequestItem[]
+  fetched_at?: string | null
+  live: boolean
+}
+export interface PullRequestItem {
+  url: string
+  access: PullRequestAccess
+  repo?: string | null
+  number?: number | null
+  title?: string | null
+  state?: PullRequestState | null
+  author?: string | null
+  head_branch?: string | null
+  base_branch?: string | null
+  additions?: number | null
+  deletions?: number | null
+  changed_files?: number | null
+  merged_at?: string | null
+  closed_at?: string | null
+  checks?: CheckSet | null
+}
+export type PullRequestAccess = 'granted' | 'revoked'
+export type PullRequestState = 'open' | 'draft' | 'merged' | 'closed'
+export interface CheckSet {
+  repo: string
+  head_sha: string
+  access: CheckAccess
+  complete: boolean
+  runs: CheckRun[]
+}
+export type CheckAccess = 'granted' | 'denied'
+export interface CheckRun {
+  run_id: string
+  name: string
+  step?: string | null
+  result: CheckResult
+  log_ref?: string | null
+}
+export type CheckResult = 'passed' | 'failed' | 'running' | 'skipped' | 'neutral' | 'unknown'
 /** ``word`` is the token under the cursor (``@`` prefix = context reference); ``cwd`` / ``session_id`` pick the directory the listing resolves against. */
 export interface CompletePathParams {
   profile?: string | null
@@ -9368,6 +9412,10 @@ export interface GroupsChangedPayload {
   broadcast_id?: string | null
   [key: string]: unknown
 }
+export interface PrStatusChangedPayload {
+  profile: string
+  session_id: string
+}
 export interface ReachOfferPayload {
   offer_id: string
   kind: 'notify' | 'suggest'
@@ -9945,6 +9993,8 @@ export interface RpcMethods {
   'plugins.list': { params: PluginsListParams; result: PluginsListResult }
   /** Plugins Hub backend: list installed plugins, toggle, git-install, re-pin a catalog install, or remove a user install. */
   'plugins.manage': { params: PluginsManageParams; result: PluginsManageResult }
+  /** Pull requests this chat's bot mentioned, newest first, read with the bot's own GitHub login. live means pr.status.changed follows for this chat. Answers 4180 when GitHub is not connected. */
+  'pr.status.list': { params: PrStatusListParams; result: PrStatusListResult }
   /** Spawn a hidden agent that brings the desktop preview's dev server back up. */
   'preview.restart': { params: PreviewRestartParams; result: TaskIdResult }
   /** Kill one background process the caller's session owns and return its output snapshot. */
@@ -10478,6 +10528,7 @@ export const RPC_METHODS = [
   'plugins.catalog.lookup',
   'plugins.list',
   'plugins.manage',
+  'pr.status.list',
   'preview.restart',
   'process.kill',
   'process.list',
@@ -10906,6 +10957,8 @@ export interface CanonicalRpcMethods {
   'messaging.telegram.disconnect': { params: ProfileParams; result: MessagingTelegramConnectResult }
   /** Telegram connection state of one bot (never carries the token). */
   'messaging.telegram.status': { params: ProfileParams; result: MessagingTelegramStatus }
+  /** Pull requests this chat's bot mentioned, newest first, read with the bot's own GitHub login. live means pr.status.changed follows for this chat. Answers 4180 when GitHub is not connected. */
+  'pr.status.list': { params: PrStatusListParams; result: PrStatusListResult }
   /** Editor Save: apply any subset of a profile's sections and report each one. */
   'profiles.configure': { params: ProfilesConfigureParams; result: ProfilesConfigureResult }
   /** Create a profile (ws twin of POST /api/profiles), mirroring launch credentials by default. */
@@ -11176,6 +11229,7 @@ export const CANONICAL_RPC_METHODS = [
   'messaging.telegram.connect',
   'messaging.telegram.disconnect',
   'messaging.telegram.status',
+  'pr.status.list',
   'profiles.configure',
   'profiles.create',
   'profiles.delete',
@@ -11385,6 +11439,8 @@ export interface BackendGatewayEventMap {
   'platforms.changed': ChangeSignalPayload
   /** A plugin posted a card into the session (a note, no model turn). */
   'plugin.card': PluginCardPayload
+  /** A chat's pull request list changed: a new link, or a pull request or check moved. Call pr.status.list again. */
+  'pr.status.changed': PrStatusChangedPayload
   /** The hidden preview-restart agent finished. */
   'preview.restart.complete': SideAgentCompletePayload
   /** Progress line from the preview-restart agent. */
@@ -11501,6 +11557,7 @@ export const GATEWAY_EVENT_TYPES = [
   'pairing.changed',
   'platforms.changed',
   'plugin.card',
+  'pr.status.changed',
   'preview.restart.complete',
   'preview.restart.progress',
   'projects.changed',

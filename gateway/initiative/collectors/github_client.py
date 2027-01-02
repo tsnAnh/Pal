@@ -14,6 +14,18 @@ LOG_TAIL_BYTES = 64 * 1024
 _LOGIN_KEYS = ("GH_TOKEN", "GITHUB_TOKEN", "GH_CONFIG_DIR")
 
 
+class GithubRefused(CollectorUnavailable):
+    pass
+
+
+class GithubForbidden(CollectorUnavailable):
+    pass
+
+
+class GithubRateLimited(CollectorUnavailable):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class Reply:
     status: int
@@ -60,7 +72,7 @@ class Gh:
         if status == 404 and missing:
             return Reply(404, headers, None)
         if not (200 <= status < 300 or status == 304):
-            raise (CollectorUnavailable if status in (401, 403, 429) else CollectorError)(_describe(status, headers))
+            raise _refusal(status, headers, body)
         if status == 304 or not body.strip():
             return Reply(status, headers, None)
         try:
@@ -74,9 +86,10 @@ class Gh:
         return raw.decode("utf-8", "replace")
 
 
-def _describe(status: int, headers: Mapping[str, str]) -> str:
-    if status in (403, 429) and (headers.get("x-ratelimit-remaining") == "0" or "retry-after" in headers):
-        return f"github rate limit reached (status {status})"
+def _refusal(status: int, headers: Mapping[str, str], body: str) -> CollectorError:
+    limited = headers.get("x-ratelimit-remaining") == "0" or "retry-after" in headers or "rate limit" in body.lower()
+    if status == 429 or (status == 403 and limited):
+        return GithubRateLimited(f"github rate limit reached (status {status})")
     if status in (401, 403):
-        return f"github refused the login (status {status})"
-    return f"github answered status {status}"
+        return (GithubRefused if status == 401 else GithubForbidden)(f"github refused the login (status {status})")
+    return CollectorError(f"github answered status {status}")

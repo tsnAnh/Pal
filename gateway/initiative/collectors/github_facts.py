@@ -100,9 +100,18 @@ def _review_signals(gh: Gh, repo: str, pr: Mapping[str, Any], me: str, head: str
     return []
 
 
+def run_rows(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    return [r for r in body.get("check_runs", ()) if isinstance(r, dict)]
+
+
+def job_id(run: Mapping[str, Any]) -> int | None:
+    match = _JOB_URL.search(str(run.get("details_url", "")))
+    return int(match.group(1)) if match else None
+
+
 def check_state(gh: Gh, repo: str, head: str) -> tuple[bool, list[Mapping[str, Any]], int]:
     body = gh.get(f"/repos/{repo}/commits/{head}/check-runs?per_page=100").body or {}
-    runs = [r for r in body.get("check_runs", ()) if isinstance(r, dict)]
+    runs = run_rows(body)
     pending = any(r.get("status") != "completed" for r in runs)
     return pending, [r for r in runs if r.get("conclusion") in FAILED], len(runs)
 
@@ -116,10 +125,10 @@ def _check_signals(gh: Gh, repo: str, pr: Mapping[str, Any], head: str, at: floa
     number = int(pr["number"])
     names = ", ".join(safe_text(r.get("name"), 40) for r in failed[:3])
     lines = [f"{len(failed)} of {total} checks failed on {repo}#{number}: {_title(pr)}", f"Failing: {names}"]
-    job = next((m for r in failed if (m := _JOB_URL.search(str(r.get("details_url", ""))))), None)
-    if job:
+    job = next((found for r in failed if (found := job_id(r)) is not None), None)
+    if job is not None:
         try:
-            lines += summarize_failure(gh.job_log_tail(repo, int(job.group(1))))[:3]
+            lines += summarize_failure(gh.job_log_tail(repo, job))[:3]
         except CollectorError:
             lines.append("The failing job's log could not be read.")
     return [_signal("checks_red", repo, number, head[:8], lines, at, link)]

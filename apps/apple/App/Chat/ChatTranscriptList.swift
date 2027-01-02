@@ -13,6 +13,8 @@ struct ChatTranscriptList: View {
 
     @State private var connectionIsSlow = false
     @LazyState private var desk: ChatDeskFeed
+    @LazyState private var pullRequests: PullRequestStatusFeed
+    @Environment(PullRequestInspection.self) private var inspection: PullRequestInspection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: ChatModel, scroll: ChatListControl, teach: TeachModel, router: AppRouter) {
@@ -21,15 +23,22 @@ struct ChatTranscriptList: View {
         self.teach = teach
         self.router = router
         _desk = LazyState { ChatDeskFeed(botName: model.bot.name, connection: model.roster.connection) }
+        _pullRequests = LazyState { PullRequestStatusFeed(botName: model.bot.name, connection: model.roster.connection) }
     }
 
     var body: some View {
         let _ = PalPerf.event("chat.scroll.body") // swiftlint:disable:this redundant_discardable_let
         let _ = ChatOpenMetrics.listBody() // swiftlint:disable:this redundant_discardable_let
-        ChatTranscriptEntries(model: model, scroll: scroll, router: router, desk: desk.desk, connectionIsSlow: connectionIsSlow)
+        ChatTranscriptEntries(
+            model: model, scroll: scroll, router: router, desk: desk.desk, pullRequests: pullRequests.model,
+            selectedPullRequest: inspection?.highlightedURL(for: pullRequests.model),
+            openPullRequest: { inspection?.open(PullRequestSelection(botName: model.bot.name, model: pullRequests.model, url: $0)) },
+            connectionIsSlow: connectionIsSlow
+        )
             .reportMasked(.transcript)
             .task(id: model.bot.name) { await desk.run() }
             .task(id: model.bot.name) { await model.offerFeed.run() }
+            .modifier(PullRequestStatusFollowing(model: model, feed: pullRequests))
             .overlay { ChatOpeningOverlay(model: model, hidesIntro: !desk.desk.cards.isEmpty) }
             .safeAreaInset(edge: .top, spacing: 0) { TeachBanner(model: teach, surface: .chat) }
             .safeAreaInset(edge: .top, spacing: 0) { ChatAutoApproveBanner(model: model) }
@@ -75,6 +84,9 @@ private struct ChatTranscriptEntries: View {
     let scroll: ChatListControl
     let router: AppRouter
     let desk: ChatDeskModel
+    let pullRequests: PullRequestStatusModel
+    let selectedPullRequest: String?
+    let openPullRequest: (String) -> Void
     let connectionIsSlow: Bool
 
     private func openModelProviders() {
@@ -93,10 +105,19 @@ private struct ChatTranscriptEntries: View {
             showsWorkingRow: model.isRunning && !model.hasPendingPrompt, workingStatus: model.workingStatus, ink: ink, avatar: model.bot.spec
         )
         let older = OlderHistoryCell(state: model.olderHistory, ink: ink) { model.wantOlder() }
-        let ids = (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
+        let status = PullRequestPlacement(status: pullRequests, rows: rows, selectedURL: selectedPullRequest)
+        let history = PullRequestPlacement.placing(status, in: (lead == 1 ? [OlderHistoryCell.id] : []) + model.rowIDs, lead: lead)
+        let ids = history + [ChatListFooter.id] + cards.map { ChatDeskCell.id(for: $0) }
+        let actions = pullRequestActions
         ChatListView(control: scroll, source: ChatListSource(ids: ids, unanchored: [OlderHistoryCell.id], messageIDs: model.rowIDs) { index in
             if index < lead { return ChatListEntry(id: OlderHistoryCell.id, older) }
-            let rowIndex = index - lead
+            var rowIndex = index - lead
+            if let status {
+                if rowIndex == status.rowsAbove {
+                    return ChatListEntry(id: PullRequestCell.id, PullRequestCell(state: status.state, actions: actions))
+                }
+                if rowIndex > status.rowsAbove { rowIndex -= 1 }
+            }
             if rowIndex < rows.count {
                 let row = rows[rowIndex]
                 return ChatListEntry(id: row.id, ChatRowCell(row: rowView(row, source: source)))
@@ -107,6 +128,14 @@ private struct ChatTranscriptEntries: View {
                 Task { await desk.decide(card.id, choice) }
             })
         }, extraBottomInset: ChatMetrics.composerClearance)
+    }
+
+    private var pullRequestActions: PullRequestCardActions {
+        PullRequestCardActions(
+            open: openPullRequest,
+            toggleDone: { pullRequests.toggleDone() },
+            retry: { Task { await pullRequests.load() } }
+        )
     }
 
     private func rowView(_ row: ChatRow, source: ChatRowContextSource) -> ChatRowView {
