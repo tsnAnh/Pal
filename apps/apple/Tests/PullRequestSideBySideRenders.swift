@@ -163,9 +163,13 @@ private func mark(_ line: String) {
 }
 
 @MainActor
-private func capture<Root: View>(_ root: Root, dark: Bool, name: String) async throws {
+private func capture<Root: View>(_ root: Root, dark: Bool, name: String, landscape: Bool = false) async throws {
     mark("\(name): start")
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    if landscape {
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { error in mark("\(name): rotate \(error)") }
+        try await Task.sleep(for: .seconds(2))
+    }
     mark("\(name): scene \(scene.coordinateSpace.bounds.size) state \(scene.activationState.rawValue)")
     let window = UIWindow(windowScene: scene)
     window.frame = scene.coordinateSpace.bounds
@@ -233,6 +237,18 @@ struct PullRequestSideBySideRenders {
         try #require(UIDevice.current.userInterfaceIdiom == .pad)
         let model = await loadedModel()
         try await capture(PadShell(model: model), dark: true, name: "ipad-split-dark.png")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func iPadSplitLandscapeLight() async throws {
+        try #require(UIDevice.current.userInterfaceIdiom == .pad)
+        let model = await loadedModel()
+        try await capture(PadShell(model: model), dark: false, name: "ipad-split-landscape-light.png", landscape: true)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func iPadSplitLandscapeDark() async throws {
+        try #require(UIDevice.current.userInterfaceIdiom == .pad)
+        let model = await loadedModel()
+        try await capture(PadShell(model: model), dark: true, name: "ipad-split-landscape-dark.png", landscape: true)
     }
 }
 #else
