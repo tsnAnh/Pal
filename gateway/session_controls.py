@@ -307,7 +307,7 @@ _HANDLER_MODULES = (
     'session_detached_workers', 'session_account_controls', 'session_bot_admin_controls',
     'session_bot_settings_controls', 'session_codemode_controls', 'session_connectors_controls',
     'session_cron_controls', 'session_display_controls', 'session_library_controls', 'session_mcp_controls',
-    'session_metrics_controls', 'session_skills_controls', 'session_vault_controls',
+    'session_metrics_controls', 'session_pr_status_controls', 'session_skills_controls', 'session_vault_controls',
 )
 
 

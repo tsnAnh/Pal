@@ -197,12 +197,12 @@ def test_links_come_from_assistant_messages_newest_first_without_repeats(world):
     world.say("https://github.com/vidu-cuahang/nguoi-dung-dan/pull/1", "user")
     world.say("https://github.com/vidu-cuahang/cong-cu/pull/2", "tool")
     world.say(f"Xem ({URL}/files#diff) và https://github.com/{REPO}/pull/8, nhé")
-    assert [item["number"] for item in world.list()["items"]] == [8, 7]
+    assert [item["url"] for item in world.list()["items"]] == [f"https://github.com/{REPO}/pull/8", URL]
 
 
 def test_at_most_twenty_pull_requests_are_listed(world):
     world.say(" ".join(f"https://github.com/{REPO}/pull/{n}" for n in range(100, 130)))
-    assert [item["number"] for item in world.list()["items"]] == list(range(129, 109, -1))
+    assert [item["url"] for item in world.list()["items"]] == [f"https://github.com/{REPO}/pull/{n}" for n in range(129, 109, -1)]
 
 
 def test_a_change_is_announced_once(world):
