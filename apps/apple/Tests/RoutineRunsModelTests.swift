@@ -28,7 +28,10 @@ private final class RunsGateway: Sendable {
     }
 
     func history() throws -> [RoutineRun] {
-        let next = histories.withLock { queue in queue.count > 1 ? queue.removeFirst() : queue.first }
+        let next: Result<[RoutineRun], BotsError>? = histories.withLock { queue in
+            guard queue.count > 1 else { return queue.first }
+            return queue.removeFirst()
+        }
         guard let next else { throw BotsError.unavailable }
         return try next.get()
     }

@@ -242,7 +242,7 @@ private struct RoutineRunRow: View {
         }
         .padding(.horizontal, PalMetrics.rowInset)
         .padding(.vertical, RoutinesMetrics.rowVerticalPadding)
-        .frame(minHeight: PalMetrics.minimumHitTarget)
+        .frame(minHeight: PalMetrics.rowMinimumHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
