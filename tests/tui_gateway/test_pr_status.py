@@ -10,7 +10,7 @@ from hermes_state import SessionDB
 from tui_gateway import server
 from tui_gateway.contracts import METHODS
 from tui_gateway.pr_status import board as board_module
-from tui_gateway.pr_status import note_delivery
+from tui_gateway.pr_status import delivery_log_home, delivery_path, note_delivery
 
 REPO = "vidu-cuahang/ung-dung-ban-hang"
 HEAD = "a1b2c3d4"
@@ -46,11 +46,17 @@ class FakeGh:
     def __init__(self) -> None:
         self.routes: dict[str, bytes] = {PULL: pull(), CHECKS: checks(check(1, "success"))}
         self.paths: list[str] = []
+        self.logins: list[str] = []
+        self.shut_out: set[str] = set()
 
     def __call__(self, argv, *, env, deadline, **_) -> bytes:
         assert argv[:3] == ["gh", "api", "-i"]
         path = argv[argv.index("github.com") + 1]
+        login = env.get("GH_CONFIG_DIR", "")
         self.paths.append(path)
+        self.logins.append(login)
+        if login in self.shut_out:
+            return http(404, {"message": "Not Found"})
         return self.routes.get(path) or http(404, {"message": "Not Found"})
 
 
@@ -71,6 +77,22 @@ class Peer:
         return True
 
 
+class Bot:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.home = Path(get_profile_dir(name))
+        self.peer = Peer(self.home)
+        self.db = SessionDB(self.home / "state.db")
+        self.db.create_session(CHAT, "cli")
+
+    @property
+    def login(self) -> str:
+        return str(self.home / "gh")
+
+    def say(self, content: str, role: str = "assistant") -> None:
+        self.db.append_message(CHAT, role, content, tool_call_id="call-1" if role == "tool" else None)
+
+
 class World:
     def __init__(self, home: Path, monkeypatch) -> None:
         self.home = home
@@ -78,6 +100,7 @@ class World:
         self.ready = True
         self.db = SessionDB(home / "state.db")
         self.db.create_session(CHAT, "cli")
+        self.bots: list[Bot] = []
         monkeypatch.setattr(server, "_live_transports", {self.peer})
         monkeypatch.setattr(board_module, "run_cli", self.gh)
         monkeypatch.setattr(board_module, "gh_ready", lambda _home: self.ready)
@@ -89,11 +112,18 @@ class World:
     def say(self, content: str, role: str = "assistant") -> None:
         self.db.append_message(CHAT, role, content, tool_call_id="call-1" if role == "tool" else None)
 
-    def call(self, **params) -> dict:
-        return server._methods["pr.status.list"](1, {"profile": "scout", "session_id": CHAT, **params})
+    def add_bot(self, name: str) -> Bot:
+        create_profile(name, no_alias=True, no_skills=True)
+        bot = Bot(name)
+        self.bots.append(bot)
+        server._live_transports.add(bot.peer)
+        return bot
 
-    def list(self) -> dict:
-        response = self.call()
+    def call(self, profile: str = "scout", **params) -> dict:
+        return server._methods["pr.status.list"](1, {"profile": profile, "session_id": CHAT, **params})
+
+    def list(self, profile: str = "scout") -> dict:
+        response = self.call(profile)
         assert "error" not in response, response.get("error")
         return METHODS["pr.status.list"].result.model_validate(response["result"]).model_dump(mode="json")
 
@@ -102,14 +132,16 @@ class World:
         return item
 
     def deliver(self, event: str, payload: dict) -> None:
-        note_delivery(self.home, event, payload)
+        note_delivery(delivery_log_home(), event, payload)
 
     def settle(self) -> list[dict]:
-        self.peer.frames.clear()
+        peers = [self.peer, *(bot.peer for bot in self.bots)]
+        for peer in peers:
+            peer.frames.clear()
         self.board.watch()
         while self.timers:
             self.timers.pop()()
-        return [frame["payload"] for frame in self.peer.frames if frame["type"] == "pr.status.changed"]
+        return [frame["payload"] for peer in peers for frame in peer.frames if frame["type"] == "pr.status.changed"]
 
 
 @pytest.fixture
@@ -124,6 +156,8 @@ def world(tmp_path, monkeypatch):
     world.say(f"Đã mở {URL}.")
     yield world
     world.db.close()
+    for bot in world.bots:
+        bot.db.close()
 
 
 def test_an_open_pull_request_with_passing_checks(world):
@@ -286,4 +320,43 @@ def test_a_profile_without_a_connected_client_is_not_read(world):
     world.gh.paths.clear()
     server._live_transports.clear()
     world.deliver("check_run", check_run())
+    assert world.settle() == [] and world.gh.paths == []
+
+
+def test_a_delivery_on_another_bots_route_updates_this_chat_and_makes_it_live(world):
+    atlas = world.add_bot("atlas")
+    atlas.say(f"Bản sửa ở {URL}.")
+    assert world.list("atlas")["live"] is False
+    world.gh.paths.clear()
+    world.gh.logins.clear()
+    world.gh.routes[CHECKS] = checks(check(1, "failure"))
+    world.deliver("check_run", check_run())
+    assert world.settle() == [{"profile": "atlas", "session_id": CHAT}]
+    assert world.gh.paths == [PULL, CHECKS] and set(world.gh.logins) == {atlas.login}
+    world.clock.now += 21
+    answer = world.list("atlas")
+    assert answer["live"] is True and answer["items"][0]["checks"]["runs"][0]["result"] == "failed"
+    assert not delivery_path(atlas.home).exists() and not delivery_path(world.home).exists()
+
+
+def test_a_bot_whose_login_cannot_read_the_repository_still_sees_only_the_link(world):
+    world.list()
+    atlas = world.add_bot("atlas")
+    atlas.say(f"Bản sửa ở {URL}.")
+    world.gh.shut_out.add(atlas.login)
+    only_link = {"url": URL, "access": "revoked"}
+    assert [{k: v for k, v in item.items() if v is not None} for item in world.list("atlas")["items"]] == [only_link]
+    world.gh.routes[CHECKS] = checks(check(1, "failure"))
+    world.deliver("check_run", check_run())
+    assert world.settle() == CHANGED
+    world.clock.now += 21
+    assert [{k: v for k, v in item.items() if v is not None} for item in world.list("atlas")["items"]] == [only_link]
+
+
+def test_a_delivery_for_a_pull_request_no_chat_mentions_reads_nothing(world):
+    world.list()
+    world.add_bot("atlas").say("Chưa có pull request nào.")
+    world.list("atlas")
+    world.gh.paths.clear()
+    world.deliver("pull_request", {"repository": {"full_name": REPO}, "pull_request": {"number": 9, "head": {"sha": "ffffffff"}}})
     assert world.settle() == [] and world.gh.paths == []

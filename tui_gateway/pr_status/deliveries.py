@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from hermes_constants import get_process_hermes_home
 from utils.files import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,10 @@ class DeliveryLog:
     def covers(self, repo: str, now: float) -> bool:
         seen = self.repos.get(repo.lower())
         return seen is not None and now - seen < COVERED_SECONDS
+
+
+def log_home() -> Path:
+    return get_process_hermes_home()
 
 
 def path_for(home: Path) -> Path:

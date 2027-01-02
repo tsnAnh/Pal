@@ -1278,14 +1278,12 @@ def _room_store_paths(homes, services) -> list[str]:
 def _home_watch_inputs(homes) -> tuple[str, ...]:
     from gateway.desk.store import DB_NAME as desk_db
     from tui_gateway.cron_offers import store_path as offers_path
-    from tui_gateway.pr_status import delivery_path
     from hermes_constants import profile_layout_root
     paths: list[str] = []
     for root in homes:
         base = str(root)
         paths.append(os.path.join(str(profile_layout_root(root)), "projects.db"))
         paths.append(offers_path(root))
-        paths.append(str(delivery_path(root)))
         paths += [os.path.join(base, name) for name in ("state.db", "projects.db", desk_db, "config.yaml", "skins")]
         if (location := _watched_store(root)) is not None:
             paths.append(str(location))
@@ -1298,6 +1296,7 @@ def _watch_inputs() -> tuple[str, ...]:
     from gateway.chat_install_store import DB_NAME as chat_install_db
     from gateway.device_registry import install_root
     from tui_gateway.hosted_room_service import live_room_services
+    from tui_gateway.pr_status import delivery_log_home, delivery_path
     homes = _watched_homes()
     home = _watcher_home()
     outbox_root = home.parent.parent if home.parent.name == "profiles" else home
@@ -1308,6 +1307,7 @@ def _watch_inputs() -> tuple[str, ...]:
         *stores,
         os.path.join(str(home), "cron", "jobs.json"),
         os.path.join(str(home), "gateway_state.json"),
+        str(delivery_path(delivery_log_home())),
         os.path.join(str(outbox_root), "bot_relay", "outbox"),
         os.path.join(str(install_root(_hermes_home)), chat_install_db),
         *_pairing_roots(home),
